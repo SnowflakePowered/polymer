@@ -93,9 +93,18 @@ export class Shell extends ShellCore<ShellState> {
     this.update(state => { delete state.prepared[path]; });
   }
 
-  async removeGame(path: string) {
+  private async gameId(path: string) {
     const launchable = await window.Polymer.library.launchables.find(path);
-    const game = launchable && await window.Polymer.library.games.get(launchable.parentBinaryId ?? launchable.binaryId);
+    if (!launchable) throw new Error("This game is no longer in the library.");
+    return launchable.parentBinaryId ?? launchable.binaryId;
+  }
+
+  async refreshMetadata(path: string) {
+    await window.Polymer.scraping.start(await this.gameId(path));
+  }
+
+  async removeGame(path: string) {
+    const game = await window.Polymer.library.games.get(await this.gameId(path));
     if (!game) throw new Error("This game is no longer in the library.");
     await window.Polymer.library.games.delete(game.id);
     const paths = new Set(game.launchables.map(item => item.uri));

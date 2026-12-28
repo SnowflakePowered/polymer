@@ -16,6 +16,7 @@ import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import gg.polymer.frontend.system.Home
 
 /** Reports gamepads to `polymer-input-android` and hands it their events from Polymer's windows. */
 object Gamepads {
@@ -150,6 +151,7 @@ object Gamepads {
     /** Takes a gamepad key from a Polymer window. Returns whether Polymer consumed it. */
     @JvmStatic
     fun dispatch(event: KeyEvent): Boolean = when {
+        Home.back(event) -> true
         !gamepad(event.source) -> false
         event.repeatCount > 0 -> true
         else -> key(event.deviceId, event.keyCode, event.action == KeyEvent.ACTION_DOWN)

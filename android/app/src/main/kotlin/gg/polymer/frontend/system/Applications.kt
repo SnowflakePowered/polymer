@@ -55,11 +55,15 @@ object Applications : LauncherApps.Callback() {
         .put("icon", Home.icon(entry.getBadgedIcon(0)))
         .put("system", entry.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)
 
-    fun launch(app: Context, args: JSONObject) {
+    fun launch(app: Context, args: JSONObject, details: Boolean) {
         val user = checkNotNull(users.getUserForSerialNumber(args.getLong("profileId")))
         val name = args.getString("packageName")
         val component = ComponentName(name, args.getString("activityName"))
         require(entries(app, user, name).any { it.componentName == component }) { "Application unavailable" }
+        if (details) {
+            launcher.startAppDetailsActivity(component, user, null, null)
+            return
+        }
         if (args.isNull("intent")) {
             launcher.startMainActivity(component, user, null, null)
             return

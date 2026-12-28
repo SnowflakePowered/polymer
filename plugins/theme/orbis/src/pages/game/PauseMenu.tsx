@@ -47,9 +47,11 @@ export function PauseMenu() {
   return <>
     <Dialog open={menu() === "pause"} title={title()} class="ob-quick" onClose={close}>
       <CloseButton onClick={close} />
+      <h3 class="ob-quick-heading">Now playing</h3>
       <QuickRow icon="play" image={gameImage(game())} label={title()}><ActionButton tone="green" label="Resume" focusable data-autofocus onClick={close} /></QuickRow>
       <Show when={shell.state.launch?.saveStates}><QuickRow icon="save" label="Save states"><ActionButton label="Open" focusable onClick={() => shell.update(state => { state.menu = "states"; })} /></QuickRow></Show>
       <Show when={disc.canChange()}><QuickRow icon="disc" label={`Disc ${disc.current() + 1} of ${disc.discs().length}`}><ActionButton label={disc.changing() ? "Changing disc…" : "Next disc"} focusable onClick={disc.next} /></QuickRow></Show>
+      <h3 class="ob-quick-heading">Game settings</h3>
       <QuickRow icon="volume" label="Volume"><Icon name="quiet" /><Slider label="Volume" value={shell.state.audio.volume} onChange={value => shell.setVolume(value)} /><Icon name="volume" /></QuickRow>
       <QuickRow icon="gamepad" label="Controller order"><ActionButton label="Change" focusable onClick={() => shell.update(state => { state.menu = "order"; })} /></QuickRow>
       <QuickRow icon="palette" label={shader().preset ? PlatformShaders.presetName(shader().preset) : "Shader"}>

@@ -150,10 +150,29 @@ class Android extends EventTarget {
     return call("launchIntent", { packageName, activityName, profileId, intent });
   }
 
+  showAppInfo({ packageName, activityName, profileId }) {
+    return call("showAppInfo", { packageName, activityName, profileId });
+  }
+
+  get radios() { return JSON.parse(op_android_snapshot("radios")); }
+  openRadioSettings(radio) { return call("openRadioSettings", { radio }); }
+
+  addEventListener(type, listener, options) {
+    super.addEventListener(type, listener, options);
+    if (type === "backbutton" && listenerCount(this, type)) op_android_snapshot("watchBack");
+  }
+
+  removeEventListener(type, listener, options) {
+    super.removeEventListener(type, listener, options);
+    if (type === "backbutton" && !listenerCount(this, type)) op_android_snapshot("unwatchBack");
+  }
+
   dispatch({ type, detail }) {
     if (type === "applicationschanged") {
       this.#applications = undefined;
       this.dispatchEvent(new Event(type));
+    } else if (type === "backbutton") {
+      this.dispatchEvent(new CustomEvent(type, { detail }));
     } else {
       this.notifications.dispatchEvent(new CustomEvent(type, { detail }));
     }

@@ -459,6 +459,10 @@ impl ShellApplication {
         let mut deadline: Option<Instant> = None;
         let mut schedule = |when| deadline = Some(deadline.map_or(when, |d| d.min(when)));
         if let Some(state) = self.state.borrow_mut().as_mut() {
+            #[cfg(target_os = "android")]
+            if state.game_host.has_active_game() {
+                schedule(now + Duration::from_millis(8));
+            }
             if state.game_host.has_capture_work() {
                 state.process_capture();
             }

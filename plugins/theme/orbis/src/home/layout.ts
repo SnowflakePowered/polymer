@@ -1,10 +1,12 @@
-import { createStore } from "solid-js";
+import { createMemo, createSignal, createStore, onCleanup } from "solid-js";
+import type { ApplicationInfo } from "@polymer-fe/frontend";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { WALLPAPERS } from "./wallpaper";
 
 const KEY = "polymer.orbis.home";
 export const SLOTS = 10;
-export const SYSTEM_ITEMS = ["system:settings"] as const;
+export const APPLICATIONS = "folder:applications";
+const SYSTEM_ITEMS = window.Polymer.android ? [APPLICATIONS, "system:settings"] : ["system:settings"];
 
 export type Item = string | null;
 export type HomePage = { id: string; wallpaper: string; overrideTheme?: string; slots: Item[] };
@@ -16,13 +18,25 @@ type HomeState = { ready: boolean; pages: HomePage[]; folders: Record<string, Fo
 const empty = (): Item[] => Array<Item>(SLOTS).fill(null);
 const byTitle = (a: LibraryEntry, b: LibraryEntry) => a.name.localeCompare(b.name);
 
-/** The home screen's pages and folders: ten slots each, in rows of three, four and three. */
 export class HomeLayout {
   readonly state: HomeState;
   private readonly set: (edit: (state: HomeState) => void) => void;
 
+  private readonly applications = createSignal(new Map<string, ApplicationInfo>());
+  private readonly appSlots = createMemo(() => [...this.applications[0]().keys()]);
+
   constructor() {
     [this.state, this.set] = createStore<HomeState>({ ready: false, pages: [], folders: {} });
+    const android = window.Polymer.android;
+    if (android) {
+      const refresh = () => {
+        const apps = [...android.applications].sort((a, b) => a.label.localeCompare(b.label));
+        this.applications[1](new Map(apps.map(app => [`android:${app.profileId}:${app.packageName}/${app.activityName}`, app])));
+      };
+      refresh();
+      android.addEventListener("applicationschanged", refresh);
+      onCleanup(() => android.removeEventListener("applicationschanged", refresh));
+    }
     void this.load();
   }
 
@@ -35,7 +49,14 @@ export class HomeLayout {
     const saved = await Promise.resolve(localStorage.getItem(KEY)).catch(() => null);
     let stored: Partial<HomeState> = {};
     try { stored = JSON.parse(saved ?? "{}"); } catch { console.warn("orbis: the saved home screen could not be read"); }
-    this.set(state => { state.ready = true; state.pages = stored.pages ?? []; state.folders = stored.folders ?? {}; });
+    this.set(state => {
+      state.pages = stored.pages ?? [];
+      state.folders = stored.folders ?? {};
+      if (window.Polymer.android) {
+        for (const item of SYSTEM_ITEMS) if (!HomeLayout.locate(state, item)) HomeLayout.append(state, item);
+      }
+      state.ready = true;
+    });
   }
 
   private change(edit: (state: HomeState) => void) {
@@ -46,7 +67,35 @@ export class HomeLayout {
     });
   }
 
+  application(item: Item) {
+    return item?.startsWith("android:") ? this.applications[0]().get(item) : undefined;
+  }
+
+  pin(item: string) {
+    if (!this.application(item) || this.find(item)) return;
+    this.change(state => {
+      const page = state.pages.find(page => page.slots.includes(APPLICATIONS));
+      const slot = page?.slots.indexOf(null) ?? -1;
+      if (page && slot >= 0) page.slots[slot] = item;
+      else HomeLayout.append(state, item);
+    });
+  }
+
+  unpin(item: string) {
+    const place = this.find(item);
+    if (!place || !this.application(item)) return;
+    this.change(state => {
+      HomeLayout.slotsIn(state, place.container)[place.slot] = null;
+      HomeLayout.prune(state);
+    });
+  }
+
+  folderName(id: string) {
+    return id === APPLICATIONS ? "Applications" : this.state.folders[id]?.name ?? "";
+  }
+
   slots(container: string): Item[] {
+    if (container === APPLICATIONS) return this.appSlots();
     return HomeLayout.slotsIn(this.state, container);
   }
 
@@ -68,7 +117,7 @@ export class HomeLayout {
 
   /** Adds bubbles for games new to the library and drops those that left it. */
   reconcile(games: readonly LibraryEntry[]) {
-    const known = new Set<string>([...games.map(game => game.path), ...SYSTEM_ITEMS, ...Object.keys(this.state.folders)]);
+    const known = new Set<string>([...games.map(game => game.path), ...SYSTEM_ITEMS, ...this.appSlots(), ...Object.keys(this.state.folders)]);
     const containers = [...this.state.pages, ...Object.values(this.state.folders)];
     const placed = new Set(containers.flatMap(container => container.slots));
     const added = [...games.map(game => game.path), ...SYSTEM_ITEMS].filter(path => !placed.has(path));
@@ -97,7 +146,10 @@ export class HomeLayout {
 
   private static prune(state: HomeState) {
     for (const [id, folder] of Object.entries(state.folders)) {
-      if (folder.slots.some(Boolean)) continue;
+      for (let end = folder.slots.length; end > 0; end -= SLOTS) {
+        if (!folder.slots.slice(end - SLOTS, end).some(Boolean)) folder.slots.splice(end - SLOTS, SLOTS);
+      }
+      if (folder.slots.length) continue;
       const place = HomeLayout.locate(state, id);
       if (place) HomeLayout.slotsIn(state, place.container)[place.slot] = null;
       delete state.folders[id];
@@ -110,7 +162,7 @@ export class HomeLayout {
       const slots = HomeLayout.slotsIn(state, target.container);
       const source = HomeLayout.locate(state, item);
       if (!slots.length || HomeLayout.isFolder(item) && HomeLayout.isFolder(target.container)) return;
-      if (source?.container !== target.container && !slots.includes(null) && HomeLayout.isFolder(target.container)) return;
+      if (source?.container !== target.container && !slots.includes(null) && HomeLayout.isFolder(target.container)) slots.push(...empty());
       if (source) HomeLayout.slotsIn(state, source.container)[source.slot] = null;
       const after = slots.indexOf(null, target.slot);
       const gap = after >= 0 ? after : slots.lastIndexOf(null);
@@ -135,7 +187,7 @@ export class HomeLayout {
   group(item: string, target: Place, name: string) {
     const other = this.slots(target.container)[target.slot];
     if (!other || other === item || HomeLayout.isFolder(item) || HomeLayout.isFolder(target.container)) return false;
-    if (HomeLayout.isFolder(other) && !this.slots(other).includes(null)) return false;
+    if (other === APPLICATIONS) return false;
     this.change(state => {
       const source = HomeLayout.locate(state, item);
       if (source) HomeLayout.slotsIn(state, source.container)[source.slot] = null;
@@ -146,6 +198,7 @@ export class HomeLayout {
         HomeLayout.slotsIn(state, target.container)[target.slot] = folder;
       }
       const { slots } = state.folders[folder];
+      if (!slots.includes(null)) slots.push(...empty());
       slots[slots.indexOf(null)] = item;
       HomeLayout.prune(state);
     });
@@ -200,6 +253,7 @@ export class HomeLayout {
 
   /** Lays every game out again, dissolving folders. */
   arrange(arrangement: Arrangement, games: readonly LibraryEntry[], playedAt: (path: string) => number) {
+    const pinned = this.appSlots().filter(item => this.find(item));
     this.change(state => {
       state.folders = {};
       state.pages = [];
@@ -210,7 +264,7 @@ export class HomeLayout {
         state.pages.push(HomeLayout.page(WALLPAPERS[index % WALLPAPERS.length].id));
         for (const game of sorted) if (!platform || game.platform === platform) HomeLayout.append(state, game.path);
       });
-      SYSTEM_ITEMS.forEach(item => HomeLayout.append(state, item));
+      for (const item of [...SYSTEM_ITEMS, ...pinned]) HomeLayout.append(state, item);
     });
   }
 }

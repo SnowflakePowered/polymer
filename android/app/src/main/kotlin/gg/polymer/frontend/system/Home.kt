@@ -1,5 +1,6 @@
 package gg.polymer.frontend.system
 
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
 import android.database.ContentObserver
@@ -8,15 +9,33 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.media.AudioManager
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Base64
+import android.view.KeyEvent
+import android.view.ViewConfiguration
 import java.io.ByteArrayOutputStream
 import org.json.JSONObject
 
 object Home {
     @Volatile private var started = false
+    @Volatile private var watchBack = false
+    private val main = Handler(Looper.getMainLooper())
+    private val hold = Runnable { if (watchBack) emit("backbutton", JSONObject().put("held", true)) }
+
+    fun back(event: KeyEvent): Boolean {
+        if (!watchBack || event.keyCode != KeyEvent.KEYCODE_BACK && event.keyCode != KeyEvent.KEYCODE_BUTTON_MODE) return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            main.removeCallbacks(hold)
+            main.postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+        } else if (event.action == KeyEvent.ACTION_UP && main.hasCallbacks(hold)) {
+            main.removeCallbacks(hold)
+            if (!event.isCanceled) emit("backbutton", JSONObject().put("held", false))
+        }
+        return true
+    }
 
     @JvmStatic private external fun changed(json: String)
     @JvmStatic private external fun levelChanged(volume: Boolean)
@@ -52,13 +71,29 @@ object Home {
             "start" -> {
                 Applications.start(app)
                 started = true
+                watchBack = false
             }
             "applications" -> Applications.list(app)
+            "watchBack", "unwatchBack" -> {
+                if (method == "unwatchBack") main.removeCallbacks(hold)
+                watchBack = method == "watchBack"
+            }
+            "radios" -> JSONObject()
+                .put("wifi", app.getSystemService(WifiManager::class.java)?.isWifiEnabled == true)
+                .put("bluetooth", app.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true)
+            "openRadioSettings" -> {
+                val action = when (args.getString("radio")) {
+                    "wifi" -> Settings.Panel.ACTION_WIFI
+                    "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+                    else -> error("Unknown radio")
+                }
+                app.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
             "watch", "unwatch" -> {
                 val observer = if (args.getBoolean("volume")) volumeObserver else brightnessObserver
                 observer.watch(app, method == "watch")
             }
-            "launchIntent" -> Applications.launch(app, args)
+            "launchIntent", "showAppInfo" -> Applications.launch(app, args, details = method == "showAppInfo")
             else -> Notifications.call(app, method, args)
         }
         return if (result == Unit) "null" else result.toString()
