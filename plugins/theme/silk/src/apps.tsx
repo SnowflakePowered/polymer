@@ -46,6 +46,8 @@ export class AppDrawer extends Panel {
   private page = createSignal({ cell: 0, items: [] as ApplicationInfo[], letters: [] as string[], selected: 0, initial: "", title: "" });
   private message = createSignal("");
   private launching = false;
+  private phase: "opening" | "open" | "closing" = "opening";
+  private transition?: Animation;
 
   constructor(context: PanelHost, private android: AndroidApi, private search: Search) {
     super(context, "app-drawer");
@@ -87,19 +89,43 @@ export class AppDrawer extends Panel {
     this.effects = new Effects(context.theme, this.node);
     this.resize();
     this.refresh();
+    this.animateDrawer();
     android.addEventListener("applicationschanged", this.refresh);
     window.addEventListener("resize", this.resize);
     this.node.addEventListener("wheel", event => this.scroll(Math.sign(event.deltaY)));
   }
 
+  private animateDrawer() {
+    const finish = () => {
+      if (this.phase === "closing") return this.close();
+      this.transition?.cancel();
+      this.transition = undefined;
+      this.phase = "open";
+      this.show();
+    };
+    if (this.context.theme.settings.animation_speed === "NONE") return finish();
+    if (this.transition?.playState === "running") {
+      this.transition.reverse();
+      return;
+    }
+    const hidden = { transform: "translateY(100%)", opacity: 0 };
+    const visible = { transform: "translateY(0%)", opacity: 1 };
+    this.transition = this.node.animate(this.phase === "opening" ? [hidden, visible] : [visible, hidden], {
+      duration: 400, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "both",
+    });
+    this.transition.onfinish = finish;
+  }
+
   private beginScroll(vertical: boolean): ScrollAxis | undefined {
-    if (!vertical || this.apps.length <= this.rows * columns) return;
+    if (this.phase !== "open" || !vertical || this.apps.length <= this.rows * columns) return;
     const step = (this.cell + 30) * parseFloat(this.node.style.fontSize);
     this.effects.select(undefined, 1);
+    this.grid.style.willChange = "transform";
     const axis: ScrollAxis = {
       vertical, position: this.first / columns * step, page: 0, snap: step,
       limit: (Math.ceil(this.apps.length / columns) - this.rows) * step,
       draw: done => {
+        if (done) this.grid.style.willChange = "";
         const row = done ? Math.round(axis.position / step) : Math.floor(axis.position / step);
         this.grid.style.transform = done ? "" : "translateY(" + (row * step - axis.position) + "px)";
         if (!done && row * columns === this.first) return;
@@ -144,6 +170,7 @@ export class AppDrawer extends Panel {
   };
 
   private openSearch() {
+    if (this.phase === "closing") return;
     this.screen.play("silk_open_search");
     this.search(this.query, text => {
       this.query = text;
@@ -159,7 +186,7 @@ export class AppDrawer extends Panel {
     const unit = parseFloat(this.node.style.fontSize), selected = this.cursor - this.first;
     const x = this.screen.width / 2 + ((selected % columns - 2) * this.cell - 14) * unit;
     const y = (70 + this.cell / 2 + Math.floor(selected / columns) * (this.cell + 30)) * unit;
-    if (!scrolling) this.effects.select(this.apps.length ? [x, y, this.cell * 0.46 * unit] : undefined, unit);
+    if (!scrolling && this.phase === "open") this.effects.select(this.apps.length ? [x, y, this.cell * 0.46 * unit] : undefined, unit);
     this.page[1]({ cell: this.cell, items: this.apps.slice(this.first, this.first + columns * (this.rows + 1)), letters: this.letters,
       selected: scrolling ? -1 : selected, initial: this.initial(this.apps[this.cursor]), title: this.query || "All apps" });
   }
@@ -206,7 +233,7 @@ export class AppDrawer extends Panel {
 
   private async launch(index: number) {
     const app = this.apps[index];
-    if (!app || this.launching) return;
+    if (!app || this.launching || this.phase === "closing") return;
     this.select(index);
     this.launching = true;
     this.screen.feedback?.("select");
@@ -220,13 +247,20 @@ export class AppDrawer extends Panel {
   }
 
   private back() {
+    if (this.phase === "closing") return;
     this.screen.feedback?.("back");
-    if (!this.query) return this.close();
+    if (!this.query) {
+      this.phase = "closing";
+      this.effects.select(undefined, 1);
+      this.gestures?.stop();
+      return this.animateDrawer();
+    }
     this.query = "";
     this.refresh();
   }
 
   protected handle(action: InputAction) {
+    if (this.phase === "closing") return true;
     this.gestures?.stop();
     if (action.type === "back") this.back();
     else if (action.type === "activate") void this.launch(this.cursor);
@@ -237,6 +271,7 @@ export class AppDrawer extends Panel {
   }
 
   override close() {
+    this.transition?.cancel();
     this.gestures?.dispose();
     this.art.stop();
     this.effects.dispose();

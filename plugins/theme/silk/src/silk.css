@@ -235,7 +235,7 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   transform: translateY(5%);
   filter: drop-shadow(0 1em 1.5em #0005);
 }
-.silk[data-focus-shader] .outline { display: none !important; }
+.silk[data-apps] .focus, .silk[data-focus-shader] .outline { display: none !important; }
 .silk .outline, .app-drawer .outline {
   --a: var(--selection_gradient_start);
   --b: var(--selection_gradient_end);

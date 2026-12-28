@@ -10,7 +10,7 @@
 .apps-list { position: absolute; inset: 70em 0 6em; display: flex; }
 .apps-viewport { flex: 1; overflow: hidden; touch-action: none; margin-top: -10em; padding-top: 10em; }
 .apps-grid {
-  margin: 0 auto; width: calc(5 * var(--cell)); display: flex; flex-wrap: wrap; align-content: flex-start; will-change: transform;
+  margin: 0 auto; width: calc(5 * var(--cell)); display: flex; flex-wrap: wrap; align-content: flex-start;
 }
 .apps-item {
   width: var(--cell); height: calc(var(--cell) + 30em); display: flex; align-items: center; flex-direction: column; gap: 8em;

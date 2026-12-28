@@ -586,6 +586,7 @@ class Silk extends ThemeShell<Screen, Home> {
     if (this.view) {
       if (suspended) this.view.stopScrolling();
       this.view.effects.suspended = suspended;
+      this.view.node.toggleAttribute("data-apps", this.overlay instanceof AppDrawer);
       this.view.node.style.willChange = suspended && !this.game ? "transform" : "";
       if (!suspended) {
         this.view.node.removeAttribute("data-blur");
