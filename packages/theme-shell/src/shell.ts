@@ -125,7 +125,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
   private startupRequest(request: StartupRequest) {
     if (request.kind === "scrape") void window.Polymer.library.import({ path: request.path }).catch(error => this.message("Import failed", error));
     else if (request.kind === "package") void this.launchPath(request.path, request.path, request.emulator);
-    else this.play(request.options, "", request.options.machine);
+    else this.play(request.options, "");
   }
 
   protected replace(view: V | null) {
@@ -408,7 +408,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       if (!await this.launcher.confirmLaunch()) return;
       const { launchableId, draft } = await this.launcher.resolve(path, emulator);
       platform = draft.platform;
-      this.play(await this.launcher.launch(launchableId, draft), title || draft.name, draft.platform, cover);
+      this.play(await this.launcher.launch(launchableId, draft), title || draft.name, cover);
       cover = undefined;
     } catch (error) {
       if (error instanceof LaunchCancelled) return;
@@ -427,14 +427,14 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     }
   }
 
-  private play(request: LaunchRequest, title: string, platform: string, cover = this.launchCover?.(title)) {
-    this.game = new GameView(this, this.host, title, platform, this.preferences.screens);
+  private play(request: LaunchRequest, title: string, cover = this.launchCover?.(title)) {
+    this.game = new GameView(this, this.host, title, request, this.preferences.screens);
     this.syncMedia();
     void this.game.launch(request, cover);
   }
 
   private resume(instance: LaunchInstance) {
-    this.game = new GameView(this, this.host, "", instance.request.machine, this.preferences.screens);
+    this.game = new GameView(this, this.host, "", instance.request, this.preferences.screens);
     this.syncMedia();
     this.game.attach(instance);
   }
