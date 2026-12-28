@@ -12,7 +12,6 @@ use std::{
         Arc,
         atomic::{AtomicU32, Ordering},
     },
-    time::Duration,
 };
 
 const BUFFER_CAPACITY: usize = 1024;
@@ -108,18 +107,8 @@ impl Runtime {
     }
 
     pub fn start_receiver(self: &Arc<Self>, session: &str) {
-        if !self.input.start(session) {
-            return;
-        }
-        let runtime = Arc::downgrade(self);
-        let _ = std::thread::Builder::new()
-            .name("polymer-dinput-state".to_owned())
-            .spawn(move || {
-                while let Some(runtime) = runtime.upgrade() {
-                    runtime.synchronize();
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-            });
+        self.input
+            .start_worker(session, "polymer-dinput-state", self, Self::synchronize);
     }
 
     pub fn connected(&self) -> bool {

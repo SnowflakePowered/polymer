@@ -11,12 +11,9 @@ use polymer_hook_input::HookInputSlot;
 use polymer_ipc::input::{InputMessage, WireHostKey, WireHostPointer};
 use polymer_os_windows::{NativeWindow, ProcessId};
 use polymer_protocol::input::{PointerInput, PointerPhase, RawKeyInput};
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
 };
 use windows_sys::Win32::{
     Foundation::{POINT, WPARAM},
@@ -65,18 +62,8 @@ impl Runtime {
     }
 
     pub fn start_receiver(self: &Arc<Self>, session: &str) {
-        if !self.input.start(session) {
-            return;
-        }
-        let runtime = Arc::downgrade(self);
-        let _ = std::thread::Builder::new()
-            .name("polymer-win32-input".to_owned())
-            .spawn(move || {
-                while let Some(runtime) = runtime.upgrade() {
-                    runtime.process();
-                    std::thread::sleep(Duration::from_millis(1));
-                }
-            });
+        self.input
+            .start_worker(session, "polymer-win32-input", self, Self::process);
     }
 
     pub fn connected(&self) -> bool {
