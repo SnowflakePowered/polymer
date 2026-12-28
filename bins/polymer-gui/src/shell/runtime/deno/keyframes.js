@@ -204,11 +204,15 @@
 
     computed() { return this.timingAt(this.animation?.localTime ?? null); }
 
+    get duration() {
+      return this.autoDuration && this.animation?.scrollLinked ? 100 / (this.timing.iterations || 1) : this.timing.duration;
+    }
+    get activeDuration() { return this.duration ? this.duration * this.timing.iterations : 0; }
+    get endTime() { return Math.max(0, this.timing.delay + this.activeDuration + this.timing.endDelay); }
+
     timingAt(localTime) {
-      const { delay, iterations, iterationStart, endDelay, direction, fill } = this.timing;
-      const duration = this.autoDuration && this.animation?.scrollLinked ? 100 / (iterations || 1) : this.timing.duration;
-      const activeDuration = duration ? duration * iterations : 0;
-      const endTime = Math.max(0, delay + activeDuration + endDelay);
+      const { delay, iterations, iterationStart, direction, fill } = this.timing;
+      const { duration, activeDuration, endTime } = this;
       const backwards = this.animation?.playbackRate < 0;
       const start = Math.max(0, Math.min(endTime, delay));
       const end = Math.max(0, Math.min(endTime, delay + activeDuration));

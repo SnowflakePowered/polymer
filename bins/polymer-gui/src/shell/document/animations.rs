@@ -76,9 +76,7 @@ impl Animations {
     }
 
     pub(crate) fn sample(&mut self, id: u32, progress: f64) {
-        if let Some(item) = self.0.get_mut(&id)
-            && let Some(motion) = &mut item.motion
-        {
+        if let Some(motion) = self.0.get_mut(&id).and_then(|item| item.motion.as_mut()) {
             motion.sample = Some(progress);
         }
     }
@@ -128,11 +126,12 @@ impl Motion {
     fn properties(
         &self,
         node: Option<&blitz_dom::Node>,
+        scale: f64,
     ) -> impl Iterator<Item = CompositionProperty> {
         let transform = self.transform.as_ref().zip(node).map(|(transform, node)| {
             let size = node.final_layout().size;
-            let x = |v: [f64; 2]| CompositionProperty::Translation(v.map(|n| [n, 0.]));
-            let y = |v: [f64; 2]| CompositionProperty::Translation(v.map(|n| [0., n]));
+            let x = |v: [f64; 2]| CompositionProperty::Translation(v.map(|n| [n * scale, 0.]));
+            let y = |v: [f64; 2]| CompositionProperty::Translation(v.map(|n| [0., n * scale]));
             match transform {
                 Transform::Scale(v) => {
                     let center = node
@@ -153,7 +152,7 @@ impl Motion {
                             ]
                         })
                         .unwrap_or_default();
-                    CompositionProperty::Scale(*v, center)
+                    CompositionProperty::Scale(*v, center.map(|n: f64| n * scale))
                 }
                 Transform::TranslateX(v) => x(*v),
                 Transform::TranslateY(v) => y(*v),
@@ -181,17 +180,8 @@ impl ShellDocument {
         let mut events = Vec::new();
         let mut pending = Vec::new();
         while let Some(event) = doc.pop_pending_event() {
-            if matches!(
-                event.name(),
-                "animationstart"
-                    | "animationiteration"
-                    | "animationend"
-                    | "animationcancel"
-                    | "transitionrun"
-                    | "transitionstart"
-                    | "transitionend"
-                    | "transitioncancel"
-            ) {
+            let name = event.name();
+            if name.starts_with("animation") || name.starts_with("transition") {
                 events.push(event);
             } else {
                 pending.push(event);
@@ -221,56 +211,56 @@ impl ShellDocument {
         (ids, events)
     }
 
-    fn tracks(&self, id: NodeId) -> impl Iterator<Item = (CompositionTrack, Option<f64>)> + '_ {
+    fn tracks(
+        &self,
+        id: NodeId,
+        scale: f64,
+    ) -> impl Iterator<Item = (CompositionTrack, Option<f64>)> + '_ {
         self.animations
             .0
             .values()
             .filter(move |item| item.node == id)
-            .flat_map(move |item| {
-                item.motion.iter().flat_map(move |motion| {
-                    motion
-                        .properties(self.base().get_node(id))
-                        .map(move |property| {
-                            (
-                                CompositionTrack {
-                                    start: item.start,
-                                    duration: motion.duration / 1000.,
-                                    offset: motion.offset,
-                                    curve: motion.curve,
-                                    property,
-                                },
-                                motion.sample,
-                            )
-                        })
-                })
+            .filter_map(|item| Some((item.start, item.motion.as_ref()?)))
+            .flat_map(move |(start, motion)| {
+                motion
+                    .properties(self.base().get_node(id), scale)
+                    .map(move |property| {
+                        let track = CompositionTrack {
+                            start,
+                            duration: motion.duration / 1000.,
+                            offset: motion.offset,
+                            curve: motion.curve,
+                            property,
+                        };
+                        (track, motion.sample)
+                    })
             })
+    }
+
+    fn samples(&self, id: NodeId) -> impl Iterator<Item = (CompositionProperty, f64)> + '_ {
+        let now = Instant::now();
+        self.tracks(id, 1.).map(move |(track, sample)| {
+            (
+                track.property,
+                sample.unwrap_or_else(|| track.sample_at(now)),
+            )
+        })
     }
 
     pub(super) fn apply_tracks(&self, frame: &mut ShellFrame) {
         if self.animations.0.is_empty() {
             return;
         }
-        let scale = f64::from(self.scale_factor);
         for group in &mut frame.composition_groups {
             if group.id & TRANSFORM_GROUP != TRANSFORM_GROUP {
                 continue;
             }
-            for (mut track, sample) in self.tracks(NodeId::from_u64(group.id & !TRANSFORM_GROUP)) {
-                match &mut track.property {
-                    CompositionProperty::Translation(values) => {
-                        values.iter_mut().flatten().for_each(|v| *v *= scale)
-                    }
-                    CompositionProperty::Scale(_, center) => {
-                        center.iter_mut().for_each(|v| *v *= scale)
-                    }
-                    _ => {}
-                }
+            let id = NodeId::from_u64(group.id & !TRANSFORM_GROUP);
+            for (track, sample) in self.tracks(id, self.scale_factor.into()) {
                 if let Some(t) = sample {
-                    if let CompositionProperty::Opacity([a, b]) = track.property {
-                        group.opacity *= (a + (b - a) * t).clamp(0., 1.) as f32;
-                    } else if let Some(transform) = track.property.transform(t) {
-                        group.transform *= transform;
-                    }
+                    track
+                        .property
+                        .apply(t, &mut group.transform, &mut group.opacity);
                 } else {
                     group.animations.push(track);
                 }
@@ -293,25 +283,19 @@ impl ShellDocument {
         if name != "opacity" {
             return None;
         }
-        self.tracks(id)
-            .find_map(|(track, sample)| match track.property {
-                CompositionProperty::Opacity([a, b]) => Some(
-                    (a + (b - a) * sample.unwrap_or_else(|| track.sample_at(Instant::now())))
-                        .clamp(0., 1.)
-                        .to_string(),
-                ),
-                _ => None,
-            })
+        self.samples(id).find_map(|(property, t)| match property {
+            CompositionProperty::Opacity([a, b]) => {
+                Some((a + (b - a) * t).clamp(0., 1.).to_string())
+            }
+            _ => None,
+        })
     }
 
     pub(super) fn animated_transform(&self, id: NodeId) -> Option<Affine> {
         if self.animations.0.is_empty() {
             return None;
         }
-        self.tracks(id).find_map(|(track, sample)| {
-            track
-                .property
-                .transform(sample.unwrap_or_else(|| track.sample_at(Instant::now())))
-        })
+        self.samples(id)
+            .find_map(|(property, t)| property.transform(t))
     }
 }

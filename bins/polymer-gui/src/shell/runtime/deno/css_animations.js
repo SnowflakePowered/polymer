@@ -9,10 +9,8 @@
     }
 
     static for(element, pseudo) {
-      if (!this.targets.has(element)) this.targets.set(element, new Map());
-      const targets = this.targets.get(element);
-      if (!targets.has(pseudo)) targets.set(pseudo, new PseudoTarget(element, pseudo));
-      return targets.get(pseudo);
+      const targets = this.targets.getOrInsertComputed(element, () => new Map());
+      return targets.getOrInsertComputed(pseudo, name => new PseudoTarget(element, name));
     }
 
     constructor(element, pseudo) {
@@ -84,7 +82,7 @@
       for (const item of this.attached) {
         const target = item.effect.target;
         if (slotOf(target.__id) !== slot || target.isConnected) continue;
-        if (item instanceof CSSAnimation) Animation.resetCSS(item.effect.subject);
+        if (item instanceof CSSAnimation) EffectStack.targets.get(item.effect.subject)?.resetCSS();
         if (this.attached.has(item)) item.cancel();
       }
     }
@@ -121,7 +119,7 @@
         }
       }
       super.sync(true);
-      if (animationTargets.get(this.effect.subject)?.has(this)) StyleAnimation.attached.add(this);
+      if (EffectStack.targets.get(this.effect.subject)?.items.has(this)) StyleAnimation.attached.add(this);
       else StyleAnimation.attached.delete(this);
     }
 
@@ -147,7 +145,7 @@
       const Constructor = transition ? TransitionEvent : AnimationEvent;
       const event = new Constructor(name, { bubbles: true, animationName: this.animationName,
         propertyName: this.transitionProperty, pseudoElement: this.effect.pseudoElement ?? "",
-        elapsedTime: (type === "finish" ? this.effect.computed().activeDuration : this.cancelTime) / 1000 });
+        elapsedTime: (type === "finish" ? this.effect.activeDuration : this.cancelTime) / 1000 });
       queueMicrotask(() => dispatch(this.effect.target, event));
     }
 
@@ -164,18 +162,12 @@
     }
 
     detach(target, state) {
-      const style = getComputedStyle(target);
-      const names = CSSDiscovery.values(style.animationName);
-      const list = ["Duration", "TimingFunction", "Delay", "IterationCount", "Direction", "FillMode", "PlayState"]
-        .map(key => CSSDiscovery.values(style["animation" + key]));
-      const remaining = names.map((name, i) => {
-        if (i === this.index || name === "none" || CSSDiscovery.internal.test(name)) return "";
-        return [...list.map(values => values[i % values.length]), name].join(" ");
-      }).filter(Boolean);
+      const remaining = CSSDiscovery.declarations(target, "animation")
+        .filter(entry => entry.index !== this.index)
+        .map(entry => entry.css);
       state.animations = state.animations.filter(item => item !== this);
       if (this.playState !== "finished" || this.begun) state.suppressed.add(this.animationName);
-      Animation.ownedCSS.set(target, remaining.join(", "));
-      if (!animationTargets.has(target)) animationTargets.set(target, new Set());
+      EffectStack.for(target).ownedCSS = remaining.join(", ");
     }
   }
 
@@ -245,54 +237,54 @@
       return (text.match(/(?:"[^"]*"|'[^']*'|\([^)]*\)|[^,])+/g) ?? []).map(value => value.trim());
     }
 
-    static timing(style, prefix, index) {
-      const value = key => {
-        const values = CSSDiscovery.values(style[prefix + key]);
-        return values[index % values.length];
-      };
-      const ms = text => (parseFloat(text) || 0) * (text?.endsWith("ms") ? 1 : 1000);
-      const timing = { duration: ms(value("Duration")), delay: ms(value("Delay")),
-        easing: value("TimingFunction") || "ease", fill: "backwards" };
-      if (prefix === "animation") {
-        const iterations = value("IterationCount");
-        timing.iterations = iterations === "infinite" ? Infinity : Number(iterations ?? 1);
-        timing.direction = value("Direction") || "normal";
-        timing.fill = value("FillMode") || "none";
+    static declarations(target, prefix) {
+      const style = getComputedStyle(target);
+      const animation = prefix === "animation";
+      const names = this.values(animation ? style.animationName : style.transitionProperty);
+      if (names.length === 1 && (names[0] === "none" || this.internal.test(names[0]))) return [];
+      const keys = ["Duration", "TimingFunction", "Delay"];
+      if (animation) keys.push("IterationCount", "Direction", "FillMode", "PlayState");
+      const lists = keys.map(key => this.values(style[prefix + key]));
+      const entries = [];
+      for (const [index, name] of names.entries()) {
+        if (name === "none" || this.internal.test(name)) continue;
+        const values = lists.map(list => list[index % list.length]);
+        entries.push({ index, name: name.replace(/^["']|["']$/g, ""), values, css: [...values, name].join(" ") });
       }
-      return timing;
+      return entries;
+    }
+
+    static timing([duration, easing, delay, count, direction, fill]) {
+      const ms = text => (parseFloat(text) || 0) * (text?.endsWith("ms") ? 1 : 1000);
+      return { duration: ms(duration), delay: ms(delay), iterations: count === "infinite" ? Infinity : Number(count ?? 1),
+        direction: direction || "normal", fill: fill || "backwards", easing: count ? "linear" : easing || "ease" };
     }
 
     static state(target) {
-      if (!this.targets.has(target)) this.targets.set(target, { animations: [], transitions: new Map(), suppressed: new Set() });
-      return this.targets.get(target);
+      return this.targets.getOrInsertComputed(target, () => ({ animations: [], transitions: new Map(), suppressed: new Set() }));
     }
 
     static refresh(target, state, started) {
-      const style = getComputedStyle(target);
       const previous = [...state.animations];
-      const plays = this.values(style.animationPlayState);
       const animations = [];
-      const names = this.values(style.animationName);
-      for (let index = names.length - 1; index >= 0; index--) {
-        const name = names[index].replace(/^["']|["']$/g, "");
-        if (names[index] === "none" || this.internal.test(name)) continue;
+      for (const { index, name, values, css } of this.declarations(target, "animation").reverse()) {
         const match = previous.findLastIndex(item => item.animationName === name &&
           (started !== name || item.playState !== "finished"));
         if (match < 0 && (started ? started !== name : !ops.op_dom_css_keyframes(target.__id, name).length)) continue;
-        const timing = this.timing(style, "animation", index);
-        const frameEasing = timing.easing;
-        timing.easing = "linear";
-        const item = match < 0 ? new CSSAnimation(target, name, timing) : previous.splice(match, 1)[0];
+        const item = match < 0 ? new CSSAnimation(target, name, this.timing(values)) : previous.splice(match, 1)[0];
         item.index = index;
-        item.effect.frameEasing = frameEasing;
-        if (match >= 0) item.applyStyle("timing", timing);
-        if (plays[index % plays.length] === "paused" && item.playState === "running") {
-          item.hold = item.currentTime;
-          item.start = null;
-          item.playState = "paused";
-        } else if (plays[index % plays.length] === "running" && item.playState === "paused") {
-          item.start = item.timeline.currentTime - item.hold;
-          item.playState = "running";
+        if (item.declaration !== css) {
+          if (match >= 0) item.applyStyle("timing", this.timing(values));
+          item.declaration = css;
+          item.effect.frameEasing = values[1];
+          if (values.at(-1) === "paused" && item.playState === "running") {
+            item.hold = item.currentTime;
+            item.start = null;
+            item.playState = "paused";
+          } else if (values.at(-1) === "running" && item.playState === "paused") {
+            item.start = item.timeline.currentTime - item.hold;
+            item.playState = "running";
+          }
         }
         animations.unshift(item);
       }
@@ -305,9 +297,10 @@
       let item = state.transitions.get(property);
       if (type === "transitionrun" || !item && type === "transitionstart") {
         item?.applyStyle("cancel");
-        const style = getComputedStyle(target);
-        const index = this.values(style.transitionProperty).findLastIndex(name => name === property || name === "all");
-        item = new CSSTransition(target, property, this.timing(style, "transition", Math.max(0, index)));
+        const entries = this.declarations(target, "transition");
+        const entry = entries.findLast(({ name }) => name === property || name === "all") ?? entries[0];
+        if (!entry) return;
+        item = new CSSTransition(target, property, this.timing(entry.values));
         state.transitions.set(property, item);
       }
       if (!item) return;
@@ -325,7 +318,7 @@
       const matches = state.animations.filter(item => item.animationName === init.animationName);
       const item = type === "animationstart" ? matches.find(item => !item.begun) :
         matches.find(item => item.playState !== "finished" && item.playState !== "idle" &&
-          (type !== "animationend" || Math.abs(item.effect.getComputedTiming().activeDuration - init.elapsedTime * 1000) < 1));
+          (type !== "animationend" || Math.abs(item.effect.activeDuration - init.elapsedTime * 1000) < 1));
       if (!item) return;
       if (type === "animationstart") {
         item.begun = true;
@@ -364,6 +357,6 @@
       this.refresh(target, state);
       const transitions = [...state.transitions.values()].sort((a, b) => a.transitionProperty.localeCompare(b.transitionProperty));
       return [...transitions, ...state.animations.filter(item => item.playState !== "idle" &&
-        (item.playState !== "finished" || item.effect.getComputedTiming().progress !== null))];
+        (item.playState !== "finished" || item.effect.computed().progress !== null))];
     }
   }

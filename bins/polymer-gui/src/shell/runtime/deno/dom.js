@@ -308,8 +308,8 @@
   class Element extends Node {
     animate(keyframes, options) {
       const animation = new Animation(new KeyframeEffect(this, keyframes, options), options?.timeline);
-      animation.rangeStart = options?.rangeStart ?? "normal";
-      animation.rangeEnd = options?.rangeEnd ?? "normal";
+      if (options?.rangeStart != null) animation.rangeStart = options.rangeStart;
+      if (options?.rangeEnd != null) animation.rangeEnd = options.rangeEnd;
       animation.id = String(options?.id ?? "");
       animation.play();
       return animation;
@@ -460,15 +460,15 @@
 
     __resetAnimations(name) {
       if (name !== "class" && name !== "style") return;
-      Animation.resetCSS(this);
-      for (const pseudo of PseudoTarget.targets.get(this)?.values() ?? []) Animation.resetCSS(pseudo);
+      EffectStack.targets.get(this)?.resetCSS();
+      for (const pseudo of PseudoTarget.targets.get(this)?.values() ?? []) EffectStack.targets.get(pseudo)?.resetCSS();
     }
 
     setAttribute(name, value) {
       name = this.__attributeName(name);
       this.__resetAnimations(name);
       ops.op_dom_set_attribute(this.__id, name, String(value));
-      if (name === "style") Animation.render(this);
+      if (name === "style") EffectStack.targets.get(this)?.render();
       notifyMutation(this, { type: "attributes", attributeName: name });
     }
 
@@ -485,7 +485,7 @@
       if (!this.hasAttribute(name)) return;
       this.__resetAnimations(name);
       ops.op_dom_remove_attribute(this.__id, name);
-      if (name === "style") Animation.render(this);
+      if (name === "style") EffectStack.targets.get(this)?.render();
       notifyMutation(this, { type: "attributes", attributeName: name });
     }
 

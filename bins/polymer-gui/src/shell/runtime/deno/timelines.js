@@ -150,19 +150,21 @@
     constructor(effect, timeline) {
       super();
       this.effect = effect;
-      if (timeline !== null && !(timeline instanceof AnimationTimeline)) throw new TypeError("Invalid animation timeline");
-      this._timeline = timeline;
-      this._rangeStart = this._rangeEnd = "normal";
+      this.playState = "idle";
+      this.timeline = timeline;
     }
 
     get timeline() { return this._timeline; }
     set timeline(value) {
       if (value === this._timeline) return;
       if (value !== null && !(value instanceof AnimationTimeline)) throw new TypeError("Invalid animation timeline");
-      const time = this.localTime;
-      const progress = this.endTime ? time / this.endTime : 0;
+      if (this.playState === "idle") {
+        this._timeline = value;
+        return;
+      }
+      const time = this.localTime, end = this.endTime;
+      const progress = end ? time / end : 0;
       this._timeline = value;
-      if (this.playState === "idle") return;
       this.hold = time === null ? null : progress * this.endTime;
       this.start = null;
       if (this.playState === "running" && this.rate && value) {
@@ -171,14 +173,14 @@
       this.sync();
     }
 
-    get rangeStart() { return this._rangeStart; }
+    get rangeStart() { return this._rangeStart ?? "normal"; }
     set rangeStart(value) {
       this.from = ScrollTimeline.boundary(value, 0);
       this._rangeStart = value;
       if (this.scrollLinked && this.playState !== "idle") this.sync();
     }
 
-    get rangeEnd() { return this._rangeEnd; }
+    get rangeEnd() { return this._rangeEnd ?? "normal"; }
     set rangeEnd(value) {
       this.to = ScrollTimeline.boundary(value, 1);
       this._rangeEnd = value;
@@ -186,7 +188,7 @@
     }
 
     get scrollLinked() { return this.timeline instanceof ScrollTimeline; }
-    get endTime() { return this.effect.timingAt(null).endTime; }
+    get endTime() { return this.effect.endTime; }
     get clock() {
       if (!this.scrollLinked) return this.timeline?.currentTime ?? null;
       const progress = this.timeline.progress(this.from, this.to);
@@ -215,14 +217,14 @@
     set startTime(value) {
       if (value === null) return this.pause();
       const time = this.milliseconds(value);
-      if (this.playState === "finished") this.renew();
+      if (this.playState === "finished") this.completion = null;
       this.start = time;
       this.playState = "running";
       this.sync();
     }
 
     seek(time) {
-      if (this.playState === "finished") this.renew();
+      if (this.playState === "finished") this.completion = null;
       if (this.playState !== "running") this.playState = "paused";
       this.hold = time;
       const clock = this.playState === "running" && this.rate ? this.clock : null;
@@ -233,11 +235,11 @@
     sampleScroll() {
       const time = this.localTime;
       if (time === this.sampled) return;
+      if (!this.native) return this.sync();
       const timing = this.effect.timingAt(time);
-      if (this.native && timing.progress !== null) {
-        this.updateScroll(timing);
-        ops.op_dom_sample(this.effect.target.__id, this.ticket, timing.progress);
-      } else this.sync();
+      if (timing.progress === null) return this.sync();
+      this.updateScroll(timing);
+      ops.op_dom_sample(this.effect.target.__id, this.ticket, timing.progress);
     }
 
     updateScroll(timing) {
@@ -250,10 +252,10 @@
         const finished = this.sampled !== null && (this.rate < 0 ? this.sampled <= 0 : this.sampled >= timing.endTime);
         if (finished && this.playState !== "finished") {
           this.playState = "finished";
-          this.resolve(this);
+          this.completion?.resolve(this);
           this.notify("finish");
         } else if (!finished && this.playState === "finished") {
-          this.renew();
+          this.completion = null;
           this.playState = "running";
         }
       }

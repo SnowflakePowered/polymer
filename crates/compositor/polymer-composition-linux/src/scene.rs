@@ -5,8 +5,8 @@ use crate::{
 };
 use kurbo::{Affine, Rect};
 use polymer_composition::{
-    CompositionProperty, CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk,
-    SurfaceLayer, window_of,
+    CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer,
+    window_of,
 };
 use std::{collections::HashMap, time::Instant};
 use vello::wgpu;
@@ -98,12 +98,9 @@ impl<'a> SceneBatches<'a> {
                     let mut space = space * group.transform;
                     let mut opacity = opacity * group.opacity.clamp(0., 1.);
                     for track in &group.animations {
-                        let t = track.sample_at(self.now);
-                        if let CompositionProperty::Opacity([a, b]) = track.property {
-                            opacity *= (a + (b - a) * t).clamp(0., 1.) as f32;
-                        } else if let Some(transform) = track.property.transform(t) {
-                            space *= transform;
-                        }
+                        track
+                            .property
+                            .apply(track.sample_at(self.now), &mut space, &mut opacity);
                     }
                     let clip = clip.intersect(space.transform_rect_bbox(group.bounds));
                     if clip.area() > 0. && opacity > 0. {
