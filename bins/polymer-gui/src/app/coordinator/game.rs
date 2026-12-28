@@ -69,7 +69,13 @@ impl ShellCoordinator {
     ) -> Result<Option<polymer_pluginhost::controller::AttachActions>, String> {
         let wake = self.session_wake();
         match self.game_host.adopt_launch(token, started, wake) {
-            Ok(Some(actions)) => Ok(Some(actions)),
+            Ok(Some(actions)) => {
+                let proxy = self.proxy.clone();
+                self.game_host.on_guest_change(move || {
+                    let _ = proxy.send_event(UserEvent::GuestChanged);
+                });
+                Ok(Some(actions))
+            }
             Ok(None) => {
                 self.input.clear_input_hooks();
                 Ok(None)
@@ -133,6 +139,7 @@ impl ShellCoordinator {
     }
 
     pub(in crate::app) fn finish_active_game(&mut self) {
+        self.next_resend = None;
         self.quitting = false;
         self.input.clear_input_hooks();
         self.input.clear_guest_input_state();
@@ -163,12 +170,14 @@ impl ShellCoordinator {
     fn session_wake(&self) -> impl Fn() + Send + 'static {
         let proxy = self.proxy.clone();
         move || {
-            let _ = proxy.send_event(UserEvent::WakeActors);
+            let _ = proxy.send_event(UserEvent::SessionClosed);
         }
     }
 
     pub(in crate::app) fn publish_text_input(&mut self) {
-        let Some((token, requests)) = self.game_host.exchange_guest_messages() else {
+        let messages = self.game_host.exchange_guest_messages();
+        self.next_resend = self.game_host.next_resend();
+        let Some((token, requests)) = messages else {
             return;
         };
         for request in requests {

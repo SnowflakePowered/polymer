@@ -144,6 +144,7 @@ impl InputRouter {
         match effect {
             ControllerManagerEffect::SessionDiscovery(active) => {
                 self.reopen_raw_hid |= active && !self.raw_hid.is_empty();
+                self.discovering = active;
                 self.bluetooth_ui.set_session_active(active);
             }
             ControllerManagerEffect::DisconnectSources(sources) => {

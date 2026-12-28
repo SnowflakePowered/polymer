@@ -26,7 +26,7 @@ pub enum WindowCommand {
 
 pub enum LoopDirective {
     Exit,
-    WaitUntil(Instant),
+    Wait(Option<Instant>),
 }
 
 #[derive(Clone, Debug)]

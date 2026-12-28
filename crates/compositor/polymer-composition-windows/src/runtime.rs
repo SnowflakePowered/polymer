@@ -101,16 +101,20 @@ impl Drop for TimerResolution {
 
 pub struct NativeEventLoop;
 impl NativeEventLoop {
-    pub fn wait_for_events(deadline: Instant) -> Result<(), Box<dyn std::error::Error>> {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Ok(());
-        }
-        // Round up so a sub-millisecond remainder does not become a busy poll.
-        let timeout = remaining
-            .as_nanos()
-            .div_ceil(1_000_000)
-            .min(u128::from(u32::MAX - 1)) as u32;
+    pub fn wait_for_events(deadline: Option<Instant>) -> Result<(), Box<dyn std::error::Error>> {
+        let timeout = if let Some(deadline) = deadline {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Ok(());
+            }
+            // Round up so a sub-millisecond remainder does not become a busy poll.
+            remaining
+                .as_nanos()
+                .div_ceil(1_000_000)
+                .min(u128::from(u32::MAX - 1)) as u32
+        } else {
+            u32::MAX
+        };
         // SAFETY: waits on this thread's message queue without removing or
         // dispatching messages. INPUTAVAILABLE also observes messages queued
         // before this call, including Actix wakes sent during the async turn.

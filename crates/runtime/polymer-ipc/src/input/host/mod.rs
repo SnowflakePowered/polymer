@@ -198,7 +198,11 @@ impl InputIpcListener {
 
     /// Text input requests and channel replies that hook clients sent since the last call.
     pub fn take_guest_blobs(&self) -> Vec<(crate::BlobKind, Vec<u8>)> {
-        std::mem::take(&mut *self.0.control.guest.lock())
+        std::mem::take(&mut *self.0.control.guest.messages.lock())
+    }
+
+    pub fn on_guest_message(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+        let _ = self.0.control.guest.wake.set(wake);
     }
 
     pub fn reply_text_input(&self, reply: Vec<u8>) -> bool {

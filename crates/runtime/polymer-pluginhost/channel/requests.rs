@@ -5,7 +5,7 @@ use parking_lot::Mutex;
 use polymer_ipc::ChannelFrame;
 use std::{
     sync::{
-        LazyLock,
+        LazyLock, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -16,6 +16,7 @@ static OUTBOX: LazyLock<Outbox> = LazyLock::new(|| Outbox {
     frames: Mutex::new(Vec::new()),
     waiting: DashMap::new(),
     next: AtomicU64::new(1),
+    wake: Mutex::new(None),
 });
 
 /// When a frame was first and last sent.
@@ -25,6 +26,7 @@ struct Outbox {
     frames: Mutex<Vec<(ChannelFrame, Option<Sent>)>>,
     waiting: DashMap<u64, oneshot::Sender<Vec<u8>>>,
     next: AtomicU64,
+    wake: Mutex<Option<Weak<dyn Fn() + Send + Sync>>>,
 }
 
 /// Requests that plugins send to the hook scripts attached to their channels. A request is sent
@@ -35,6 +37,31 @@ pub struct ChannelRequests;
 impl ChannelRequests {
     const RESEND: Duration = Duration::from_millis(500);
     const CONNECTING: Duration = Duration::from_secs(30);
+
+    pub fn on_request(wake: Weak<dyn Fn() + Send + Sync>) {
+        *OUTBOX.wake.lock() = Some(wake);
+    }
+
+    pub(super) fn queued() {
+        let wake = OUTBOX.wake.lock().as_ref().and_then(Weak::upgrade);
+        if let Some(wake) = wake {
+            wake();
+        }
+    }
+
+    pub fn next_resend() -> Option<Instant> {
+        let now = Instant::now();
+        OUTBOX
+            .frames
+            .lock()
+            .iter()
+            .filter_map(|(_, sent)| {
+                let (first, last) = (*sent)?;
+                let next = last + Self::RESEND;
+                (next.max(now) < first + Self::CONNECTING).then_some(next)
+            })
+            .min()
+    }
 
     pub fn take() -> Vec<Vec<u8>> {
         let now = Instant::now();
@@ -90,6 +117,7 @@ pub(super) async fn op_channel_request(
         },
         None,
     ));
+    ChannelRequests::queued();
     receiver
         .await
         .map(ToJsBuffer::from)

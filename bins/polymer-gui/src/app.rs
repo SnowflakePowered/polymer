@@ -66,6 +66,7 @@ struct ShellCoordinator {
     session: String,
     proxy: EventLoopProxy<UserEvent>,
     game_host: GameHost,
+    next_resend: Option<Instant>,
     input: InputRouter,
     held: InputHold,
     inspector: Option<InspectorWindow>,
@@ -144,9 +145,12 @@ impl ShellCoordinator {
         let controller_api = shell_factory.controller_api();
         let shell = ShellSession::new(shell_factory);
 
-        let input = InputRouter::runtime(input_sources, controller_api)
-            .await
-            .map_err(std::io::Error::other)?;
+        let input_proxy = proxy.clone();
+        let input = InputRouter::runtime(input_sources, controller_api, move || {
+            let _ = input_proxy.send_event(UserEvent::WakeActors);
+        })
+        .await
+        .map_err(std::io::Error::other)?;
 
         compositor.borrow_mut().set_frame(theme.corner_radius());
         compositor
@@ -161,6 +165,7 @@ impl ShellCoordinator {
             session,
             proxy,
             game_host,
+            next_resend: None,
             input,
             held: InputHold::default(),
             inspector: None,

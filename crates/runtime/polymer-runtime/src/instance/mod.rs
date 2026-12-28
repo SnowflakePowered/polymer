@@ -159,6 +159,7 @@ impl EmulatorInstance {
             surfaces: surfaces.clone(),
             finishing: AtomicBool::new(false),
             monitor: Mutex::new(None),
+            wake_guest: std::sync::OnceLock::new(),
         });
         state.replace(InstanceState::Running);
         if let Err(error) = lifecycle.start_monitor(wait_handle) {
@@ -182,6 +183,13 @@ impl EmulatorInstance {
 
     pub fn input(&self) -> InputIpcListener {
         self.lifecycle.input.clone()
+    }
+
+    pub fn on_guest_change(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+        self.lifecycle.input.on_guest_message(wake.clone());
+        let _ = self.lifecycle.wake_guest.set(wake.clone());
+        polymer_pluginhost::channel::ChannelRequests::on_request(Arc::downgrade(&wake));
+        wake();
     }
 
     pub fn action_endpoint(&self) -> EmulatorActionEndpoint {
@@ -272,6 +280,7 @@ struct InstanceLifecycle {
     surfaces: Arc<SurfaceManager>,
     finishing: AtomicBool,
     monitor: Mutex<Option<JoinHandle<()>>>,
+    wake_guest: std::sync::OnceLock<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl InstanceLifecycle {
@@ -308,6 +317,9 @@ impl InstanceLifecycle {
         self.surfaces.shutdown();
         self.input.shutdown();
         self.state.replace(InstanceState::Exited(exit));
+        if let Some(wake) = self.wake_guest.get() {
+            wake();
+        }
         self.state.shutdown();
     }
 

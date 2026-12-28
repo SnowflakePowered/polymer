@@ -207,7 +207,10 @@ fn run(
                 });
                 inner.handle_window_event(event, consumed);
             }
-            system.block_on(async { tokio::task::yield_now().await });
+            system.block_on(async {
+                inner.drive_actors();
+                tokio::task::yield_now().await
+            });
             runtime.block_on(inner.run_async_tasks());
         });
         event_loop.run_app(application.as_mut())?;

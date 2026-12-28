@@ -24,15 +24,15 @@ pub(crate) struct EventLoopApplication<'a> {
     inner: crate::app::ShellApplication,
     creating_window: bool,
     #[cfg(windows)]
-    next_wake: Instant,
+    next_wake: Option<Instant>,
     #[cfg(windows)]
-    wait: fn(Instant) -> Result<(), Box<dyn Error>>,
+    wait: fn(Option<Instant>) -> Result<(), Box<dyn Error>>,
 }
 
 impl<'a> EventLoopApplication<'a> {
     pub fn new(
         inner: crate::app::ShellApplication,
-        #[cfg(windows)] wait: fn(Instant) -> Result<(), Box<dyn Error>>,
+        #[cfg(windows)] wait: fn(Option<Instant>) -> Result<(), Box<dyn Error>>,
     ) -> Self {
         Self {
             native_turn: None,
@@ -41,7 +41,7 @@ impl<'a> EventLoopApplication<'a> {
             wait,
             creating_window: false,
             #[cfg(windows)]
-            next_wake: Instant::now(),
+            next_wake: Some(Instant::now()),
         }
     }
 
@@ -290,11 +290,12 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
         let webviews = crate::webview::HostedWebView::pump();
         match self.inner.about_to_wait() {
             LoopDirective::Exit => event_loop.exit(),
-            LoopDirective::WaitUntil(deadline) => {
+            LoopDirective::Wait(deadline) => {
                 #[cfg(target_os = "linux")]
                 let deadline = match webviews {
                     true => {
-                        deadline.min(Instant::now() + crate::webview::HostedWebView::PUMP_INTERVAL)
+                        let pump = Instant::now() + crate::webview::HostedWebView::PUMP_INTERVAL;
+                        Some(deadline.map_or(pump, |d| d.min(pump)))
                     }
                     false => deadline,
                 };
@@ -302,7 +303,8 @@ impl ApplicationHandler<crate::app::UserEvent> for EventLoopApplication<'_> {
                 {
                     self.next_wake = deadline;
                 }
-                event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
+                event_loop
+                    .set_control_flow(deadline.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
             }
         }
     }
