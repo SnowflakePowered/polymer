@@ -83,6 +83,7 @@ impl NandLayout for VitaLayout {
 
     crate::nand::nand_depots!(
         super::depots::VitaPupDepot,
+        super::depots::VitaPkgDepot,
         super::depots::VitaDirectoryDepot
     );
 
@@ -102,11 +103,12 @@ impl NandLayout for VitaLayout {
     }
 
     async fn compose_keys(
-        _storage: &Arc<dyn VolumeStorage>,
+        storage: &Arc<dyn VolumeStorage>,
         keys: Arc<dyn KeyReader>,
     ) -> Result<Option<Arc<dyn MountableStorage>>, Error> {
+        let licenses = KeyStoreStorage::new(keys, VitaLicenses).await?;
         Ok(Some(Arc::new(
-            KeyStoreStorage::new(keys, VitaLicenses).await?,
+            super::depots::PfsOverlay::new(storage.clone(), licenses).await?,
         )))
     }
 }

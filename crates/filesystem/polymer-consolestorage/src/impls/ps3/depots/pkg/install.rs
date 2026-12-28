@@ -37,13 +37,13 @@ impl Ps3PkgInstall {
         let depot = depot.clone();
         context
             .spawn_blocking(move |context| {
-                let file = depot.verified_file(context)?;
+                let file = depot.source.verified_file(context)?;
                 let size = file
                     .metadata()
-                    .map_err(|error| Error::io(&depot.path, error))?
+                    .map_err(|error| Error::io(&depot.source.path, error))?
                     .len();
                 let archive = PkgArchive::from_reader(file, size)
-                    .map_err(|error| Error::io(&depot.path, error))?;
+                    .map_err(|error| Error::io(&depot.source.path, error))?;
                 context.phase(
                     crate::installable::InstallPhase::Installing,
                     archive

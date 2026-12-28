@@ -1,7 +1,7 @@
 use std::fs::File;
-use std::io;
 use std::path::{Path, PathBuf};
 
+use super::super::VitaRif;
 use crate::Error;
 use crate::impls::sony::{TitleId, metadata::SonyMetadata};
 use crate::installable::artifacts::{Artifact, ArtifactEntrypoint};
@@ -9,15 +9,15 @@ use crate::installable::{
     Depot, DepotFile, DepotType, DirectoryInstall, IconHint, InPlaceDepot, InstallContext,
     Installable,
 };
-use crate::keys::{KeyIdentity, KeyQuery, KeyReader, KeyRecord};
+use crate::keys::{KeyReader, KeyRecord};
 use crate::nand::VirtualNand;
 
 use super::VitaPfs;
-use super::pfs::PfsInstall;
 
 /// A Vita application, patch, or add-on directory, either decrypted or a PFS dump with its license.
 pub struct VitaDirectoryDepot {
     root: PathBuf,
+    _staging: Option<tempfile::TempDir>,
     title_id: String,
     content_id: String,
     kind: DepotType,
@@ -25,7 +25,48 @@ pub struct VitaDirectoryDepot {
 }
 
 impl VitaDirectoryDepot {
-    const LICENSE: &str = "sce_sys/package/work.bin";
+    pub(super) fn from_sfo(root: PathBuf, sfo: &orbis_unpkg::Psf) -> Result<Self, Error> {
+        let title_id = sfo.get_string("TITLE_ID").unwrap_or_default();
+        if TitleId::parse(title_id).is_none() {
+            return Err(Error::malformed(
+                "sce_sys/param.sfo",
+                "invalid Vita TITLE_ID",
+            ));
+        }
+        let content_id = sfo.get_string("CONTENT_ID").unwrap_or_default();
+        let (kind, destination) = match sfo.get_string("CATEGORY") {
+            Some("gd") => (DepotType::App, format!("ux0/app/{title_id}")),
+            Some("gp") => (DepotType::AppUpdate, format!("ux0/patch/{title_id}")),
+            Some("ac") => {
+                let suffix = Self::content_suffix(content_id, title_id)?;
+                (
+                    DepotType::AppContent,
+                    format!("ux0/addcont/{title_id}/{suffix}"),
+                )
+            }
+            category => {
+                return Err(Error::Unsupported(format!(
+                    "Vita depot category {category:?}"
+                )));
+            }
+        };
+        Ok(Self {
+            root,
+            _staging: None,
+            title_id: title_id.to_owned(),
+            content_id: content_id.to_owned(),
+            kind,
+            destination,
+        })
+    }
+
+    pub(super) fn staged(mut self, staging: tempfile::TempDir) -> Self {
+        self.root = staging.path().to_owned();
+        self._staging = Some(staging);
+        self
+    }
+
+    pub(super) const LICENSE: &str = "sce_sys/package/work.bin";
 
     fn content_suffix<'a>(content_id: &'a str, title_id: &str) -> Result<&'a str, Error> {
         match TitleId::from_content_id(content_id) == Some(title_id) {
@@ -35,76 +76,6 @@ impl VitaDirectoryDepot {
                 "invalid DLC CONTENT_ID",
             )),
         }
-    }
-
-    fn license(&self) -> Option<(Vec<u8>, [u8; 16])> {
-        let path = self.root.join(Self::LICENSE);
-        let regular = std::fs::symlink_metadata(&path).is_ok_and(|metadata| {
-            metadata.is_file() && metadata.len() == VitaPfs::LICENSE_SIZE as u64
-        });
-        let rif = regular.then(|| std::fs::read(&path).ok()).flatten()?;
-        let klicensee = VitaPfs::klicensee(&rif, &self.content_id)?;
-        Some((rif, klicensee))
-    }
-
-    fn identity(&self) -> KeyIdentity {
-        KeyIdentity {
-            namespace: "content".into(),
-            id: self.content_id.clone(),
-        }
-    }
-
-    async fn klicensees(&self, keys: &dyn KeyReader) -> Vec<[u8; 16]> {
-        let query = KeyQuery {
-            namespace: Some("content".into()),
-            title_id: Some(self.title_id.clone()),
-        };
-        let mut identities = vec![self.identity()];
-        for key in keys.list(&query).await.unwrap_or_default() {
-            if !identities.contains(&key.identity) {
-                identities.push(key.identity);
-            }
-        }
-        let mut candidates: Vec<[u8; 16]> =
-            self.license().map(|(_, key)| key).into_iter().collect();
-        for identity in identities {
-            if let Ok(key) = keys.read(&identity).await
-                && let Some(klicensee) = VitaPfs::klicensee(&key.bytes, &identity.id)
-                && !candidates.contains(&klicensee)
-            {
-                candidates.push(klicensee);
-            }
-        }
-        candidates
-    }
-
-    async fn pfs(
-        &self,
-        keys: &dyn KeyReader,
-        context: &InstallContext,
-    ) -> Result<Option<VitaPfs>, Error> {
-        if !self.root.join("sce_pfs").exists() {
-            return Ok(None);
-        }
-        let candidates = self.klicensees(keys).await;
-        let root = self.root.clone();
-        let missing = Error::Unsupported(format!(
-            "{} has no matching license; install its application first",
-            self.destination
-        ));
-        context
-            .spawn_blocking(move |_| {
-                for klicensee in candidates {
-                    match VitaPfs::open(&root, klicensee) {
-                        Ok(pfs) => return Ok(Some(pfs)),
-                        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
-                        Err(error) => return Err(Error::io(&root, error)),
-                    }
-                }
-                Err(missing)
-            })
-            .await
-            .map_err(|error| Error::Unsupported(format!("PFS worker failed: {error}")))?
     }
 
     pub fn title_id(&self) -> &str {
@@ -137,7 +108,11 @@ impl VitaDirectoryDepot {
         if sfo.get_string("CATEGORY") != Some(category) {
             return Err(Error::malformed(path, "installed Vita category changed"));
         }
-        let icon = IconHint::read(storage, &format!("{root}/sce_sys/icon0.png"), self.kind)?;
+        let icon = if storage.exists(&format!("{root}/sce_pfs/files.db")) {
+            IconHint::Builtin(self.kind)
+        } else {
+            IconHint::read(storage, &format!("{root}/sce_sys/icon0.png"), self.kind)?
+        };
         Artifact::new(
             format!("{}:{}", root, self.content_id),
             self.kind,
@@ -217,21 +192,17 @@ impl InPlaceDepot for VitaDirectoryDepot {
 
 impl Depot for VitaDirectoryDepot {
     fn embedded_keys(&self) -> Result<Vec<KeyRecord>, Error> {
-        let named = TitleId::from_content_id(&self.content_id) == Some(self.title_id.as_str());
-        let encrypted = self.root.join("sce_pfs").exists();
-        Ok(self
-            .license()
-            .filter(|_| named)
-            .filter(|(_, klicensee)| {
-                !encrypted || VitaPfs::authenticate(&self.root, *klicensee).is_ok()
+        let record = VitaRif::read(&self.root.join(Self::LICENSE))
+            .filter(|key| {
+                key.identity.id == self.content_id
+                    && key.title_id.as_deref() == Some(&self.title_id)
             })
-            .map(|(bytes, _)| KeyRecord {
-                identity: self.identity(),
-                title_id: Some(self.title_id.clone()),
-                bytes,
-            })
-            .into_iter()
-            .collect())
+            .filter(|key| {
+                !self.root.join("sce_pfs").exists()
+                    || VitaRif::parse(&key.bytes)
+                        .is_some_and(|rif| VitaPfs::authenticate(&self.root, rif.klicensee).is_ok())
+            });
+        Ok(record.into_iter().collect())
     }
 
     fn open(root: &Path) -> Result<Self, Error> {
@@ -240,37 +211,7 @@ impl Depot for VitaDirectoryDepot {
             File::open(&path).map_err(|error| Error::io(&path, error))?,
             &path.to_string_lossy(),
         )?;
-        let title_id = sfo.get_string("TITLE_ID").unwrap_or_default();
-        if TitleId::parse(title_id).is_none() {
-            return Err(Error::malformed(
-                path.to_string_lossy(),
-                "invalid Vita TITLE_ID",
-            ));
-        }
-        let content_id = sfo.get_string("CONTENT_ID").unwrap_or_default();
-        let (kind, destination) = match sfo.get_string("CATEGORY") {
-            Some("gd") => (DepotType::App, format!("ux0/app/{title_id}")),
-            Some("gp") => (DepotType::AppUpdate, format!("ux0/patch/{title_id}")),
-            Some("ac") => {
-                let suffix = Self::content_suffix(content_id, title_id)?;
-                (
-                    DepotType::AppContent,
-                    format!("ux0/addcont/{title_id}/{suffix}"),
-                )
-            }
-            category => {
-                return Err(Error::Unsupported(format!(
-                    "Vita depot category {category:?}"
-                )));
-            }
-        };
-        Ok(Self {
-            root: root.to_owned(),
-            title_id: title_id.to_owned(),
-            content_id: content_id.to_owned(),
-            kind,
-            destination,
-        })
+        Self::from_sfo(root.to_owned(), &sfo)
     }
 
     fn satisfies<N: VirtualNand + ?Sized>(&self, nand: &N) -> Result<(), Error> {
@@ -290,6 +231,13 @@ impl Depot for VitaDirectoryDepot {
         {
             invalid.push("eboot.bin".to_owned());
         }
+        if self.root.join("sce_pfs").exists() {
+            for name in ["sce_pfs/files.db", "sce_pfs/unicv.db"] {
+                if !self.root.join(name).is_file() {
+                    invalid.push(name.to_owned());
+                }
+            }
+        }
         for entry in walkdir::WalkDir::new(&self.root) {
             match entry {
                 Ok(entry) if entry.file_type().is_file() || entry.file_type().is_dir() => {}
@@ -307,7 +255,7 @@ impl Depot for VitaDirectoryDepot {
     async fn install<N: VirtualNand + ?Sized>(
         self,
         _nand: &N,
-        keys: &dyn KeyReader,
+        _keys: &dyn KeyReader,
         context: &InstallContext,
     ) -> Result<impl Installable, Error> {
         let stage = crate::installable::ComponentStage::new()?;
@@ -317,43 +265,12 @@ impl Depot for VitaDirectoryDepot {
             title: self.title_id.clone(),
             root: self.destination.clone(),
         };
-        let pfs = self.pfs(keys, context).await?;
+
         let (root, destination) = (self.root.clone(), self.destination.clone());
         let artifacts = storage.clone();
         let finish = move |manifest| self.artifact(&*artifacts, manifest);
-        let inner = match pfs {
-            Some(pfs) => {
-                VitaInstall::Pfs(PfsInstall::new(pfs, destination, storage, context, finish))
-            }
-            None => VitaInstall::Directory(Box::new(
-                DirectoryInstall::new(root, destination, storage, context, finish)
-                    .excluding(Self::LICENSE),
-            )),
-        };
+        let inner = DirectoryInstall::new(root, destination, storage, context, finish)
+            .excluding(Self::LICENSE);
         Ok(stage.install(inner, component, serde_json::Value::Null))
-    }
-}
-
-enum VitaInstall<F> {
-    Directory(Box<DirectoryInstall<F>>),
-    Pfs(PfsInstall<F>),
-}
-
-impl<F: FnOnce(Vec<DepotFile>) -> Result<Artifact, Error>> Installable for VitaInstall<F> {
-    async fn next_batch(
-        &mut self,
-        context: &InstallContext,
-    ) -> Result<Option<Vec<DepotFile>>, Error> {
-        match self {
-            Self::Directory(install) => install.next_batch(context).await,
-            Self::Pfs(install) => install.next_batch(context).await,
-        }
-    }
-
-    async fn finish(self, manifest: Vec<DepotFile>) -> Result<Artifact, Error> {
-        match self {
-            Self::Directory(install) => install.finish(manifest).await,
-            Self::Pfs(install) => install.finish(manifest).await,
-        }
     }
 }
