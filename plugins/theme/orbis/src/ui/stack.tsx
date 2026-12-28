@@ -16,7 +16,7 @@ const TURN = { duration: 0.5, ease: (time: number) => 1 - (1 - time) ** 4 };
 const FADE = { duration: 0.4, ease: "linear" } as const;
 const ENTER = { transform: "translateX(100%) translate3d(0rem, 0, 20.625rem) rotateY(-90deg)" };
 const FRONT = { transform: "translateX(0%) translate3d(0rem, 0, 0rem) rotateY(0deg)" };
-const TITLE = { opacity: 0, x: "12rem" };
+const TITLE = { opacity: 0, transform: "translateX(12rem)" };
 
 class Layer {
   focused: HTMLElement | null = null;
@@ -108,15 +108,15 @@ export function PageStack(props: { pages: Pages; corner: boolean; onBack(): void
   });
   return <div ref={root} class="ob-stack">
     <div class="ob-settings-title"><Presence><For each={props.pages.layers()}>{layer =>
-      <Motion.h1 initial={layer.entering ? TITLE : false} animate={layer === current() ? { opacity: 1, x: "0rem" } : { opacity: 0, x: "-12rem" }}
+      <Motion.h1 initial={layer.entering ? TITLE : false} animate={layer === current() ? { opacity: 1, transform: "translateX(0rem)" } : { opacity: 0, transform: "translateX(-12rem)" }}
         transition={layer === current() ? FADE : TURN} exit={{ ...TITLE, transition: FADE }}>{layer.page.title}</Motion.h1>
     }</For></Presence></div>
     <div ref={view} class="ob-settings-view">
       <Presence><For each={props.pages.layers()}>{(layer, index) => {
         const pose = createMemo(() => Layer.pose(props.pages.layers().length - 1 - index()));
-        return <Motion.div class="ob-layer" aria-hidden={layer === current() ? undefined : "true"}
+        return <Motion.div data-projected="" class="ob-layer" aria-hidden={layer === current() ? undefined : "true"}
           initial={layer.entering ? { opacity: 0 } : false} animate={{ opacity: pose().opacity }} exit={{ opacity: 0 }} transition={FADE}>
-          <Motion.div ref={element => { layer.root = element; }} class="ob-layer-page"
+          <Motion.div ref={element => { layer.root = element; }} class="ob-layer-page" data-projected=""
             initial={layer.entering ? ENTER : false} animate={pose().turn} transition={TURN} exit={ENTER}>
             <div class="ob-settings-list">{layer.page.content(use(layer))}</div>
             <div ref={layer.bar} class="ob-bar" />
