@@ -89,6 +89,7 @@ type GetGamepadAxisFn = unsafe extern "C" fn(*mut c_void, i32) -> i16;
 type GetGamepadButtonFn = unsafe extern "C" fn(*mut c_void, i32) -> bool;
 type GetJoystickAxisFn = unsafe extern "C" fn(*mut c_void, i32) -> i16;
 type GetJoystickButtonFn = unsafe extern "C" fn(*mut c_void, i32) -> bool;
+type WaitEventTimeoutFn = unsafe extern "C" fn(*mut c_void, i32) -> bool;
 type PollEventFn = unsafe extern "C" fn(*mut c_void) -> bool;
 
 fn frontend_symbol<T: Copy>(name: &std::ffi::CStr) -> T {
@@ -168,6 +169,58 @@ polymer_hook::chain_hooks! {
         flush_gamepads(&next.state.table);
     })]
     unsafe extern "C" fn exported_poll_event(event: *mut c_void) -> bool;
+
+    #[trampoline]
+    #[terminal(
+        installed(target = frontend_symbol::<PollEventFn>(c"SDL_WaitEvent")),
+        fallback = false
+    )]
+    #[infix(export_wait)]
+    unsafe extern "C" fn exported_wait_event(event: *mut c_void) -> bool;
+
+    #[trampoline]
+    #[terminal(
+        installed(target = frontend_symbol::<WaitEventTimeoutFn>(c"SDL_WaitEventTimeout")),
+        fallback = false
+    )]
+    #[infix(export_wait_timeout)]
+    unsafe extern "C" fn exported_wait_event_timeout(event: *mut c_void, timeout_ms: i32) -> bool;
+}
+
+unsafe fn export_wait(event: *mut c_void, next: ExportedWaitEventContext<'_>) -> bool {
+    let table = &next.state.table;
+    unsafe {
+        table.wait.run(
+            &table.runtime,
+            event,
+            -1,
+            || flush_gamepads(table),
+            |_| {
+                let mut chain = ExportedWaitEventContext { ..next };
+                polymer_hook::next!(chain, event)
+            },
+        )
+    }
+}
+
+unsafe fn export_wait_timeout(
+    event: *mut c_void,
+    timeout_ms: i32,
+    next: ExportedWaitEventTimeoutContext<'_>,
+) -> bool {
+    let table = &next.state.table;
+    unsafe {
+        table.wait.run(
+            &table.runtime,
+            event,
+            timeout_ms,
+            || flush_gamepads(table),
+            |remaining| {
+                let mut chain = ExportedWaitEventTimeoutContext { ..next };
+                polymer_hook::next!(chain, event, remaining)
+            },
+        )
+    }
 }
 
 pub(super) fn backend_module() -> Option<HMODULE> {

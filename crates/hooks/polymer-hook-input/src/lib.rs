@@ -26,9 +26,17 @@ impl HookInputSlot {
         owner: &Arc<T>,
         drain: fn(&T),
     ) {
-        if !self.start(session) {
-            return;
+        if self.start(session) {
+            self.watch_changes(name, owner, drain);
         }
+    }
+
+    pub fn watch_changes<T: Send + Sync + 'static>(
+        &self,
+        name: &str,
+        owner: &Arc<T>,
+        drain: fn(&T),
+    ) {
         let Some(input) = self.read().clone() else {
             return;
         };

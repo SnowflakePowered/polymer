@@ -15,7 +15,7 @@ use windows::backend_module;
 use crate::api;
 use parking_lot::Mutex;
 use polymer_hook::config;
-use polymer_hook_input_sdl::Runtime;
+use polymer_hook_input_sdl::{EventWait, Runtime};
 use std::{
     ffi::c_void,
     sync::{
@@ -26,6 +26,7 @@ use std::{
 pub(crate) struct Sdl3TableState {
     backend: Mutex<api::Api>,
     runtime: Arc<Runtime>,
+    wait: Arc<EventWait>,
     logged_enumeration: AtomicBool,
     logged_gamepad_consumer: AtomicBool,
     logged_gamepad_update: AtomicBool,
@@ -69,6 +70,13 @@ fn create_table_state() -> Result<Sdl3TableState, &'static str> {
     let backend = unsafe { api::Api::load(module, runtime.clone()) }
         .ok_or("SDL3 virtual joystick exports are unavailable")?;
     Ok(Sdl3TableState {
+        wait: Arc::new(unsafe {
+            EventWait::new(
+                api::symbol(module, c"SDL_RegisterEvents").ok_or("SDL_RegisterEvents missing")?,
+                api::symbol(module, c"SDL_PeepEvents").ok_or("SDL_PeepEvents missing")?,
+                api::symbol(module, c"SDL_FlushEvent").ok_or("SDL_FlushEvent missing")?,
+            )
+        }),
         backend: Mutex::new(backend),
         runtime,
         logged_enumeration: AtomicBool::new(false),
@@ -156,17 +164,13 @@ polymer_hook::function_table_hook! {
         unsafe extern "C" fn update_gamepads_dispatch();
 
         #[slot = DYNAPI_WAIT_EVENT]
-        #[prefix(|next| flush_gamepads(
-            next.state,
-        ))]
+        #[infix(wait_event)]
         unsafe extern "C" fn wait_event_dispatch(
             event: *mut c_void,
         ) -> bool;
 
         #[slot = DYNAPI_WAIT_EVENT_TIMEOUT]
-        #[prefix(|next| flush_gamepads(
-            next.state,
-        ))]
+        #[infix(wait_event_timeout)]
         unsafe extern "C" fn wait_event_timeout_dispatch(
             event: *mut c_void,
             timeout_ms: i32,
@@ -264,5 +268,45 @@ fn flush_gamepads(state: &Sdl3TableState) {
         && !state.logged_gamepad_update.swap(true, Ordering::AcqRel)
     {
         tracing::debug!("forwarded the first virtual gamepad update");
+    }
+}
+
+unsafe fn wait_event(event: *mut c_void, next: WaitEventDispatchContext<'_>) -> bool {
+    unsafe {
+        next.state.wait.run(
+            &next.state.runtime,
+            event,
+            -1,
+            || flush_gamepads(next.state),
+            |_| {
+                let mut chain = WaitEventDispatchContext {
+                    hooks: next.hooks.clone(),
+                    ..next
+                };
+                polymer_hook::next!(chain, event)
+            },
+        )
+    }
+}
+
+unsafe fn wait_event_timeout(
+    event: *mut c_void,
+    timeout_ms: i32,
+    next: WaitEventTimeoutDispatchContext<'_>,
+) -> bool {
+    unsafe {
+        next.state.wait.run(
+            &next.state.runtime,
+            event,
+            timeout_ms,
+            || flush_gamepads(next.state),
+            |remaining| {
+                let mut chain = WaitEventTimeoutDispatchContext {
+                    hooks: next.hooks.clone(),
+                    ..next
+                };
+                polymer_hook::next!(chain, event, remaining)
+            },
+        )
     }
 }
