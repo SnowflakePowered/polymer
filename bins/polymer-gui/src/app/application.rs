@@ -484,7 +484,7 @@ impl ShellApplication {
                 schedule(now + PENDING_SURFACE_RETRY);
             }
             if let Some(due) = state.compositor.borrow().next_scene_frame() {
-                deadline = deadline.min(due);
+                schedule(due);
             }
             state.deliver_native_controls();
             let entered = state.profile.enter();
