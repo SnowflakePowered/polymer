@@ -20,6 +20,21 @@ use std::{
     thread::JoinHandle,
 };
 
+#[derive(Default)]
+struct SharedAudio {
+    audio: Mutex<AudioState>,
+    wake: std::sync::OnceLock<Arc<dyn Fn() + Send + Sync>>,
+}
+
+impl SharedAudio {
+    fn update(&self, apply: impl FnOnce(&mut AudioState)) {
+        apply(&mut self.audio.lock().unwrap());
+        if let Some(wake) = self.wake.get() {
+            wake();
+        }
+    }
+}
+
 enum Command {
     Apply,
     Quit,
@@ -28,14 +43,14 @@ enum Command {
 /// The guest's volume, applied to every PipeWire output stream its process
 /// tree opens, including streams it opens later.
 pub(crate) struct GuestAudio {
-    state: Arc<Mutex<AudioState>>,
+    state: Arc<SharedAudio>,
     commands: pw::channel::Sender<Command>,
     worker: Option<JoinHandle<()>>,
 }
 
 impl GuestAudio {
     pub fn start(membership: TreeMembership) -> io::Result<Self> {
-        let state = Arc::new(Mutex::new(AudioState::default()));
+        let state = Arc::<SharedAudio>::default();
         let (commands, receiver) = pw::channel::channel();
         let shared = state.clone();
         let worker = std::thread::Builder::new()
@@ -52,22 +67,26 @@ impl GuestAudio {
         })
     }
 
+    pub fn on_change(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+        let _ = self.state.wake.set(wake);
+    }
+
     pub fn state(&self) -> AudioState {
-        *self.state.lock().unwrap()
+        *self.state.audio.lock().unwrap()
     }
 
     pub fn set_volume(&self, volume: NormalizedVolume) -> io::Result<()> {
-        self.state.lock().unwrap().volume = volume;
+        self.state.audio.lock().unwrap().volume = volume;
         self.apply()
     }
 
     pub fn set_muted(&self, muted: bool) -> io::Result<()> {
-        self.state.lock().unwrap().muted = muted;
+        self.state.audio.lock().unwrap().muted = muted;
         self.apply()
     }
 
     fn apply(&self) -> io::Result<()> {
-        if !self.state.lock().unwrap().available {
+        if !self.state.audio.lock().unwrap().available {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "PipeWire is unavailable",
@@ -91,7 +110,7 @@ impl Drop for GuestAudio {
 /// Runs on the PipeWire main loop, which owns every proxy.
 struct StreamWorker {
     membership: TreeMembership,
-    state: Arc<Mutex<AudioState>>,
+    state: Arc<SharedAudio>,
     clients: HashMap<u32, u32>,
     streams: HashMap<u32, Node>,
 }
@@ -105,7 +124,7 @@ impl StreamWorker {
 
     fn run(
         membership: TreeMembership,
-        state: Arc<Mutex<AudioState>>,
+        state: Arc<SharedAudio>,
         receiver: pw::channel::Receiver<Command>,
     ) -> Result<(), pw::Error> {
         pw::init();
@@ -146,9 +165,9 @@ impl StreamWorker {
                 }
             }
         });
-        state.lock().unwrap().available = true;
+        state.update(|s| s.available = true);
         main_loop.run();
-        state.lock().unwrap().available = false;
+        state.update(|s| s.available = false);
         Ok(())
     }
 
@@ -183,13 +202,15 @@ impl StreamWorker {
         };
         self.apply(&node);
         self.streams.insert(global.id, node);
-        self.state.lock().unwrap().active_sessions = self.streams.len();
+        self.state
+            .update(|s| s.active_sessions = self.streams.len());
     }
 
     fn remove(&mut self, id: u32) {
         self.clients.remove(&id);
         if self.streams.remove(&id).is_some() {
-            self.state.lock().unwrap().active_sessions = self.streams.len();
+            self.state
+                .update(|s| s.active_sessions = self.streams.len());
         }
     }
 
@@ -202,7 +223,7 @@ impl StreamWorker {
     /// Sets the stream's own volume, cubed as PipeWire's volume controls are,
     /// leaving its per-channel volumes to the user's mixer.
     fn apply(&self, node: &Node) {
-        let state = *self.state.lock().unwrap();
+        let state = *self.state.audio.lock().unwrap();
         let props = Value::Object(Object {
             type_: SpaTypes::ObjectParamProps.as_raw(),
             id: ParamType::Props.as_raw(),

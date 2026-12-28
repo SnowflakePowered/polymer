@@ -115,6 +115,10 @@ impl Guest for WindowsGuest {
         }
     }
 
+    fn on_audio_change(&mut self, wake: std::sync::Arc<dyn Fn() + Send + Sync>) {
+        self.audio.on_change(wake);
+    }
+
     fn audio_state(&self) -> io::Result<AudioState> {
         Ok(self.audio.state())
     }

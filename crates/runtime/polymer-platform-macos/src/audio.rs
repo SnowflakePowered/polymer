@@ -5,22 +5,58 @@ use polymer_os_macos::DefaultOutputWatcher;
 use polymer_platform::{AudioState, NormalizedVolume};
 use std::{io, mem::size_of, ptr::NonNull};
 
+type Wake = std::sync::Arc<dyn Fn() + Send + Sync>;
+
+pub(crate) struct GuestAudioWatcher {
+    _output: DefaultOutputWatcher,
+    properties: std::sync::Mutex<Vec<DefaultOutputWatcher>>,
+    changed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    wake: Wake,
+}
+
+impl GuestAudioWatcher {
+    pub fn new(wake: Wake) -> io::Result<Self> {
+        let changed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let dirty = changed.clone();
+        let notify = wake.clone();
+        let output = DefaultOutputWatcher::new(move || {
+            dirty.store(true, std::sync::atomic::Ordering::Release);
+            notify();
+        })?;
+        let watcher = Self {
+            _output: output,
+            properties: Default::default(),
+            changed,
+            wake,
+        };
+        watcher.bind();
+        Ok(watcher)
+    }
+
+    pub fn bind(&self) {
+        if !self
+            .changed
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
+        {
+            return;
+        }
+        let mut properties = self.properties.lock().unwrap();
+        properties.clear();
+        let Ok(device) = OutputDevice::default_output() else {
+            return;
+        };
+        for selector in [kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyMute] {
+            let wake = self.wake.clone();
+            properties.extend(device.watch(selector, move || wake()).unwrap_or_default());
+        }
+    }
+}
+
 pub struct SystemAudioState;
 
 impl SystemAudioState {
     pub fn watch_volume(on_change: fn()) -> io::Result<Vec<DefaultOutputWatcher>> {
-        let device = OutputDevice::default_output()?;
-        device
-            .elements(kAudioDevicePropertyVolumeScalar)?
-            .into_iter()
-            .map(|element| {
-                DefaultOutputWatcher::property(
-                    device.0,
-                    OutputDevice::address(kAudioDevicePropertyVolumeScalar, element),
-                    on_change,
-                )
-            })
-            .collect()
+        OutputDevice::default_output()?.watch(kAudioDevicePropertyVolumeScalar, on_change)
     }
 
     /// Resolves the current default output on every operation, including after
@@ -78,6 +114,23 @@ impl OutputDevice {
             mScope: kAudioObjectPropertyScopeOutput,
             mElement: element,
         }
+    }
+
+    fn watch(
+        &self,
+        selector: u32,
+        on_change: impl Fn() + Clone + Send + Sync + 'static,
+    ) -> io::Result<Vec<DefaultOutputWatcher>> {
+        self.elements(selector)?
+            .into_iter()
+            .map(|element| {
+                DefaultOutputWatcher::property(
+                    self.0,
+                    Self::address(selector, element),
+                    on_change.clone(),
+                )
+            })
+            .collect()
     }
 
     fn elements(&self, selector: u32) -> io::Result<Vec<u32>> {

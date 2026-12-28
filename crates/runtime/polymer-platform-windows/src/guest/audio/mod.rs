@@ -1,88 +1,86 @@
+mod events;
 mod sessions;
 
-use crate::{ProcessId, process_tree_ids};
-use parking_lot::{Condvar, Mutex, RwLock};
+use crate::ProcessId;
+use parking_lot::Mutex;
 use polymer_platform::{AudioState, NormalizedVolume};
-use sessions::ProcessAudioState;
+use sessions::Sessions;
 use std::{
-    sync::Arc,
+    sync::{
+        Arc, OnceLock,
+        mpsc::{self, Receiver, Sender},
+    },
     thread::{self, JoinHandle},
-    time::Duration,
 };
+use windows::Win32::Media::Audio::eMultimedia;
 
-struct AudioControl {
-    stopping: bool,
-    desired: Option<(NormalizedVolume, bool)>,
+enum Command {
+    Reconnect,
+    Scan,
+    Read,
+    Apply,
+    Quit,
 }
 
+#[derive(Default)]
+struct AudioControl {
+    audio: AudioState,
+    pending: bool,
+}
+
+#[derive(Default)]
 struct AudioShared {
-    process_id: ProcessId,
-    state: RwLock<AudioState>,
-    control: Mutex<AudioControl>,
-    wake: Condvar,
+    state: Mutex<AudioControl>,
+    wake: OnceLock<Arc<dyn Fn() + Send + Sync>>,
 }
 
 pub(super) struct AudioWorker {
     shared: Arc<AudioShared>,
+    sender: Sender<Command>,
     worker: Option<JoinHandle<()>>,
 }
 
 impl AudioWorker {
     pub(super) fn spawn(process_id: ProcessId) -> std::io::Result<Self> {
-        let shared = Arc::new(AudioShared {
-            process_id,
-            state: RwLock::new(AudioState::default()),
-            control: Mutex::new(AudioControl {
-                stopping: false,
-                desired: None,
-            }),
-            wake: Condvar::new(),
-        });
+        let shared = Arc::<AudioShared>::default();
+        let (sender, receiver) = mpsc::channel();
+        let changes = sender.clone();
         let worker_shared = shared.clone();
         let worker = thread::Builder::new()
             .name(format!("polymer-audio-{}", process_id.0))
-            .spawn(move || worker_shared.run())?;
+            .spawn(move || worker_shared.run(process_id, changes, receiver))?;
         Ok(Self {
             shared,
+            sender,
             worker: Some(worker),
         })
     }
 
+    pub(super) fn on_change(&self, wake: Arc<dyn Fn() + Send + Sync>) {
+        let _ = self.shared.wake.set(wake);
+    }
+
     pub(super) fn state(&self) -> AudioState {
-        *self.shared.state.read()
+        self.shared.state.lock().audio
     }
 
     pub(super) fn set_volume(&self, volume: NormalizedVolume) {
-        self.shared.state.write().volume = volume;
-        let mut control = self.shared.control.lock();
-        let muted = control
-            .desired
-            .map(|(_, muted)| muted)
-            .unwrap_or_else(|| self.shared.state.read().muted);
-        control.desired = Some((volume, muted));
-        self.shared.wake.notify_one();
+        let mut state = self.shared.state.lock();
+        state.audio.volume = volume;
+        state.pending = true;
+        let _ = self.sender.send(Command::Apply);
     }
 
     pub(super) fn set_muted(&self, muted: bool) {
-        self.shared.state.write().muted = muted;
-        let mut control = self.shared.control.lock();
-        let volume = control
-            .desired
-            .map(|(volume, _)| volume)
-            .unwrap_or_else(|| self.shared.state.read().volume);
-        control.desired = Some((volume, muted));
-        self.shared.wake.notify_one();
+        let mut state = self.shared.state.lock();
+        state.audio.muted = muted;
+        state.pending = true;
+        let _ = self.sender.send(Command::Apply);
     }
 
     pub(super) fn shutdown(&mut self) {
-        {
-            let mut control = self.shared.control.lock();
-            if !control.stopping {
-                control.stopping = true;
-                self.shared.wake.notify_one();
-            }
-        }
         if let Some(worker) = self.worker.take() {
+            let _ = self.sender.send(Command::Quit);
             let _ = worker.join();
         }
     }
@@ -95,61 +93,48 @@ impl Drop for AudioWorker {
 }
 
 impl AudioShared {
-    fn run(self: Arc<Self>) {
-        loop {
-            self.refresh();
-            let mut control = self.control.lock();
-            if control.stopping {
-                return;
-            }
-            self.wake.wait_for(&mut control, Duration::from_millis(500));
-            if control.stopping {
-                return;
-            }
-        }
-    }
-
-    fn refresh(&self) {
-        let desired = self.control.lock().desired;
-        let processes = process_tree_ids(self.process_id).unwrap_or_else(|_| vec![self.process_id]);
-        let mut sessions = 0;
-
-        if let Some((volume, muted)) = desired {
-            for process in processes {
-                sessions +=
-                    ProcessAudioState::set(process.0, volume.get(), muted).unwrap_or_default();
-            }
-            *self.state.write() = AudioState {
-                available: sessions != 0,
-                volume,
-                muted,
-                active_sessions: sessions,
-            };
-            return;
-        }
-
-        let mut discovered = None;
-        for process in processes {
-            let Ok(state) = ProcessAudioState::read(process.0) else {
-                continue;
-            };
-            sessions += state.sessions;
-            if discovered.is_none() && state.available {
-                discovered = Some((
-                    NormalizedVolume::new(state.volume).unwrap_or_default(),
-                    state.muted,
-                ));
-            }
-        }
-        let (volume, muted) = discovered.unwrap_or_else(|| {
-            let current = *self.state.read();
-            (current.volume, current.muted)
+    fn run(&self, root: ProcessId, sender: Sender<Command>, receiver: Receiver<Command>) {
+        let changes = sender.clone();
+        let _output = polymer_os_windows::DefaultOutputWatcher::for_role(eMultimedia, move || {
+            let _ = changes.send(Command::Reconnect);
         });
-        *self.state.write() = AudioState {
-            available: sessions != 0,
-            volume,
-            muted,
-            active_sessions: sessions,
-        };
+        let mut sessions = None;
+        let mut configured = false;
+        let _ = sender.send(Command::Reconnect);
+        while let Ok(command) = receiver.recv() {
+            if matches!(command, Command::Quit) {
+                break;
+            }
+            if matches!(command, Command::Reconnect) {
+                sessions = Sessions::open(sender.clone()).ok();
+            }
+            let mut current = self.state.lock();
+            let mut state = current.audio;
+            let apply = std::mem::take(&mut current.pending);
+            drop(current);
+            configured |= apply;
+            if let Some(sessions) = &mut sessions {
+                if matches!(command, Command::Reconnect | Command::Scan) {
+                    let _ = sessions.scan(root, (configured && !apply).then_some(state));
+                }
+                if apply {
+                    sessions.apply(state);
+                }
+                sessions.read(&mut state);
+            } else {
+                state.active_sessions = 0;
+                state.available = false;
+            }
+            let mut current = self.state.lock();
+            if current.pending {
+                continue;
+            }
+            let changed = state != current.audio;
+            current.audio = state;
+            drop(current);
+            if changed && let Some(wake) = self.wake.get() {
+                wake();
+            }
+        }
     }
 }
