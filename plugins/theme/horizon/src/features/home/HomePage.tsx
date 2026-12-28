@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { Motion } from "solid-motion";
+import { useSearchParams } from "@solidjs/router";
 import { useShell } from "../../app/shell-context";
 import { AvatarButton } from "../../components/AvatarButton";
 import { ActionHints, Icon, ScrollingText, useInputScope, useNavigation, type Direction, type IconName, type Tone } from "../../ui";
@@ -18,6 +19,7 @@ const DOCK: readonly { path: string; icon: IconName; label: string; tone: Tone }
 
 export function HomePage() {
   const shell = useShell();
+  const [query] = useSearchParams();
   const profiles = useSaveProfiles();
   const navigation = useNavigation();
   let root!: HTMLElement, track!: HTMLDivElement;
@@ -68,7 +70,8 @@ export function HomePage() {
   }));
   createEffect(platforms, items => {
     if (!items) return;
-    const frame = requestAnimationFrame(() => (track.querySelector<HTMLElement>("[aria-pressed='true']") ?? track.querySelector<HTMLElement>("button"))?.focus());
+    const target = query.focus === "apps" ? "[data-apps]" : "[aria-pressed='true']";
+    const frame = requestAnimationFrame(() => (track.querySelector<HTMLElement>(target) ?? track.querySelector<HTMLElement>("button"))?.focus());
     return () => cancelAnimationFrame(frame);
   });
   return <main ref={root} class="horizon-home" data-closing={closing()}
@@ -103,6 +106,12 @@ export function HomePage() {
           </span>
         </button>;
       }}</For>
+      <Show when={window.Polymer.android}>
+        <button type="button" class="horizon-home-tile" data-apps onFocus={event => reveal(event.currentTarget)} onClick={() => shell.navigate("/apps")}>
+          <span class="horizon-home-name">All Apps</span>
+          <span class="horizon-home-square" data-all data-select-ring="outer"><Icon name="apps" tone="onBrand" /></span>
+        </button>
+      </Show>
       <span class="horizon-home-end" aria-hidden="true" />
     </Motion.div>
     <nav class="horizon-home-dock" data-home-row aria-label="Library sections">
