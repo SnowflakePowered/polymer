@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { Motion } from "solid-motion";
 import type { LibraryAchievements } from "@polymer-fe/frontend/achievements";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
@@ -29,15 +29,14 @@ function Details(props: { tile: Tile; tab: number; gallery: string; achievements
 
 export class Info extends Panel {
   private closing = false;
-  private hide!: () => void;
+  private entrance: Animation[] = [];
   private navigate!: (action: InputAction) => void;
 
   constructor(context: PanelHost, tile: Tile, icon: HTMLElement, achievements: LibraryAchievements, launch: () => void) {
     super(context, "info-view");
     const animate = context.theme.settings.animation_speed !== "NONE";
-    const slide = { duration: animate ? 0.3 : 0, ease };
+    let background!: HTMLElement, hero!: HTMLElement, footer!: HTMLElement;
     const gallery = [...new Set([tile.hero, tile.art, tile.logo].filter((src): src is string => !!src))];
-    const [open, setOpen] = createSignal(true);
     const [tab, setTab] = createSignal(0);
     const [photo, setPhoto] = createSignal(0);
     const [completion, setCompletion] = createSignal("No achievements available");
@@ -52,42 +51,55 @@ export class Info extends Panel {
       super.close();
       launch();
     };
-    this.hide = () => animate ? setOpen(false) : super.close();
     this.navigate = action => {
       if (action.type === "activate") play();
       else if (action.type === "previous" || action.direction === "left") select(tab() - 1);
       else if (action.type === "next" || action.direction === "right") select(tab() + 1);
       else if (tab() === 2 && gallery.length) cycle(action.direction === "up" ? -1 : 1);
     };
-    this.mount(() => <>
-      <Motion.div class="info-background" initial={animate ? { opacity: 0 } : false} animate={{ opacity: open() ? 1 : 0 }}
-        transition={{ duration: 0.4, ease }} onMotionComplete={event => { if (event.detail.target.opacity === 0) super.close(); }} />
-      <Motion.div class="info-hero" initial={animate ? { y: "-100%" } : false}
-        animate={{ y: open() ? "0%" : "-100%" }} transition={slide}
-        onClick={() => { if (tab() === 2 && gallery.length) cycle(1); }}>
-        <Show when={image()} fallback={<><div class="info-pattern" />{icon}</>}>{url => <img src={url()} />}</Show>
-      </Motion.div>
-      <Motion.div class="info-footer" initial={animate ? { y: "100%" } : false}
-        animate={{ y: open() ? "0%" : "100%" }} transition={slide}>
-        <div class="info-card">
-          <div class="info-head">
-            <BackButton back={() => this.close()} />
-            <div class="page-title">{tile.title}</div>
-            <div class="info-play" onClick={play}><Hint name="A" /><Glyph name="play" /></div>
-          </div>
-          <Details tile={tile} tab={tab()} animate={animate} achievements={completion()}
-            gallery={gallery.length ? (photo() + 1) + " / " + gallery.length : "No artwork available"} />
+    this.mount(() => {
+      onSettled(() => {
+        if (!animate) return;
+        const easing = "cubic-bezier(" + ease.join(",") + ")";
+        const slide = (node: HTMLElement, offset: number) => node.animate(
+          [{ transform: "translateY(" + offset + "%)" }, { transform: "translateY(0%)" }],
+          { duration: 300, easing, fill: "both" });
+        this.entrance = [
+          background.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing, fill: "both" }),
+          slide(hero, -100), slide(footer, 100),
+        ];
+      });
+      onCleanup(() => {
+        for (const animation of this.entrance) animation.cancel();
+        this.entrance = [];
+      });
+      return <>
+        <div class="info-background" ref={el => background = el} />
+        <div class="info-hero" ref={el => hero = el}
+          onClick={() => { if (tab() === 2 && gallery.length) cycle(1); }}>
+          <Show when={image()} fallback={<><div class="info-pattern" />{icon}</>}>{url => <img src={url()} />}</Show>
         </div>
-        <div class="info-tabs">
-          <For each={tabs}>{(name, i) =>
-            <div class="info-tab" data-active={tab() === i() && name ? "" : undefined} onClick={() => select(i())}>
-              <Glyph name={icons[i()]} theme={context.theme} />
-              {tab() === i() && name && <div class="tab-name">{name}</div>}
+        <div class="info-footer" ref={el => footer = el}>
+          <div class="info-card">
+            <div class="info-head">
+              <BackButton back={() => this.close()} />
+              <div class="page-title">{tile.title}</div>
+              <div class="info-play" onClick={play}><Hint name="A" /><Glyph name="play" /></div>
             </div>
-          }</For>
+            <Details tile={tile} tab={tab()} animate={animate} achievements={completion()}
+              gallery={gallery.length ? (photo() + 1) + " / " + gallery.length : "No artwork available"} />
+          </div>
+          <div class="info-tabs">
+            <For each={tabs}>{(name, i) =>
+              <div class="info-tab" data-active={tab() === i() && name ? "" : undefined} onClick={() => select(i())}>
+                <Glyph name={icons[i()]} theme={context.theme} />
+                {tab() === i() && name && <div class="tab-name">{name}</div>}
+              </div>
+            }</For>
+          </div>
         </div>
-      </Motion.div>
-    </>);
+      </>;
+    });
     if (tile.selected) void achievements.load(tile.selected.path).then(set => {
       if (set && this.node.isConnected) setCompletion(set.completion.unlocked + " of " + set.completion.total + " unlocked");
     }).catch(() => {});
@@ -96,7 +108,9 @@ export class Info extends Panel {
   override close() {
     if (this.closing) return;
     this.closing = true;
-    this.hide();
+    if (!this.entrance.length) return super.close();
+    for (const animation of this.entrance) animation.reverse();
+    this.entrance[0].onfinish = () => super.close();
   }
 
   protected handle(action: InputAction) {

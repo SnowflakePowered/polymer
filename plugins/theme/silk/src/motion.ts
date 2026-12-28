@@ -134,10 +134,13 @@ export class LaunchCover {
   private layers: { art: HTMLElement; echo?: HTMLElement }[] = [];
 
   readonly node = document.createElement("div");
-  private frame = 0;
+  private animations: Animation[] = [];
+  private veil = document.createElement("div");
 
   constructor(home: Home | undefined, title: string, private animate: boolean) {
     this.node.className = "launch-cover";
+    this.veil.style.cssText = "position:absolute;inset:0;background:black";
+    this.node.append(this.veil);
     this.node.setAttribute("role", "status");
     this.node.setAttribute("aria-label", "Launching " + title);
     if (home) {
@@ -157,8 +160,10 @@ export class LaunchCover {
       this.node.append(fallback);
       this.layers.push({ art: fallback });
     }
-    if (animate) this.play();
-    else this.node.style.backgroundColor = "black";
+    if (animate) {
+      this.veil.style.opacity = "0";
+      queueMicrotask(() => { if (this.node.isConnected) this.play(); });
+    }
   }
 
   private capture(stage: HTMLElement, artwork: HTMLElement, rect: DOMRect) {
@@ -176,42 +181,47 @@ export class LaunchCover {
   }
 
   private play() {
-    const start = performance.now();
-    const frame = (now: number) => {
-      if (!this.node.isConnected) return;
-      const elapsed = now - start;
-      const age = Math.max(0, elapsed - 240);
-      const first = age < 460;
-      const phase = first ? age / 460 : ((age - 460) % 1500) / 1500;
-      const pulse = Math.sin(Math.PI * phase) ** 2;
-      if (elapsed < 240) this.node.style.backgroundColor = "rgba(0,0,0," + FocusMotion.smoothstep(elapsed / 240) + ")";
-      else if (this.node.style.backgroundColor !== "black") this.node.style.backgroundColor = "black";
+    this.veil.style.opacity = "1";
+    const fade = this.veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: "ease-in-out" });
+    this.animations.push(fade);
+    fade.onfinish = () => {
       for (const { art, echo } of this.layers) {
-        art.style.opacity = String(first ? 1 : 1 - pulse * 0.32);
-        if (!echo) continue;
-        echo.style.opacity = String(first ? elapsed < 240 ? 0 : 0.7 * (1 - phase) : pulse * 0.25);
-        echo.style.transform = "scale(" + (1 + (first ? 0.55 : 0.24) * phase * (2 - phase)) + ")";
+        if (!echo) {
+          this.pulse(art);
+          continue;
+        }
+        const flash = echo.animate([{ opacity: 0.7 }, { opacity: 0 }], { duration: 460 });
+        const spread = echo.animate([{ transform: "scale(1)" }, { transform: "scale(1.55)" }],
+          { duration: 460, easing: "cubic-bezier(0.333,0.667,0.667,1)" });
+        this.animations.push(flash, spread);
+        flash.onfinish = () => {
+          echo.remove();
+          this.pulse(art);
+        };
       }
-      this.frame = requestAnimationFrame(frame);
     };
-    this.frame = requestAnimationFrame(frame);
+  }
+
+  private pulse(art: HTMLElement) {
+    if (!art.isConnected) return;
+    const pulse = art.animate([{ opacity: 1 }, { opacity: 0.68 }], { duration: 750, easing: "ease-in-out" });
+    pulse.onfinish = () => { if (art.isConnected) pulse.reverse(); };
+    this.animations.push(pulse);
   }
 
   reveal() {
-    cancelAnimationFrame(this.frame);
     if (!this.animate) return this.dispose();
-    const start = performance.now();
-    const frame = (now: number) => {
-      const t = (now - start) / 360;
-      this.node.style.opacity = String(1 - FocusMotion.smoothstep(t));
-      if (t < 1 && this.node.isConnected) this.frame = requestAnimationFrame(frame);
-      else this.dispose();
-    };
-    this.frame = requestAnimationFrame(frame);
+    const fade = this.node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 360, easing: "ease-in-out" });
+    this.animations.push(fade);
+    fade.onfinish = () => this.dispose();
   }
 
   dispose() {
-    cancelAnimationFrame(this.frame);
+    for (const animation of this.animations) {
+      animation.onfinish = null;
+      animation.cancel();
+    }
+    this.animations = [];
     this.node.remove();
     this.layers = [];
   }
