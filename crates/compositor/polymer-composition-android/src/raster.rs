@@ -305,12 +305,7 @@ impl Presenter {
             if !self.render(scene, surfaces, Some(group), &backdrop, viewport, REDUCTION)? {
                 continue;
             }
-            reblurred.extend(
-                scene
-                    .composition_groups
-                    .iter()
-                    .find(|shown| shown.id == group),
-            );
+            reblurred.push(group);
             self.backdrops.blur(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -319,10 +314,6 @@ impl Presenter {
                 blur.deviation,
             );
         }
-        let reblurred = reblurred
-            .iter()
-            .map(|group| group.bounds)
-            .collect::<Vec<_>>();
         let quads = match surfaces.is_empty().then(|| Layers::steps(scene)).flatten() {
             Some(steps) => Some(self.layer(steps, &reblurred)?),
             None => None,
@@ -335,7 +326,7 @@ impl Presenter {
             }
             None => self
                 .damage
-                .update(scene, surfaces, reblurred, |image| {
+                .update(scene, surfaces, &reblurred, |image| {
                     banners.is_animated(image) || self.gpu.videos.updated(image)
                 })
                 .into_iter()
@@ -445,11 +436,7 @@ impl Presenter {
         Ok(true)
     }
 
-    fn layer(
-        &mut self,
-        steps: Vec<Step>,
-        reblurred: &[kurbo::Rect],
-    ) -> Result<Vec<Quad>, Box<dyn Error>> {
+    fn layer(&mut self, steps: Vec<Step>, reblurred: &[u64]) -> Result<Vec<Quad>, Box<dyn Error>> {
         let planes = steps
             .iter()
             .filter(|step| matches!(step, Step::Plane(_)))
@@ -536,7 +523,7 @@ impl Presenter {
                     } else {
                         kurbo::Rect::new(0., 0., f64::from(scene.width), f64::from(scene.height))
                     };
-                    if !self.plane(Slot::Group(*key), scene, &[], visible) {
+                    if !self.plane(Slot::Group(*key), scene, reblurred, visible) {
                         continue;
                     }
                     quads.push(Quad {
@@ -558,7 +545,7 @@ impl Presenter {
         &mut self,
         slot: Slot,
         scene: &CompositionScene,
-        reblurred: &[kurbo::Rect],
+        reblurred: &[u64],
         visible: kurbo::Rect,
     ) -> bool {
         if scene.raster_chunks.is_empty() && scene.composition_groups.is_empty() {
@@ -593,13 +580,13 @@ impl Presenter {
             plane.filled = kurbo::Rect::ZERO;
         }
         let banners = &self.gpu.banners;
-        let regions =
-            self.layers
-                .plane(slot)
-                .damage
-                .update(scene, &[], reblurred.iter().copied(), |image| {
-                    banners.is_animated(image) || self.gpu.videos.updated(image)
-                });
+        let regions = self
+            .layers
+            .plane(slot)
+            .damage
+            .update(scene, &[], reblurred, |image| {
+                banners.is_animated(image) || self.gpu.videos.updated(image)
+            });
         for region in self.layers.plane(slot).regions(regions, visible) {
             if region.area() <= 0. {
                 continue;
