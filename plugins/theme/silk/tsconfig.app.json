@@ -12,9 +12,7 @@
     "noEmit": true,
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web",
-    "paths": { "solid-motion": ["./node_modules/.cache/solid-motion/index.d.ts"] },
     "types": ["vite/client", "@polymer-fe/solid"]
   },
-  "references": [{ "path": "./tsconfig.motion.json" }],
   "include": ["src"]
 }

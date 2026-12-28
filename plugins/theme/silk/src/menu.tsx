@@ -153,8 +153,8 @@ export class SilkMenu extends MenuStyle {
     const dispose = render(() => <Motion.div class={classes} ref={el => { panel = el; this.theme.apply(el); }}
       style={{ "font-size": this.unit + "px" }} role={modal ? "dialog" : undefined} aria-modal={modal ? "true" : undefined}
       aria-label={page.title} onClick={event => { if (dismiss && event.target === panel) initial.back(); }}
-      initial={modal && enter ? { scale: 0.2, opacity: 0 } : false}
-      animate={modal ? { scale: 1, opacity: 1 } : {}}
+      initial={modal && enter ? { transform: "scale(0.2)", opacity: 0 } : false}
+      animate={modal ? { transform: "scale(1)", opacity: 1 } : {}}
       transition={{ duration: 0.2, opacity: { duration: 0.1 }, ease: [0.4, 0, 0.2, 1] }}>
       <Motion.div class="sheet-title" ref={el => title = el}
         initial={modal && enter ? { opacity: 0 } : false} animate={modal ? { opacity: 1 } : {}}

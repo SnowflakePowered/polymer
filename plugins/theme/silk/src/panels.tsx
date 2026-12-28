@@ -47,8 +47,8 @@ export class LaunchProgress extends Panel {
     const [progress] = this.progress;
     const [failed, setFailed] = createSignal<string>();
     this.mount(() => <Show when={progress()}>{job =>
-      <Motion.div class="launch-card" initial={context.theme.settings.animation_speed === "NONE" ? false : { opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.18 }}>
+      <Motion.div class="launch-card" initial={context.theme.settings.animation_speed === "NONE" ? false : { opacity: 0, transform: "scale(0.9)" }}
+        animate={{ opacity: 1, transform: "scale(1)" }} transition={{ duration: 0.18 }}>
         <div class="launch-icon">
           <Show when={job().icon && failed() !== job().icon} fallback={<Glyph name="download" theme={context.theme} />}>
             <img src={job().icon!} onError={() => setFailed(job().icon ?? undefined)} />

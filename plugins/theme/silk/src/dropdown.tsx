@@ -38,8 +38,8 @@ export class Dropdown extends Panel {
     const [selection, setSelection] = createSignal(entry.value);
     this.select = setSelection;
     this.mount(() => <Motion.div class="pick-list" ref={el => this.list = el}
-      initial={context.theme.settings.animation_speed === "NONE" ? false : { opacity: 0, scale: 0.85 }}
-      animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.16, ease: [0.4, 0, 0.2, 1] }}
+      initial={context.theme.settings.animation_speed === "NONE" ? false : { opacity: 0, transform: "scale(0.85)" }}
+      animate={{ opacity: 1, transform: "scale(1)" }} transition={{ duration: 0.16, ease: [0.4, 0, 0.2, 1] }}
       style={{ width: width + "px", left: Math.max(12 * unit, anchor.right - width) + "px",
         top: (up ? anchor.top - (40 * this.count + 4) * unit : anchor.bottom + 4 * unit) + "px",
         "transform-origin": up ? "right bottom" : "right top" }}>
