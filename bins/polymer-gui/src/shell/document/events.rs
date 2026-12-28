@@ -225,6 +225,13 @@ impl ShellDocument {
 }
 
 impl SharedShellDocument {
+    pub(super) fn flush_events(&self, runtime: &mut ShellRuntime) {
+        if self.0.borrow().base().has_pending_events() {
+            let handler = self.handler(runtime, Rc::new(Cell::new(false)), false);
+            EventDriver::new(&mut self.clone(), handler).flush_pending_events();
+        }
+    }
+
     fn handler<'a>(
         &self,
         runtime: &'a mut ShellRuntime,

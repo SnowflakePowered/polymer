@@ -105,11 +105,16 @@
     }
 
     static forTarget(target, subtree) {
-      const animations = [...(animationTargets.get(target) ?? [])];
-      if (subtree) for (const child of target.querySelectorAll("*")) {
-        const group = animationTargets.get(child);
+      const css = CSSDiscovery.read(target, !!subtree);
+      const animations = [];
+      const append = element => {
+        if (css.has(element.__id)) animations.push(...CSSDiscovery.list(element));
+        else CSSDiscovery.targets.delete(element);
+        const group = animationTargets.get(element);
         if (group) animations.push(...group);
-      }
+      };
+      append(target);
+      if (subtree) for (const child of target.querySelectorAll("*")) append(child);
       return animations;
     }
 

@@ -258,6 +258,7 @@ impl SharedShellDocument {
             }
         }
         runtime.publish_layout();
+        self.flush_events(runtime);
         frame
     }
 

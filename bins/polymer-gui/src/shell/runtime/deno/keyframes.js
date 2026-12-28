@@ -24,16 +24,43 @@
         if (this.count > (this.jump === "none" ? 1 : 0)) return;
       }
       if (name.startsWith("linear(") && name.endsWith(")")) {
-        this.points = name.slice(7, -1).split(",").map(Number);
-        if (this.points.length > 1 && this.points.every(Number.isFinite)) return;
+        this.points = AnimationEasing.linearStops(name.slice(7, -1));
+        return;
       }
       throw new TypeError("Invalid animation easing");
     }
 
+    static linearStops(text) {
+      const stops = [];
+      for (const part of text.split(",")) {
+        const [value, ...positions] = part.trim().split(/\s+/);
+        if (!value || !Number.isFinite(Number(value)) || positions.length > 2) throw new TypeError("Invalid linear stop");
+        if (!positions.length) stops.push({ y: Number(value) });
+        for (const percent of positions) {
+          const x = Number(percent.slice(0, -1)) / 100;
+          if (!percent.endsWith("%") || percent.length < 2 || !Number.isFinite(x)) throw new TypeError("Invalid linear position");
+          stops.push({ x, y: Number(value) });
+        }
+      }
+      if (stops.length < 2) throw new TypeError("Not enough linear stops");
+      stops[0].x ??= 0;
+      stops.at(-1).x ??= 1;
+      let left = 0;
+      for (let i = 1; i < stops.length; i++) {
+        if (stops[i].x === undefined) continue;
+        const start = stops[left].x, end = stops[i].x = Math.max(start, stops[i].x);
+        for (let j = left + 1; j < i; j++) stops[j].x = start + (end - start) * (j - left) / (i - left);
+        left = i;
+      }
+      return stops;
+    }
+
     sample(x) {
       if (this.points) {
-        const t = x * (this.points.length - 1), i = Math.min(Math.floor(t), this.points.length - 2);
-        return this.points[i] + (this.points[i + 1] - this.points[i]) * (t - i);
+        const i = Math.max(0, Math.min(this.points.findLastIndex(stop => stop.x <= x), this.points.length - 2));
+        const a = this.points[i], b = this.points[i + 1];
+        if (a.x === b.x) return x < a.x ? a.y : b.y;
+        return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
       }
       if (this.count) {
         const jumps = this.count + (this.jump === "both") - (this.jump === "none");
