@@ -1,4 +1,5 @@
 [plugin]
+resources = true
 id = "orbis"
 version = "0.1.0"
 class = "theme"
@@ -10,7 +11,12 @@ name = "Orbis"
 author = "chyyran"
 icon = "asset/icon.png"
 
+[plugin.permissions.net]
+allowed-hosts = ["jsr.io"]
+
 [theme]
+worker = "dist/resources.ts"
+resource-format = "vita-theme"
 root = "dist"
 
 [theme.chrome]

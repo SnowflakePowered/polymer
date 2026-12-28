@@ -13,6 +13,7 @@
     "@polymer-fe/controller-assets": "file:../../../packages/controller-assets",
     "@polymer-fe/frontend": "file:../../../packages/frontend",
     "@polymer-fe/solid": "file:../../../packages/solid",
+    "@polymer-fe/theme-shell": "file:../../../packages/theme-shell",
     "@polymer-fe/types": "file:../../../packages/types",
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.6",

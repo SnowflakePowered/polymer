@@ -8,6 +8,7 @@ import type { EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfi
 import { GameLauncher } from "@polymer-fe/frontend/launch";
 import { platformName } from "@polymer-fe/frontend/platform";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
+import { VitaThemes } from "../home/theme";
 import { HomeControl } from "../home/control";
 import { NoticeLog } from "./notices";
 
@@ -49,6 +50,7 @@ export { platformName };
 
 export class Shell extends ShellCore<ShellState> {
   readonly home = new HomeControl();
+  readonly themes = new VitaThemes(this.fail);
   readonly notices = new NoticeLog();
   readonly shaders = new PlatformShaders();
   private preparation: AbortController | null = null;
@@ -224,6 +226,7 @@ export function ShellProvider(props: ParentProps) {
     shell.library.setQuery({ sort: "title" });
     if (shell.state.launch) navigate("/game", { replace: true });
   });
+  onCleanup(shell.themes.mount());
   onCleanup(() => shell.home.dispose());
   createTrackedEffect(() => {
     const current = Object.fromEntries(Object.entries(shell.state.notifications).map(([id, item]) => [id, { ...item }]));

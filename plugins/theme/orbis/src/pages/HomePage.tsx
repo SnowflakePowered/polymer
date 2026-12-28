@@ -96,13 +96,17 @@ function PageView(props: { index: number; host: SlotHost }) {
 }
 
 function Wallpapers() {
-  const home = useShell().home;
+  const { home, themes } = useShell();
   const layers = createMemo(() => {
     const low = Math.max(0, Math.floor(home.scroll.value())), high = Math.min(home.pages.length - 1, Math.ceil(home.scroll.value()));
-    return [...new Set([low, high].map(index => home.pages[index]?.wallpaper))];
+    return [...new Set([low, high].map(index => {
+      const page = home.pages[index];
+      const background = page?.overrideTheme === themes.current()?.value ? undefined : themes.background(index);
+      return background ?? page?.wallpaper;
+    }))];
   }, { equals: (a, b) => a.length === b.length && a.every((item, index) => item === b[index]) });
   const opacity = (index: number) => index ? home.scroll.value() - Math.floor(home.scroll.value()) : 1;
-  return <div class="ob-layers"><For each={layers()}>{(item, index) => <div class="ob-layer" style={{ opacity: opacity(index()).toFixed(3), "z-index": index() }}><Show when={PagePicture.is(item) && item} fallback={<WaveWallpaper wallpaper={wallpaper(item)} />}>{picture => <img class="ob-wallpaper" src={PagePicture.url(picture())} alt="" />}</Show></div>}</For></div>;
+  return <div class="ob-layers"><For each={layers()}>{(item, index) => <div class="ob-layer" style={{ opacity: opacity(index()).toFixed(3), "z-index": index() }}><Show when={item?.startsWith("theme-data:///") ? item : PagePicture.is(item) && PagePicture.url(item)} fallback={<WaveWallpaper wallpaper={wallpaper(item)} />}>{picture => <img class="ob-wallpaper" src={picture()} alt="" />}</Show></div>}</For></div>;
 }
 
 function Dots() {

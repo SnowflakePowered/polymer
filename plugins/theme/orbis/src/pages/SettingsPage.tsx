@@ -86,9 +86,26 @@ function HomeScreen() {
 function Appearance() {
   const shell = useShell();
   const keyboard = useSystemKeyboard(shell.fail);
+  const importTheme = async () => {
+    try {
+      const [file] = await showOpenFilePicker({ types: [{ description: "Vita theme package", accept: { "application/octet-stream": [".pkg"] } }] });
+      if (!file) return;
+      const theme = await window.Polymer.plugin.packages.import("orbis", file);
+      if (theme.resourceId) {
+        await shell.themes.choose(theme.resourceId);
+        shell.home.layout.resetWallpaperOverrides();
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error);
+    }
+  };
   return <>
     <OptionStrip label="System keyboard" value={keyboard.enabled() ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={value => void keyboard.change(value === "on")} />
     <OptionStrip label="Font" value={Font.current()} options={FONTS} onChange={Font.choose} />
+    <LinkRow icon="palette" label="Import Vita theme" caption="Choose a PS Vita theme (.pkg)" onClick={() => void importTheme()} />
+    <Show when={shell.themes.choices().length}>
+      <OptionStrip label="Vita theme" value={shell.themes.current()?.value ?? ""} options={[{ value: "", label: "Default" }, ...shell.themes.choices()]} onChange={id => void shell.themes.choose(id).then(() => shell.home.layout.resetWallpaperOverrides()).catch(shell.fail)} />
+    </Show>
     <LinkRow icon="palette" label="Switch theme" onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
   </>;
 }

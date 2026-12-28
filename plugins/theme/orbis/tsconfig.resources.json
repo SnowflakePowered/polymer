@@ -1,0 +1,10 @@
+{
+  "extends": "../../../packages/plugin-api/tsconfig.plugin.json",
+  "compilerOptions": {
+    "paths": {
+      "polymer:*": ["../../../packages/plugin-api/src/*"],
+      "@polymer-fe/types": ["../../../packages/types/src/index.ts"]
+    }
+  },
+  "include": ["resources.ts", "../../../packages/plugin-api/src/ambient.d.ts"]
+}
