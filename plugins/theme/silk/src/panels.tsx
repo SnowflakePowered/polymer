@@ -10,6 +10,7 @@ import { Overlay, type MenuStyle, type ShellScreen } from "@polymer-fe/theme-she
 import type { Cocoon } from "./theme";
 import { Glyph, Hint } from "./glyph";
 import { Clock } from "./status";
+import { Transition } from "./motion";
 import "./panels.css";
 
 export type PanelHost = {
@@ -70,7 +71,9 @@ export class Notifications extends Panel {
   private readonly registry = JobRegistry.shared();
   private clearing = false;
   private closing = false;
-  private entrance?: Animation;
+  private readonly motion = new Transition();
+  private readonly clock: HTMLElement | null;
+  private panel!: HTMLDivElement;
   private page = createSignal({ clear: false, message: "", cursor: 0, jobs: [] as Job[] });
   private items: Job[] = [];
   private cursor = 0;
@@ -120,19 +123,13 @@ export class Notifications extends Panel {
 
   constructor(context: PanelHost, clock24: boolean) {
     super(context, "notifications");
+    this.clock = context.host.querySelector(".silk .bar .clock");
     this.node.addEventListener("click", event => { if (event.target === this.node) this.collapse(); });
     this.node.addEventListener("wheel", event => this.move(Math.sign((event as WheelEvent).deltaY)));
     const [page] = this.page;
     this.mount(() => {
-      let panel!: HTMLDivElement;
-      onSettled(() => {
-        if (context.theme.settings.animation_speed === "NONE") return;
-        this.entrance = panel.animate([
-          { transform: "scale(0.56, 0.14)", opacity: 0.75 },
-          { transform: "scale(1, 1)", opacity: 1 },
-        ], { duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "both" });
-      });
-      return <div class="notice-panel" ref={el => panel = el}>
+      onSettled(() => this.resize(false));
+      return <div class="notice-panel" ref={el => this.panel = el}>
         <Clock theme={context.theme} clock24={clock24} open={() => this.collapse()} />
         <div class="notice-header">
           <div class="notice-title">Notifications</div>
@@ -155,17 +152,38 @@ export class Notifications extends Panel {
     this.update();
   }
 
+  private resize(closing: boolean) {
+    const unit = parseFloat(this.node.style.fontSize);
+    const anchor = this.clock?.getBoundingClientRect();
+    const collapsed = anchor?.height || 48 * unit;
+    const top = anchor?.height ? anchor.top : 10 * unit;
+    const from = closing ? this.panel.getBoundingClientRect().height : collapsed;
+    const to = closing ? collapsed : this.screen.height - top - 16 * unit;
+    if (closing) {
+      this.panel.setAttribute("data-closing", "");
+      if (anchor?.width) this.panel.style.width = anchor.width + "px";
+    } else if (this.clock && anchor?.width) {
+      this.panel.style.top = top + "px";
+      this.panel.style.right = this.screen.width - anchor.right + "px";
+      this.clock.style.visibility = "hidden";
+    }
+    const force = this.context.theme.settings.animation_speed === "NONE" ? 0 : 1500;
+    this.motion.run(force, 0.8, (t, elapsed) => {
+      if (elapsed === Infinity && closing) return this.close();
+      this.panel.style.height = elapsed === Infinity ? "" : from + (to - from) * t + "px";
+    });
+  }
+
   private collapse() {
     if (this.closing) return;
     this.closing = true;
     this.screen.feedback?.("back");
-    if (!this.entrance) return this.close();
-    this.entrance.onfinish = () => this.close();
-    this.entrance.reverse();
+    this.resize(true);
   }
 
   override close() {
-    this.entrance?.cancel();
+    this.motion.stop();
+    if (this.clock) this.clock.style.visibility = "";
     this.registry.removeEventListener("change", this.changed);
     this.release();
     super.close();

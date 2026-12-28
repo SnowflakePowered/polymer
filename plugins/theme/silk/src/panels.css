@@ -45,10 +45,12 @@
 .info-tab .glyph, .notice-panel .glyph { width: 24em; height: 24em; }
 .tab-name, .notice-panel .time { font-size: 16em; }
 .notice-panel {
-  transform-origin: top right; overflow: hidden; will-change: transform, opacity;
-  position: absolute; right: 13em; top: 10em; bottom: 16em; width: min(320em, 94vw); border-radius: 16em;
+  overflow: hidden;
+  position: absolute; right: 13em; top: 10em; bottom: 16em; width: clamp(320em, 40vw, 480em);
+  max-width: 94vw; border-radius: 16em;
   display: flex; flex-direction: column; gap: 8em; padding: 0 8em 8em; box-sizing: border-box;
 }
+.notice-panel[data-closing] > :not(.clock) { display: none; }
 .notice-panel .clock { justify-content: flex-end; height: 48em; padding-right: 4em; flex: none; }
 .notice-header, .notice-clear { display: flex; align-items: center; }
 .notice-header { justify-content: space-between; min-height: 30em; }

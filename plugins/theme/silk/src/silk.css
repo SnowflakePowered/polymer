@@ -128,7 +128,7 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
 .silk:not([data-expanded]) .heading, .silk[data-layout="wallpaper"] .caption { display: none; }
 .silk .folder-name, .silk .time { font-size: 16em; overflow: hidden; text-overflow: ellipsis; }
 .silk .bar .glyph { width: 24em; height: 24em; }
-.silk .clock .button-hint { font-size: 9em; border-radius: 45% 45% 25% 25%; margin: 0 0.65em 0 0.45em; }
+.silk .clock .button-hint, .notice-panel .clock .button-hint { font-size: 9em; border-radius: 45% 45% 25% 25%; margin: 0 0.65em 0 0.45em; }
 .silk .signal, .silk .power { display: flex; }
 .silk .caption {
   position: absolute;
