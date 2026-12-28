@@ -4,6 +4,7 @@ import { controllerMapping } from "./controllers";
 import { LaunchCover } from "./launch";
 import { Integrations } from "./integrations";
 import { ThemeMix } from "./mix";
+import { AppDrawer } from "./apps";
 import { Activity } from "./activity";
 import "@polymer-fe/frontend";
 import type { InputAction } from "@polymer-fe/frontend/navigation";
@@ -226,6 +227,16 @@ class Silk extends ThemeShell<Screen, Home> {
         this.screen.play(this.parent === "home" ? "select" : "folder_close");
         this.parent = "home";
         return this.rebuild("", 0);
+      case "All apps": {
+        const android = window.Polymer.android;
+        if (!android || this.overlay) return;
+        this.screen.play("folder_open");
+        this.overlay = new AppDrawer(this.panelHost(), android, (query, update) => {
+          this.keyboard("Search", query, 100, (result, value) => update(result === "submit" ? value : query), update);
+        });
+        this.syncMedia();
+        return;
+      }
       case "Themes": this.screen.play("select"); return this.downloadThemes();
       case "Main menu": return this.mainMenu();
       case "Settings": return this.mainMenu("Settings", 1);
@@ -239,7 +250,7 @@ class Silk extends ThemeShell<Screen, Home> {
     }
   }
 
-  protected override keyboard(title: string, text: string, maxLength: number | null, finish: (result: EntryResult, text: string) => void) {
+  protected override keyboard(title: string, text: string, maxLength: number | null, finish: (result: EntryResult, text: string) => void, change?: (text: string) => void) {
     const previous = this.overlay;
     const game = this.game;
     const restore = () => {
@@ -248,7 +259,7 @@ class Silk extends ThemeShell<Screen, Home> {
       this.syncMedia();
     };
     this.overlay = new Flutterkey(this.screen, this.style, this.router, this.host, this.library.theme,
-      this.preferences.keyboardLayout, title, text, maxLength, finish, restore, this.useSystemKeyboard);
+      this.preferences.keyboardLayout, title, text, maxLength, finish, restore, this.useSystemKeyboard, change);
     this.syncMedia();
   }
 
@@ -495,7 +506,7 @@ class Silk extends ThemeShell<Screen, Home> {
     }
     return [
       ...(this.view?.current?.selected ? [this.editor.emulator(this.view.current)] : []),
-      action("Apps", () => this.shortcut("All games")),
+      ...(window.Polymer.android ? [action("Apps", () => this.shortcut("All apps"))] : []),
       action("Manage folders", () => this.shortcut("Folders")),
       Settings.section("New", () => this.editor.folders().slice(0, 2)),
       { kind: "submenu", label: "Sort", open: () => this.settings.sort(this.parent) },

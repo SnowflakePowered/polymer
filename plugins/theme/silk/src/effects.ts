@@ -23,21 +23,24 @@ export class Effects {
   private roundness: number;
   private thickness: number;
 
-  constructor(private theme: Cocoon, private host: HTMLElement, paper: HTMLElement) {
+  constructor(private theme: Cocoon, private host: HTMLElement, paper?: HTMLElement) {
     this.roundness = theme.number("icon_roundness", 4 / 23, 0, 0.5);
     this.thickness = Math.round(theme.number("highlight_thickness", 1, 0.5) * 20) / 20;
-    const hero = document.createElement("img");
-    hero.className = "wallpaper hero-paper";
-    this.wallpapers.push(hero);
-    paper.append(hero);
+    if (paper) {
+      const hero = document.createElement("img");
+      hero.className = "wallpaper hero-paper";
+      this.wallpapers.push(hero);
+      paper.append(hero);
+    }
+    const parent = paper?.parentElement ?? host;
     this.motion = new FocusMotion(String(theme.settings.animation_speed ?? "FAST"), point => this.place(point));
     this.outline.className = "focus outline";
-    paper.parentElement!.append(this.outline);
+    parent.append(this.outline);
     const style = host.getAttribute("data-cursor")!;
     this.animated = style.endsWith("ANIMATED") && theme.palette.selection_gradient_start !== theme.palette.selection_gradient_end;
     if (this.animated) this.animate();
     if (android || !window.Polymer?.glsl || !this.ring.attachShader) return;
-    paper.parentElement!.append(this.ring);
+    parent.append(this.ring);
     const cursor = this.cursor = this.attach(this.ring, "focus", focus);
     for (const key of ["start", "end"]) {
       const color = theme.palette["selection_gradient_" + key];
@@ -46,7 +49,7 @@ export class Effects {
     }
     cursor.setUniform("corners", style.startsWith("ALTERNATIVE"));
     cursor.setUniform("phase", style.endsWith("ANIMATED") ? FocusMotion.phase(performance.now()) : -1);
-    if (host.getAttribute("data-glass") !== "tiles" || paper.querySelector("video")) return;
+    if (!paper || host.getAttribute("data-glass") !== "tiles" || paper.querySelector("video")) return;
     const layer = document.createElement("img");
     paper.parentElement!.append(layer);
     const material = this.material = this.attach(layer, "glass", glass);

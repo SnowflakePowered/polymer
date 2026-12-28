@@ -1,0 +1,29 @@
+.silk-menu.app-drawer { background-image: linear-gradient(180deg, var(--background_gradient_start), var(--background_gradient_end)); }
+.app-drawer .sheet-title { height: 64em; padding: 0 16em; }
+.app-drawer .page-title { flex: 1; }
+.apps-search {
+  display: flex; align-items: center; justify-content: center; gap: 6em;
+  width: 58em; height: 32em; color: white; border-radius: 18em; background-image: var(--accent); box-shadow: var(--shadow);
+}
+.apps-search .glyph { width: 18em; height: 18em; }
+.apps-search .glyph:first-child { opacity: 0.6; }
+.apps-list { position: absolute; inset: 70em 0 6em; display: flex; }
+.apps-viewport { flex: 1; overflow: hidden; touch-action: none; margin-top: -10em; padding-top: 10em; }
+.apps-grid {
+  margin: 0 auto; width: calc(5 * var(--cell)); display: flex; flex-wrap: wrap; align-content: flex-start; will-change: transform;
+}
+.apps-item {
+  width: var(--cell); height: calc(var(--cell) + 30em); display: flex; align-items: center; flex-direction: column; gap: 8em;
+}
+.apps-icon {
+  width: 92%; aspect-ratio: 1; margin-top: 4%; border-radius: var(--radius);
+  background-image: var(--surface); box-shadow: var(--shadow); display: flex; align-items: center; justify-content: center;
+}
+.apps-icon img { width: var(--art); height: var(--art); object-fit: contain; border-radius: var(--radius-art); }
+.apps-item[data-active] img { width: var(--hover-art); height: var(--hover-art); border-radius: var(--hover-radius-art); }
+.app-drawer .focus { pointer-events: none; }
+.apps-label { width: 92%; text-align: center; font-size: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apps-index { touch-action: none; display: flex; flex-direction: column; width: 24em; padding-right: 4em; }
+.apps-index > div { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; font-size: 9em; }
+.apps-index > div[data-active] { font-size: 16em; color: var(--text_secondary); }
+.apps-empty { position: absolute; left: 10%; right: 10%; top: 46%; text-align: center; font-size: 16em; }

@@ -4,24 +4,28 @@ import type { Cocoon } from "./theme";
 import { Glyph } from "./glyph";
 import { Pods } from "./pods";
 
-export type Shortcut = "Home" | "Favorites" | "Main menu" | "Pods" | typeof Pods.items[number][1];
+export type Shortcut = "All apps" | "Home" | "Favorites" | "Main menu" | "Pods" | typeof Pods.items[number][1];
 
 export class Dock {
   private cursor = -1;
   private top: boolean;
   readonly shape: string;
-  private slots: { title?: Shortcut; art?: string }[];
+  readonly slots: { title?: Shortcut; art?: string; icon?: string; slot?: number }[];
   private selection = createSignal(-1);
 
   constructor(theme: Cocoon, slots: string[], private run: (name: Shortcut, slot?: number) => void,
     private changed: (name: string | undefined, index: number) => void) {
     this.top = theme.settings.dock_on_top === true;
     this.shape = String(theme.settings.dock_icon_shape ?? "CIRCLE").toUpperCase();
-    this.slots = Array.from({ length: 7 }, (_, i) => {
-      const pod = Pods.tiles().find(tile => tile.id === slots[i - 1]);
-      const title = i === 0 ? "All games" : i === 6 ? "Pods" : pod?.title;
-      return { title: title as Shortcut | undefined, art: i && i !== 6 ? pod?.art : undefined };
+    this.slots = Array.from({ length: 5 }, (_, slot) => {
+      const pod = Pods.tiles().find(tile => tile.id === slots[slot]);
+      return { title: pod?.title as Shortcut | undefined, art: pod?.art, slot };
     });
+    if (!window.Polymer.android || !slots.includes("pod:picnic")) {
+      this.slots.unshift({ title: "All games", icon: window.Polymer.android ? "gamepad" : "app_drawer" });
+    }
+    if (window.Polymer.android) this.slots.unshift({ title: "All apps", icon: "app_drawer" });
+    this.slots.push({ title: "Pods", icon: "pods" });
   }
 
   View = (props: { theme: Cocoon }) => {
@@ -32,8 +36,8 @@ export class Dock {
         <div class="shortcut" aria-label={slot.title ?? "Add shortcut"} data-active={index() === selected() ? "" : undefined}
           style={{ "background-image": slot.art ? 'url("' + slot.art + '")' : undefined }}
           onClick={() => this.activate(index())}
-          onContextMenu={event => { event.preventDefault(); if (index() > 0 && index() < 6) this.run("Pods", index() - 1); }}>
-          {(index() === 0 || index() === 6) && <Glyph name={index() ? "pods" : "app_drawer"} theme={props.theme} />}
+          onContextMenu={event => { event.preventDefault(); if (slot.slot !== undefined) this.run("Pods", slot.slot); }}>
+          {slot.icon && <Glyph name={slot.icon} theme={props.theme} />}
         </div>
       }</For>
     </div>;
@@ -43,7 +47,7 @@ export class Dock {
     this.focus(-1);
     const title = this.slots[index].title;
     if (title) this.run(title);
-    else this.run("Pods", index - 1);
+    else this.run("Pods", this.slots[index].slot);
   }
 
   focus(index: number) {
@@ -65,8 +69,8 @@ export class Dock {
       this.focus((this.cursor + (direction === "left" ? -1 : 1) + count) % count);
     } else if (action.type === "activate" || action.type === "confirm") {
       this.activate(this.cursor);
-    } else if (action.type === "option" && this.cursor > 0 && this.cursor < 6) {
-      this.run("Pods", this.cursor - 1);
+    } else if (action.type === "option" && this.slots[this.cursor].slot !== undefined) {
+      this.run("Pods", this.slots[this.cursor].slot);
     }
     return true;
   }

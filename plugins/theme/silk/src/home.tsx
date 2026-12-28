@@ -120,7 +120,7 @@ export class Home {
         const shape = this.dock.shape;
         const radius = ({ SQUARE: 0, ROUNDED_SQUARE: 0.18, SQUIRCLE: 0.32 } as Record<string, number>)[shape] ?? 0.5;
         const { width, height, unit } = this.layout;
-        const x = width / 2 + (index - 3) * 44 * unit;
+        const x = width / 2 + (index - (this.dock.slots.length - 1) / 2) * 44 * unit;
         const y = theme.settings.dock_on_top === true ? 36 * unit : height - 36 * unit;
         this.effects.select([x, y, 16 * unit], unit, radius);
       } else this.focus();

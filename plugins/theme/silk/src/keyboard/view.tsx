@@ -50,9 +50,10 @@ export class KeyboardView {
   private cursor = createSignal({ row: 0, column: 0, variants: [] as string[], index: 0, accents: false });
   private paste = createSignal<((text: string) => void)>();
 
-  constructor(title: string, private entry: TextEntry, private layout: KeyLayout, system: boolean, private actions: Actions) {
+  constructor(title: string, private entry: TextEntry, private layout: KeyLayout, system: boolean, private actions: Actions, search = false) {
     this.panel.className = "flutterkey";
     this.panel.toggleAttribute("data-system", system);
+    this.panel.toggleAttribute("data-search", search);
     const [field] = this.field, [keys] = this.keysState, [cursor] = this.cursor, [paste, setPaste] = this.paste;
     const current = (row: number, col: number) => !cursor().variants.length && cursor().row === row && cursor().column === col;
     const cancelHold = () => clearTimeout(this.hold);
@@ -70,9 +71,9 @@ export class KeyboardView {
           </div>
           <div class="fk-field">
             {system ? <input class="fk-system" data-system-keyboard="" aria-label={title || "Text"}
-              value={field().text} maxlength={entry.maxLength ?? undefined} onInput={event => entry.reset(event.currentTarget.value, entry.maxLength)} />
+              placeholder={search ? "Search" : undefined} value={field().text} maxlength={entry.maxLength ?? undefined} onInput={event => entry.reset(event.currentTarget.value, entry.maxLength)} />
               : <Show when={paste()} fallback={
-                <div class="fk-text">{field().text.slice(0, field().caret)}<span class="fk-caret" ref={el => caret = el} />{field().text.slice(field().caret)}</div>
+                <div class="fk-text">{field().text.slice(0, field().caret)}<span class="fk-caret" ref={el => caret = el} />{search && !field().text ? "Search" : field().text.slice(field().caret)}</div>
               }>{insert =>
                 <input class="fk-paste" placeholder="Paste with Ctrl+V" onInput={event => {
                   const value = event.currentTarget.value;

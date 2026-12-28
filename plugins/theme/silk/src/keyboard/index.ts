@@ -20,7 +20,7 @@ export class Flutterkey extends Overlay {
 
   constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement,
     theme: Cocoon, layout: string, title: string, text: string, limit: number | null,
-    private finish: (result: EntryResult, value: string) => void, closed: () => void, private system: boolean) {
+    private finish: (result: EntryResult, value: string) => void, closed: () => void, private system: boolean, private change?: (text: string) => void) {
     super(screen, style, router, host, closed, system);
     this.layout = new KeyLayout(layout);
     this.entry.reset(text, limit);
@@ -37,8 +37,9 @@ export class Flutterkey extends Overlay {
       cancel: () => this.done("cancel"),
       submit: () => this.done("submit"),
       paste: () => void this.paste(),
-    });
+    }, !!change);
     theme.apply(this.view.panel);
+    if (change) this.node.style.background = "transparent";
     this.resize();
     this.node.append(this.view.panel);
     this.node.tabIndex = -1;
@@ -98,6 +99,7 @@ export class Flutterkey extends Overlay {
   private update() {
     const { text, shift } = this.entry;
     if (this.lastText !== text) this.screen.feedback?.(this.lastText.length > text.length ? "delete" : "key");
+    if (this.lastText !== text) this.change?.(text);
     this.lastText = text;
     this.view.update();
     if (this.lastShift !== shift) this.view.keys();

@@ -54,7 +54,7 @@ class SwipeVelocity {
 }
 
 export class HomeGestures {
-  private releasePinch: () => void;
+  private releasePinch?: () => void;
   private previous?: PointerEvent;
   private start?: PointerEvent;
   private drag?: ScrollAxis;
@@ -66,10 +66,10 @@ export class HomeGestures {
   private blockUntil = 0;
   private scale = window.devicePixelRatio || 1;
 
-  constructor(private root: HTMLElement, zoom: (delta: number) => void,
+  constructor(private root: HTMLElement, zoom: ((delta: number) => void) | undefined,
     private begin: (vertical: boolean) => ScrollAxis | undefined) {
     let lastStep = 1;
-    this.releasePinch = bindPinch(root, {
+    if (zoom) this.releasePinch = bindPinch(root, {
       start: () => {
         this.stop();
         this.consumed = true;
@@ -195,7 +195,7 @@ export class HomeGestures {
   }
 
   dispose() {
-    this.releasePinch();
+    this.releasePinch?.();
     this.stop(false);
   }
 

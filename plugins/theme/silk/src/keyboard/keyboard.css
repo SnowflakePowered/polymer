@@ -94,3 +94,14 @@
 
 .flutterkey[data-system] { bottom: min(53.33%, 256em); }
 .flutterkey .fk-system { width: 100%; height: 1.5em; padding: 0; border: none; outline: none; color: var(--text_primary); caret-color: var(--accent_gradient_end); background: transparent; font: 16em Nunito, sans-serif; }
+
+.flutterkey[data-search] .fk-editor {
+  flex: none; height: 64em; margin: 0 0 auto; padding: 0 16em; border-radius: 0; box-shadow: none;
+}
+.flutterkey[data-search] .fk-header { height: 64em; margin: 0; }
+.flutterkey[data-search] .fk-field {
+  position: absolute; top: 8em; left: 76em; right: 80em; height: 48em; margin: 0; padding: 0 8em;
+  display: flex; align-items: center; background: var(--background_gradient_end); box-shadow: none; border-radius: 16em;
+}
+.flutterkey[data-search] .fk-text { font-size: 20em; white-space: nowrap; }
+.flutterkey[data-search] .fk-title { visibility: hidden; }
