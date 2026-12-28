@@ -1,8 +1,8 @@
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { render, type JSX } from "@solidjs/web";
 import { Motion } from "solid-motion";
 import type { LaunchDownload } from "@polymer-fe/frontend/launch";
-import { JobCard, Meter } from "./activity";
+import { type Activity, JobCard, Meter } from "./activity";
 import type { InputAction, NavigationRouter } from "@polymer-fe/frontend/navigation";
 import type { Job } from "@polymer-fe/frontend";
 import { JobRegistry } from "@polymer-fe/frontend/jobs";
@@ -11,6 +11,9 @@ import type { Cocoon } from "./theme";
 import { Glyph, Hint } from "./glyph";
 import { Clock } from "./status";
 import { Transition } from "./motion";
+import { QuickSettings } from "./quick-settings";
+import { errorMessage } from "@polymer-fe/frontend/format";
+import { Swipe } from "./swipe";
 import "./panels.css";
 
 export type PanelHost = {
@@ -67,6 +70,11 @@ export class LaunchProgress extends Panel {
   protected handle() { return true; }
 }
 
+type Notice = {
+  id: string; title: string; message: string; icon?: string | null; symbol: string;
+  job?: Job; clearable: boolean; open?(): Promise<void>;
+};
+
 export class Notifications extends Panel {
   private readonly registry = JobRegistry.shared();
   private clearing = false;
@@ -74,7 +82,9 @@ export class Notifications extends Panel {
   private readonly motion = new Transition();
   private readonly clock: HTMLElement | null;
   private panel!: HTMLDivElement;
-  private page = createSignal({ clear: false, message: "", cursor: 0, jobs: [] as Job[] });
+  private page = createSignal({ clear: false, message: "", cursor: 0, rows: [] as Notice[] });
+  private notices: Notice[] = [];
+  private quick: QuickSettings;
   private items: Job[] = [];
   private cursor = 0;
   private message = "Loading notifications…";
@@ -85,7 +95,6 @@ export class Notifications extends Panel {
   };
 
   private update() {
-    const selected = this.items[this.cursor]?.id;
     const all = this.registry.list;
     const byId = new Map(all.map(job => [job.id, job]));
     const transfers: Job[] = [];
@@ -116,34 +125,38 @@ export class Notifications extends Panel {
       const child = children.get(job.id);
       return child ? { ...job, message: child.message ?? child.title, completed: child.completed, total: child.total } : job;
     }));
-    const index = this.items.findIndex(job => job.id === selected);
-    if (index >= 0) this.cursor = index;
     this.render();
   }
 
-  constructor(context: PanelHost, clock24: boolean) {
+  constructor(context: PanelHost, clock24: boolean, private activity: Activity, controllers: () => void) {
     super(context, "notifications");
+    this.quick = new QuickSettings(this.screen, () => { this.close(); controllers(); }, error => this.report(error));
     this.clock = context.host.querySelector(".silk .bar .clock");
     this.node.addEventListener("click", event => { if (event.target === this.node) this.collapse(); });
     this.node.addEventListener("wheel", event => this.move(Math.sign((event as WheelEvent).deltaY)));
+    new Swipe(this.node, (_, dy) => this.move(-Math.sign(dy)), 42 * parseFloat(this.node.style.fontSize));
     const [page] = this.page;
     this.mount(() => {
+      createEffect(activity.notifications, () => this.render());
       onSettled(() => this.resize(false));
       return <div class="notice-panel" ref={el => this.panel = el}>
-        <Clock theme={context.theme} clock24={clock24} open={() => this.collapse()} />
+        <Clock theme={context.theme} clock24={clock24} count={activity.count()} open={() => this.collapse()} />
+        <this.quick.View />
         <div class="notice-header">
           <div class="notice-title">Notifications</div>
           <Show when={page().clear}>
-            <div class="notice-clear" role="button" onClick={() => void this.dismiss(this.items)}>
+            <div class="notice-clear" role="button" onClick={() => void this.clear()}>
               <Hint name="Y" /><div class="primary">Clear all</div>
             </div>
           </Show>
         </div>
-        <For each={page().jobs} keyed={false} fallback={
+        <For each={page().rows} keyed={false} fallback={
           <div class="notice-empty"><Glyph name="grub" theme={context.theme} /><div class="notice-title">{page().message}</div></div>
-        }>{(job, i) =>
-          <JobCard title={job().title} active={page().cursor === i} dismiss={() => void this.dismiss([job()])}
-            message={job().error ?? job().message ?? job().state} progress={this.progress(job())} />
+        }>{(row, i) =>
+          <JobCard title={row().title} active={this.quick.selected() < 0 && page().cursor === i}
+            dismiss={() => void this.activate(row())} icon={row().icon} symbol={row().symbol}
+            clear={row().open && row().clearable ? () => void this.cancel(row()) : undefined}
+            message={row().message} progress={row().job && this.progress(row().job!)} />
         }</For>
       </div>;
     });
@@ -192,15 +205,17 @@ export class Notifications extends Panel {
   protected handle(action: InputAction) {
     if (this.closing) return true;
     if (["back", "next", "pause"].includes(action.type)) this.collapse();
-    else if (action.type === "activate") void this.dismiss(this.items.slice(this.cursor, this.cursor + 1));
-    else if (action.type === "option") void this.dismiss(this.items);
+    else if (this.quick.handle(action, this.cursor === 0)) return true;
+    else if (action.type === "activate") void this.activate(this.notices[this.cursor]);
+    else if (action.type === "details") void this.cancel(this.notices[this.cursor]);
+    else if (action.type === "option") void this.clear();
     else if (action.type === "move") this.move(action.direction === "up" ? -1 : 1);
     return true;
   }
 
   private move(delta: number) {
     const next = this.cursor + delta;
-    if (next === this.cursor || !this.items[next]) return;
+    if (next === this.cursor || !this.notices[next]) return;
     this.cursor = next;
     this.screen.feedback?.("navigate");
     this.render();
@@ -208,6 +223,28 @@ export class Notifications extends Panel {
 
   private active(job: Job) {
     return JobRegistry.active(job) || JobRegistry.pending(job);
+  }
+
+  private report(error: unknown) {
+    this.activity.announce("notification-error", "Notifications", errorMessage(error), true);
+  }
+
+  private async activate(row?: Notice) {
+    if (row?.open) await row.open().catch(error => this.report(error));
+    else if (row?.job) await this.dismiss([row.job]);
+  }
+
+  private async cancel(row?: Notice) {
+    if (!row?.clearable) return;
+    if (row.job) return this.dismiss([row.job]);
+    await window.Polymer.android?.notifications.cancelNotification(row.id).catch(error => this.report(error));
+  }
+
+  private async clear() {
+    if (this.notices.some(row => row.open && row.clearable)) {
+      await window.Polymer.android?.notifications.cancelAllNotifications().catch(error => this.report(error));
+    }
+    await this.dismiss(this.items);
   }
 
   private async dismiss(items: Job[]) {
@@ -235,12 +272,34 @@ export class Notifications extends Panel {
     if (this.node.isConnected) this.update();
   }
 
+  private deviceRows(): Notice[] {
+    const api = window.Polymer.android?.notifications;
+    if (!api) return [];
+    if (!api.accessGranted) return [{
+      id: "permission", title: "Device notifications", message: "Tap to grant notification access",
+      symbol: "bell", clearable: false, open: () => api.requestAccess(),
+    }];
+    return this.activity.notifications().map(({ key, packageName, clearable, notification: info }) => ({
+      id: key, title: info.title || packageName, message: info.text || info.bigText || info.subText || "",
+      icon: info.largeIcon ?? info.smallIcon, symbol: "bell", clearable, open: () => api.openNotification(key),
+    }));
+  }
+
   private render() {
-    const canClear = !this.clearing && this.items.some(job => !this.active(job));
-    const count = Math.max(1, Math.floor((this.screen.height / parseFloat(this.node.style.fontSize) - 126) / 70));
-    this.cursor = Math.max(0, Math.min(this.cursor, this.items.length - 1));
+    const selected = this.notices[this.cursor]?.id;
+    const jobs = this.items.map(job => ({
+      id: job.id, job, title: job.title, message: job.error ?? job.message ?? job.state,
+      icon: job.icon, symbol: job.state === "completed" ? "check" : "download", clearable: !this.active(job),
+    }));
+    this.notices = [...jobs.filter(row => !row.clearable), ...this.deviceRows(), ...jobs.filter(row => row.clearable)];
+    const index = this.notices.findIndex(row => row.id === selected);
+    if (index >= 0) this.cursor = index;
+    const canClear = !this.clearing && this.notices.some(row => row.clearable);
+    const controls = (window.Polymer.android ? 60 : 0) + (window.Polymer.sys.brightness != null ? 40 : 0);
+    const count = Math.max(1, Math.floor((this.screen.height / parseFloat(this.node.style.fontSize) - 126 - controls) / 70));
+    this.cursor = Math.max(0, Math.min(this.cursor, this.notices.length - 1));
     const first = Math.max(0, this.cursor - count + 1);
-    this.page[1]({ clear: canClear, message: this.message, cursor: this.cursor - first, jobs: this.items.slice(first, first + count) });
+    this.page[1]({ clear: canClear, message: this.message, cursor: this.cursor - first, rows: this.notices.slice(first, first + count) });
   }
 
   private progress(job: Job) {

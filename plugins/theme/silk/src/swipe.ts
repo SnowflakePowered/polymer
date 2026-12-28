@@ -5,7 +5,7 @@ export class Swipe {
     let stepped = false;
     root.addEventListener("pointerdown", event => {
       stepped = false;
-      if (!(event.target as Element).closest(".slider-controls")) this.start = event;
+      if (!(event.target as Element).closest(".slider-controls, [role=slider]")) this.start = event;
     });
     root.addEventListener("pointermove", event => {
       if (event.pointerId !== this.start?.pointerId) return;

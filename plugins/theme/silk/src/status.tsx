@@ -15,6 +15,12 @@ export function Clock(props: { theme: Cocoon; clock24: boolean; count?: string; 
   };
   return <div class="clock surface" onClick={props.open}>
     <Hint name="R1" />
+    <Show when={props.count}>{count =>
+      <div class="clock-bell" role="status" aria-label={count() + " notifications"}>
+        <Glyph name={"bell_count_" + count().length} theme={props.theme} />
+        <div class="clock-count" data-digits={count().length}>{count()}</div>
+      </div>
+    }</Show>
     <div class="signal"><Show when={status().network}>{network =>
       <Glyph name={network().connected ? "wifi" : "no_internet"} theme={props.theme} tint={network().connected} />
     }</Show></div>
@@ -22,7 +28,6 @@ export function Clock(props: { theme: Cocoon; clock24: boolean; count?: string; 
       <Glyph name={battery().charging ? "battery_charging" : "battery_" + 25 * Math.max(1, Math.ceil((battery().level ?? 1) * 4))} theme={props.theme} />
     }</Show></div>
     <div class="time">{time()}</div>
-    {props.count !== undefined && <div class="clock-count" role="status">{props.count}</div>}
   </div>;
 }
 

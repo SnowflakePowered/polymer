@@ -386,7 +386,8 @@ class Silk extends ThemeShell<Screen, Home> {
     this.screen.play("select");
     const host = this.panelHost();
     this.activity.read();
-    this.overlay = new Notifications({ ...host, closed: () => { this.activity.read(); host.closed(); } }, this.preferences.clock24);
+    this.overlay = new Notifications({ ...host, closed: () => { this.activity.read(); host.closed(); } },
+      this.preferences.clock24, this.activity, () => this.open(this.mappingMenu()));
     this.syncMedia();
   }
 

@@ -1,7 +1,8 @@
 import { createSignal, For, Show } from "solid-js";
 import { render } from "@solidjs/web";
-import type { AchievementUnlock, Job } from "@polymer-fe/frontend";
+import type { AchievementUnlock, Job, StatusBarNotification } from "@polymer-fe/frontend";
 import { NotificationCenter, type Notification } from "@polymer-fe/frontend/notifications";
+import { Glyph } from "./glyph";
 import type { Cocoon } from "./theme";
 
 export type Progress = { message: string; completed?: number | null; total?: number | null };
@@ -18,8 +19,14 @@ export function Meter(props: { status: Progress; class?: string; id?: string }) 
   </div>;
 }
 
-export function JobCard(props: { title: string; message: string; progress?: Progress; active?: boolean; state?: string; dismiss(): void }) {
+export function JobCard(props: { title: string; message: string; progress?: Progress; icon?: string | null; symbol?: string; clear?(): void; active?: boolean; state?: string; dismiss(): void }) {
   return <div class="job" role="status" data-active={props.active ? "" : undefined} data-state={props.state} onClick={props.dismiss}>
+    <Show when={props.symbol}>
+      <div class="job-icon"><Show when={props.icon} fallback={<Glyph name={props.symbol!} />}>{src => <img src={src()} />}</Show></div>
+    </Show>
+    <Show when={props.clear}>
+      <div class="job-dismiss" role="button" aria-label="Dismiss" onClick={event => { event.stopPropagation(); props.clear?.(); }}>×</div>
+    </Show>
     <div class="primary">{props.title}</div>
     <Show when={props.progress} fallback={<div class="secondary">{props.message.split("\n")[0].replace(/^(Error: )+/, "")}</div>}>
       {status => <Meter status={status()} />}
@@ -29,6 +36,29 @@ export function JobCard(props: { title: string; message: string; progress?: Prog
 
 export class Activity {
   private counter = createSignal("");
+  private device = createSignal<readonly StatusBarNotification[]>([]);
+  readonly notifications = this.device[0];
+  private revision = 0;
+  private synced = false;
+  private refreshDevice = async (event?: Event) => {
+    const api = window.Polymer.android?.notifications;
+    if (!api) return;
+    if (this.synced && event instanceof CustomEvent && event.type.startsWith("notification")) {
+      const item = event.detail as StatusBarNotification;
+      const items = this.notifications().filter(entry => entry.key !== item.key);
+      if (event.type === "notificationposted" && !item.notification.groupSummary) items.unshift(item);
+      this.device[1](items);
+      this.badge();
+      return;
+    }
+    this.synced = false;
+    const revision = ++this.revision;
+    const items = api.connected ? await api.getActiveNotifications().catch(() => []) : [];
+    if (revision !== this.revision) return;
+    this.synced = api.connected;
+    this.device[1](items.filter(item => !item.notification.groupSummary).sort((a, b) => b.postTime - a.postTime));
+    this.badge();
+  };
   readonly count = this.counter[0];
   private center = new NotificationCenter(window.Polymer, items => this.render(items));
   private stack = document.createElement("div");
@@ -44,8 +74,8 @@ export class Activity {
   }
 
   private badge() {
-    const count = this.unread.size + this.active.size;
-    const text = count > 99 ? "99+" : count ? String(count) : "";
+    const count = this.unread.size + this.active.size + this.notifications().length;
+    const text = count ? String(Math.min(999, count)) : "";
     this.counter[1](text);
   }
 
@@ -80,8 +110,14 @@ export class Activity {
     host.append(this.stack);
     window.Polymer.jobs.addEventListener("jobchange", this.jobsChanged);
     this.center.start();
+    const api = window.Polymer.android?.notifications;
+    const events = ["listenerconnected", "listenerdisconnected", "notificationposted", "notificationremoved"];
+    for (const event of events) api?.addEventListener(event, this.refreshDevice);
+    void this.refreshDevice();
     window.addEventListener("pagehide", () => {
       window.Polymer.jobs.removeEventListener("jobchange", this.jobsChanged);
+      for (const event of events) api?.removeEventListener(event, this.refreshDevice);
+      this.revision++;
       this.center.dispose();
       dispose();
     }, { once: true });

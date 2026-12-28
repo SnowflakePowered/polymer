@@ -264,7 +264,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
     return new StorageMenu({ refresh: () => this.refresh(), failed: (title, error) => this.message(title, error) });
   }
 
-  private mappingMenu(): MenuPage {
+  protected mappingMenu(): MenuPage {
     return this.mappingPage({
       capture: page => new CaptureOverlay(this.screen, this.style, this.router, this.host, page),
       refresh: () => this.refresh(),
