@@ -134,7 +134,7 @@ export class HomeMotion {
       style.width = from && elapsed !== Infinity ? from + ((width || from) - from) * t + "px" : "";
       style.setProperty("--caption-alpha", String(alpha));
       style.opacity = change ? "" : String(alpha);
-      style.transform = "translate(-50%," + (change ? -3 * Math.sin(Math.PI * Math.min(1, t)) : 12 * (1 - t)) + "em)";
+      style.transform = "translate(-50%, -50%) translateY(" + (change ? -3 * Math.sin(Math.PI * Math.min(1, t)) : 12 * (1 - t)) + "em)";
     });
   }
 

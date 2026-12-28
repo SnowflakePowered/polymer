@@ -132,6 +132,11 @@ class Silk extends ThemeShell<Screen, Home> {
       back: () => this.back(), activate: (tile, index) => this.activate(tile, index),
       move: index => this.move(index), shortcut: (name, slot) => this.shortcut(name, slot),
       info: () => this.info(), notifications: () => this.notifications(),
+      accounts: () => {
+        if (this.overlay || this.moving) return;
+        this.screen.play("select");
+        this.open(this.integrations.accounts());
+      },
       edit: () => this.edit(), zoom: delta => {
         if (!this.overlay && !this.game && !this.moving) this.settings.zoom(delta);
       },
@@ -326,7 +331,7 @@ class Silk extends ThemeShell<Screen, Home> {
   protected override async useTheme(theme: InstalledTheme) {
     await this.storage.load(theme);
     this.preferences.packs = {};
-    await this.storage.mount({});
+    await Promise.all([this.storage.scanMusic(), this.storage.mount({})]);
     this.overlay?.close();
     this.replace(null);
     this.themeChanged(theme);

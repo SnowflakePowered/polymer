@@ -12,6 +12,7 @@ export class Layout {
   readonly tile: number;
   readonly top: number;
   readonly hero: number;
+  readonly shift: number;
   readonly unit: number;
   readonly gutter: number;
   readonly dual: boolean;
@@ -23,7 +24,7 @@ export class Layout {
   readonly docket?: Docket;
   readonly stride: number;
 
-  constructor(readonly settings: GridSettings, width: number, height: number) {
+  constructor(readonly settings: GridSettings, width: number, height: number, dockTop: boolean) {
     const { view, presentation, splitPercent } = settings;
     this.dual = presentation === "stacked" || presentation === "beside";
     this.width = width = Math.max(1, presentation === "beside" ? width / 2 : width);
@@ -35,6 +36,7 @@ export class Layout {
     this.unit = Math.max(0.5, Math.min(width / 640, height / 360));
     const content = height - 52 * this.unit;
     if (view === "docket") this.docket = new Docket(width, content, this.unit);
+    this.shift = dockTop && (this.dual || this.docket) ? 52 * this.unit : 0;
     const split = !this.docket && (presentation === "split" || (presentation === "auto" && rows === 1));
     const ratio = splitPercent ? splitPercent / 100 : rows === 1 ? 0.6 : 0.5;
     this.hero = split ? content * (ratio - 0.1) : 0;
@@ -107,6 +109,7 @@ export class Layout {
     node.toggleAttribute("data-narrow", this.width < this.height * 1.1);
     const style = node.style;
     style.fontSize = this.unit + "px";
+    style.setProperty("--shift", this.shift + "px");
     style.setProperty("--hero", this.hero + "px");
     style.setProperty("--top", this.top + "px");
     style.setProperty("--gutter", this.gutter + "px");

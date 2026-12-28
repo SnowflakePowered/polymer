@@ -125,6 +125,7 @@ export class Activity {
 
   theme(theme: Cocoon) {
     theme.apply(this.stack);
+    this.stack.toggleAttribute("data-bottom", theme.settings.dock_on_top === true);
   }
 
   announce(id: string, title: string, message: string, failed = false) {

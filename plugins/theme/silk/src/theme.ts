@@ -31,6 +31,7 @@ type Manifest = {
 
 export class Cocoon {
   private data: Manifest;
+  private readonly soundtrack: Manifest;
   readonly palette: Record<string, string>;
   readonly settings: Record<string, unknown>;
   readonly name: string;
@@ -40,7 +41,7 @@ export class Cocoon {
     this.name = this.data.name || "Silk";
     const colors: Manifest = JSON.parse(storage.assetSource("colors").source("theme.json") ?? "{}");
     const display: Manifest = JSON.parse(storage.assetSource("settings").source("theme.json") ?? "{}");
-    this.data.music_volume = JSON.parse(storage.assetSource("music").source("theme.json") ?? "{}").music_volume;
+    this.soundtrack = JSON.parse(storage.assetSource("music").source("theme.json") ?? "{}");
     this.data.sfx_volume = JSON.parse(storage.assetSource("sounds").source("theme.json") ?? "{}").sfx_volume;
     this.data.color_scheme = colors.color_scheme;
     this.data.theme_mode = colors.theme_mode;
@@ -95,7 +96,7 @@ export class Cocoon {
   }
 
   number(key: string, fallback: number, min = 0, max = 1) {
-    const value = key === "sfx_volume" ? this.data.sfx_volume : key === "music_volume" ? this.data.music_volume : this.settings[key];
+    const value = key === "sfx_volume" ? this.data.sfx_volume : key === "music_volume" ? this.soundtrack.music_volume : this.settings[key];
     return typeof value === "number" ? Math.max(min, Math.min(max, value)) : fallback;
   }
 
@@ -136,13 +137,15 @@ export class Cocoon {
     return path && source.url(path);
   }
 
+  get musicPack() {
+    return this.soundtrack.asset_refs?.find(ref => ref.category === "music")?.id;
+  }
+
   music() {
-    const source = this.storage.assetSource("music");
-    const data: Manifest = JSON.parse(source.source("theme.json") ?? "{}");
+    const data = this.soundtrack;
     const mode = String(data.music_mode ?? data.settings?.music_mode ?? "").toUpperCase();
     if (mode === "NONE" || mode === "OFF") return [];
-    const link = data.asset_refs?.find(ref => ref.category === "music")?.id;
-    const tracks = this.storage.tracks(link);
+    const tracks = this.storage.tracks(this.musicPack);
     const playlist = String(data.music_playlist ?? data.settings?.music_playlist ?? "").split("||").filter(Boolean);
     const selected = playlist.flatMap(name => tracks.filter(url => decodeURIComponent(url.split("/").at(-1)!) === name.split("/").at(-1)));
     return selected.length ? selected : tracks;

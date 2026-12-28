@@ -46,12 +46,15 @@
 .tab-name, .notice-panel .time { font-size: 16em; }
 .notice-panel {
   overflow: hidden;
-  position: absolute; right: 13em; top: 10em; bottom: 16em; width: clamp(320em, 40vw, 480em);
+  position: absolute; right: 13em; top: var(--edge, 10em); width: clamp(320em, 40vw, 480em);
+  height: calc(100% - var(--edge, 10em) - 16em);
   max-width: 94vw; border-radius: 16em;
-  display: flex; flex-direction: column; gap: 8em; padding: 0 8em 8em; box-sizing: border-box;
+  display: flex; flex-direction: column; box-sizing: border-box;
 }
+.notice-panel[data-bottom] { top: auto; bottom: var(--edge, 10em); flex-direction: column-reverse; }
+.notice-body { display: flex; flex-direction: column; gap: 8em; flex: 1; min-height: 0; padding: 8em; overflow: hidden; }
 .notice-panel[data-closing] > :not(.clock) { display: none; }
-.notice-panel .clock { justify-content: flex-end; height: 48em; padding-right: 4em; flex: none; }
+.notice-panel .clock { justify-content: flex-end; height: 48em; padding-right: 12em; flex: none; }
 .quick-actions, .quick-action, .brightness, .brightness > div, .job-icon, .job-dismiss {
   display: flex; align-items: center; justify-content: center; flex: none;
 }
@@ -91,10 +94,11 @@
 .job[data-active] { box-shadow: 0 0 0 4em var(--selection_gradient_end), 0 0 10em var(--accent_glow); }
 
 .silk-menu.notices {
-  position: fixed; inset: auto 12em 66em auto; width: min(250em, 82vw); z-index: 1300;
+  position: fixed; inset: calc(clamp(10em, 1.5vh, 16em) + 56em) clamp(12em, 2vw, 24em) auto auto; width: min(250em, 82vw); z-index: 1300;
   font-size: min(0.15625vw, 0.27778vh); display: flex; flex-direction: column; gap: 6em;
   pointer-events: none; background: none;
 }
+.silk-menu.notices[data-bottom] { top: auto; bottom: calc(clamp(10em, 1.5vh, 16em) + 56em); }
 .notices .job { pointer-events: auto; box-shadow: var(--shadow); }
 .notices .job[data-state="error"] { border-left: 5em solid #ff6565; }
 .meter { min-width: 0; display: flex; flex-direction: column; gap: 3em; }

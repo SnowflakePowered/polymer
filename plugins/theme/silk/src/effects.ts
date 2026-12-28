@@ -153,8 +153,7 @@ export class Effects {
   backdrop(layout: Layout, tiles: Tile[], positions: number[][], moving = false) {
     const shader = this.material;
     if (!shader || !this.capture) return;
-    const { width, height, top, gutter, unit, rows, tile, cell } = layout;
-    const shift = this.theme.settings.dock_on_top === true ? unit * 52 : 0;
+    const { width, height, top, gutter, unit, rows, tile, cell, shift } = layout;
     this.capture.style.width = width * 0.33 + "px";
     this.capture.style.height = height * 0.33 + "px";
     shader.setUniform("screen", [width, height]);

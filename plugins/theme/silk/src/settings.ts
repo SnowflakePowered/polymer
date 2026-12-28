@@ -176,6 +176,8 @@ export class Settings {
   dock(): MenuEntry[] {
     const s = this.theme().settings;
     return [
+      { kind: "slider", label: "Number of icons on dock", value: this.theme().number("dock_icon_count", 5, 1, 5),
+        min: 1, max: 5, step: 1, format: String, change: value => this.set("dock_icon_count", value) },
       Settings.toggle("Dock on top", s.dock_on_top === true, value => this.set("dock_on_top", value)),
       Settings.toggle("Show dock background", s.hide_dock_background !== true, value => this.set("hide_dock_background", !value)),
       Settings.choice("Icon shape", String(s.dock_icon_shape ?? "CIRCLE"),

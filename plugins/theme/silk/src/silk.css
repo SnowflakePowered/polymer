@@ -55,7 +55,6 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   letter-spacing: 0.4px;
   touch-action: none;
 }
-.silk[data-dock-top] { --shift: 52em; }
 .silk .panel, .silk .stage, .silk .paper, .silk .glass {
   position: absolute;
   inset: 0;
@@ -109,14 +108,16 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
 }
 .silk .bar {
   position: absolute;
-  top: calc(var(--shift) + 10em);
-  left: 13em;
-  right: 13em;
+  --edge: clamp(10em, 1.5%, 16em);
+  top: var(--edge);
+  left: clamp(12em, 2%, 24em);
+  right: clamp(12em, 2%, 24em);
   display: flex;
   align-items: center;
   justify-content: flex-end;
 }
-.silk .heading, .silk .clock {
+.silk[data-dock-top] .bar { top: auto; bottom: var(--edge); }
+.silk .heading, .silk .accounts, .silk .clock {
   flex: none;
   height: 48em;
   padding: 0 12em;
@@ -124,11 +125,13 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   border-radius: 16em;
   white-space: nowrap;
 }
-.silk .heading { margin-right: auto; max-width: 51%; }
+.silk .heading, .silk .accounts { margin-right: auto; max-width: 48%; box-sizing: border-box; }
+.silk .accounts img { flex: none; width: 32em; height: 32em; border-radius: 50%; object-fit: cover; }
+.silk[data-expanded] .accounts { display: none; }
 .silk:not([data-expanded]) .heading, .silk[data-layout="wallpaper"] .caption { display: none; }
 .silk .folder-name, .silk .time { font-size: 16em; overflow: hidden; text-overflow: ellipsis; }
 .silk .bar .glyph { width: 24em; height: 24em; }
-.silk .clock .button-hint, .notice-panel .clock .button-hint { font-size: 9em; border-radius: 45% 45% 25% 25%; margin: 0 0.65em 0 0.45em; }
+.silk .accounts .button-hint, .silk .clock .button-hint, .notice-panel .clock .button-hint { font-size: 9em; border-radius: 45% 45% 25% 25%; margin: 0 0.65em 0 0.45em; }
 .silk .signal, .silk .power { display: flex; }
 .silk .caption {
   position: absolute;
@@ -159,10 +162,10 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   display: flex;
   flex-direction: column-reverse;
   left: 50%;
-  top: calc(var(--shift) + 124em);
+  top: calc((64em + var(--top) + var(--inset)) / 2);
   overflow: hidden;
   box-sizing: border-box;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   width: max-content;
   max-width: 78%;
   height: auto;
@@ -402,6 +405,7 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   background-size: cover;
   background-color: #ffffff48;
 }
+.silk .shortcut:has(.glyph), .silk .dock[data-transparent] .shortcut { background-color: transparent; }
 .silk .shortcut .glyph { width: 32em; height: 32em; }
 .silk .dock[data-shape="SQUIRCLE"] .shortcut { border-radius: 32%; }
 .silk .dock[data-shape="ROUNDED_SQUARE"] .shortcut { border-radius: 18%; }

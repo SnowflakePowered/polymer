@@ -1,7 +1,7 @@
 import { android } from "@polymer-fe/frontend/platform";
 import { createSignal, flush, For, Show, type Accessor } from "solid-js";
 import { render } from "@solidjs/web";
-import { Clock, Wallpaper } from "./status";
+import { Accounts, Clock, Wallpaper } from "./status";
 import { GameTile, DocketCard } from "./tiles";
 import { ArtworkPrefetch } from "./artwork-prefetch";
 import { HomeGestures } from "./gestures";
@@ -29,6 +29,7 @@ type Actions = {
   edit(): void;
   info(): void;
   notifications(): void;
+  accounts(): void;
   zoom(delta: number): void;
 };
 
@@ -39,7 +40,7 @@ type Page = {
 
 function SelectionStage(props: {
   theme: Cocoon; page: Page; hero: boolean; item?: Tile; dockName: string; count: string;
-  video(active: boolean): void; back(): void; notifications(): void; caption(node: HTMLDivElement): void;
+  video(active: boolean): void; back(): void; accounts(): void; notifications(): void; caption(node: HTMLDivElement): void;
 }) {
   const preview = () => props.hero && (props.page.layout.dual || props.page.layout.hero > 0);
   const pill = () => props.page.single && props.page.layout.labels;
@@ -52,6 +53,7 @@ function SelectionStage(props: {
       <Show when={preview() && props.item?.hero}>{src => <><img class="backdrop" src={src()} /><div class="shade" /></>}</Show>
     </div>
     <div class="bar">
+      <Accounts theme={props.theme} open={props.accounts} />
       <div class="heading surface" onClick={props.back}>
         <Hint name="B" /><Glyph name="back" /><div class="folder-name">{props.page.heading}</div>
       </div>
@@ -108,7 +110,7 @@ export class Home {
     this.motion = new HomeMotion(theme);
     this.artwork = new ArtworkPrefetch(actions.loadTiles, this.node.getAttribute("data-hero") !== "NONE");
     this.gestures = new HomeGestures(this.node, actions.zoom, vertical => this.beginScroll(vertical));
-    this.layout = new Layout(settings, window.innerWidth, window.innerHeight);
+    this.layout = new Layout(settings, window.innerWidth, window.innerHeight, theme.settings.dock_on_top === true);
     this.dock = new Dock(theme, settings.dock, actions.shortcut, (name, index) => {
       const selected = this.buttons[this.cursor - this.offset];
       if (!!name !== this.node.hasAttribute("data-docked")) this.motion.select(name ? selected : undefined, name ? undefined : selected);
@@ -168,7 +170,7 @@ export class Home {
         </>}
       </div>
       <SelectionStage theme={theme} page={page()} hero={hero} item={item()} dockName={dockName()} count={props.count}
-        video={video} back={actions.back} notifications={actions.notifications} caption={node => this.caption = node} />
+        video={video} back={actions.back} accounts={actions.accounts} notifications={actions.notifications} caption={node => this.caption = node} />
       <div class="moving surface">{moving()}</div>
       <artwork.View />
     </>;
@@ -284,7 +286,7 @@ export class Home {
   resize() {
     this.gestures.stop(false);
     this.scroll = undefined;
-    this.layout = new Layout(this.settings, window.innerWidth, window.innerHeight);
+    this.layout = new Layout(this.settings, window.innerWidth, window.innerHeight, this.theme.settings.dock_on_top === true);
     this.dock.focus(-1);
   }
 
@@ -339,10 +341,9 @@ export class Home {
   }
 
   private focus() {
-    const { rows, cell, gutter, top, tile, unit } = this.layout;
+    const { rows, cell, gutter, top, tile, unit, shift } = this.layout;
     const i = this.cursor - this.offset;
     const [x, y, r] = this.positions[i] ?? [gutter + (Math.floor(i / rows) + 0.5) * cell, top + (i % rows + 0.5) * cell, tile / 2];
-    const shift = this.theme.settings.dock_on_top === true ? 52 * unit : 0;
     this.effects.select(this.current ? [x, y + shift, r] : undefined, unit);
   }
 
@@ -409,8 +410,9 @@ export class Home {
 
   handle(action: InputAction) {
     this.stopScrolling();
-    if (action.type === "next" && action.origin === "controller") {
-      this.actions.notifications();
+    if (action.origin === "controller" && (action.type === "next" || action.type === "previous")) {
+      if (action.type === "next") this.actions.notifications();
+      else this.actions.accounts();
       return true;
     }
     const { rows, docket } = this.layout;

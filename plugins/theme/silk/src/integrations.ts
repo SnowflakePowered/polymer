@@ -21,7 +21,7 @@ export class Integrations {
     ];
   }
 
-  private accounts(): MenuPage {
+  accounts(): MenuPage {
     const controller = new CredentialsController();
     let activeDisplay = "Account";
     const refresh = () => this.host.refresh();

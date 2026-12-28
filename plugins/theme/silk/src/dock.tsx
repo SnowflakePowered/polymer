@@ -17,12 +17,17 @@ export class Dock {
     private changed: (name: string | undefined, index: number) => void) {
     this.top = theme.settings.dock_on_top === true;
     this.shape = String(theme.settings.dock_icon_shape ?? "CIRCLE").toUpperCase();
-    this.slots = Array.from({ length: 5 }, (_, slot) => {
+    const length = Math.round(theme.number("dock_icon_count", 5, 1, 5));
+    this.slots = Array.from({ length }, (_, slot) => {
       const pod = Pods.tiles().find(tile => tile.id === slots[slot]);
       return { title: pod?.title as Shortcut | undefined, art: pod?.art, slot };
     });
-    if (!window.Polymer.android || !slots.includes("pod:picnic")) {
-      this.slots.unshift({ title: "All games", icon: window.Polymer.android ? "gamepad" : "app_drawer" });
+    if (window.Polymer.android && !this.slots.some(slot => slot.title === "All games")) {
+      const free = this.slots.findIndex(slot => !slot.title);
+      if (free >= 0) this.slots[free] = { title: "All games", icon: "gamepad", slot: free };
+      else this.slots.unshift({ title: "All games", icon: "gamepad" });
+    } else if (!window.Polymer.android) {
+      this.slots.unshift({ title: "All games", icon: "app_drawer" });
     }
     if (window.Polymer.android) this.slots.unshift({ title: "All apps", icon: "app_drawer" });
     this.slots.push({ title: "Pods", icon: "pods" });

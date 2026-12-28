@@ -47,9 +47,11 @@ export class ThemeMix implements MenuPage {
       if (theme) await storage.load(theme);
       await Promise.all([storage.scanMusic(), storage.mount(this.selected)]);
       if (request !== this.revision) return;
-      this.preview[1](new Cocoon(storage));
+      const preview = new Cocoon(storage);
+      this.preview[1](preview);
       this.storage = storage;
-      this.status[1]("");
+      this.status[1](preview.musicPack && !storage.tracks(preview.musicPack).length
+        ? "Import your Cocoon folder to use this theme’s music." : "");
     } catch (error) {
       if (request === this.revision) this.status[1](String(error));
     }
@@ -89,7 +91,10 @@ export class ThemeMix implements MenuPage {
 
   private async importMusic() {
     try {
-      this.selected.music = await this.source.importMusic();
+      const imported = await this.source.importMusic();
+      const linked = this.preview[0]()?.musicPack;
+      if (linked && imported.includes(linked)) delete this.selected.music;
+      else if (imported.length === 1) this.selected.music = "local:" + imported[0];
       await this.load();
     } catch (error) {
       if ((error as Error).name !== "AbortError") this.status[1](String(error));

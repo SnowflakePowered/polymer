@@ -1,7 +1,19 @@
 import { createSignal, onCleanup, Show } from "solid-js";
+import { useUserInfo } from "@polymer-fe/solid/settings";
 import { useDeviceStatus } from "@polymer-fe/solid/device-status";
 import { Glyph, Hint } from "./glyph";
 import type { Cocoon } from "./theme";
+
+export function Accounts(props: { theme: Cocoon; open(): void }) {
+  const profile = useUserInfo();
+  return <div class="accounts surface" role="button" aria-label="Accounts" onClick={props.open}>
+    <Hint name="L1" />
+    <Show when={profile()?.avatarUrl} fallback={<Glyph name="people" theme={props.theme} />}>
+      {url => <img src={url()} />}
+    </Show>
+    <Show when={profile()?.username}>{name => <div class="folder-name">{name()}</div>}</Show>
+  </div>;
+}
 
 export function Clock(props: { theme: Cocoon; clock24: boolean; count?: string; open(): void }) {
   const status = useDeviceStatus();

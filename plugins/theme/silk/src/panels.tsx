@@ -141,23 +141,25 @@ export class Notifications extends Panel {
       onSettled(() => this.resize(false));
       return <div class="notice-panel" ref={el => this.panel = el}>
         <Clock theme={context.theme} clock24={clock24} count={activity.count()} open={() => this.collapse()} />
-        <this.quick.View />
-        <div class="notice-header">
-          <div class="notice-title">Notifications</div>
-          <Show when={page().clear}>
-            <div class="notice-clear" role="button" onClick={() => void this.clear()}>
-              <Hint name="Y" /><div class="primary">Clear all</div>
-            </div>
-          </Show>
+        <div class="notice-body">
+          <this.quick.View />
+          <div class="notice-header">
+            <div class="notice-title">Notifications</div>
+            <Show when={page().clear}>
+              <div class="notice-clear" role="button" onClick={() => void this.clear()}>
+                <Hint name="Y" /><div class="primary">Clear all</div>
+              </div>
+            </Show>
+          </div>
+          <For each={page().rows} keyed={false} fallback={
+            <div class="notice-empty"><Glyph name="grub" theme={context.theme} /><div class="notice-title">{page().message}</div></div>
+          }>{(row, i) =>
+            <JobCard title={row().title} active={this.quick.selected() < 0 && page().cursor === i}
+              dismiss={() => void this.activate(row())} icon={row().icon} symbol={row().symbol}
+              clear={row().open && row().clearable ? () => void this.cancel(row()) : undefined}
+              message={row().message} progress={row().job && this.progress(row().job!)} />
+          }</For>
         </div>
-        <For each={page().rows} keyed={false} fallback={
-          <div class="notice-empty"><Glyph name="grub" theme={context.theme} /><div class="notice-title">{page().message}</div></div>
-        }>{(row, i) =>
-          <JobCard title={row().title} active={this.quick.selected() < 0 && page().cursor === i}
-            dismiss={() => void this.activate(row())} icon={row().icon} symbol={row().symbol}
-            clear={row().open && row().clearable ? () => void this.cancel(row()) : undefined}
-            message={row().message} progress={row().job && this.progress(row().job!)} />
-        }</For>
       </div>;
     });
     this.registry.addEventListener("change", this.changed);
@@ -169,16 +171,20 @@ export class Notifications extends Panel {
     const unit = parseFloat(this.node.style.fontSize);
     const anchor = this.clock?.getBoundingClientRect();
     const collapsed = anchor?.height || 48 * unit;
-    const top = anchor?.height ? anchor.top : 10 * unit;
+    const bottom = this.context.theme.settings.dock_on_top === true;
+    const edge = anchor?.height ? (bottom ? this.screen.height - anchor.bottom : anchor.top) : 10 * unit;
     const from = closing ? this.panel.getBoundingClientRect().height : collapsed;
-    const to = closing ? collapsed : this.screen.height - top - 16 * unit;
+    const to = closing ? collapsed : this.screen.height - edge - 16 * unit;
     if (closing) {
       this.panel.setAttribute("data-closing", "");
       if (anchor?.width) this.panel.style.width = anchor.width + "px";
-    } else if (this.clock && anchor?.width) {
-      this.panel.style.top = top + "px";
-      this.panel.style.right = this.screen.width - anchor.right + "px";
-      this.clock.style.visibility = "hidden";
+    } else {
+      this.panel.toggleAttribute("data-bottom", bottom);
+      this.panel.style.setProperty("--edge", edge + "px");
+      if (this.clock && anchor?.width) {
+        this.panel.style.right = this.screen.width - anchor.right + "px";
+        this.clock.style.visibility = "hidden";
+      }
     }
     const force = this.context.theme.settings.animation_speed === "NONE" ? 0 : 1500;
     this.motion.run(force, 0.8, (t, elapsed) => {
