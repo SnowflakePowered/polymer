@@ -1,6 +1,6 @@
 use super::{ShellDocument, ShellFrame, bands::TRANSFORM_GROUP};
 use blitz_dom::NodeId;
-use kurbo::{Affine, Vec2};
+use kurbo::Affine;
 use polymer_composition::{CompositionProperty, CompositionTrack};
 use serde::Deserialize;
 use std::{
@@ -57,7 +57,9 @@ impl Animations {
             .remaining
             .and_then(|ms| Duration::try_from_secs_f64(ms / 1000.).ok())
             .and_then(|time| start.checked_add(time));
-        let motion = playback.motion.filter(|_| cfg!(windows));
+        let motion = playback
+            .motion
+            .filter(|_| cfg!(any(windows, target_os = "macos", target_os = "linux")));
         let native = motion.is_some();
         self.0.insert(
             id,
@@ -178,7 +180,6 @@ impl ShellDocument {
             })
     }
 
-    #[cfg(windows)]
     pub(super) fn composition_tracks(&self, group: u64) -> Vec<CompositionTrack> {
         if self.animations.0.is_empty() || group & TRANSFORM_GROUP != TRANSFORM_GROUP {
             return Vec::new();
@@ -216,9 +217,11 @@ impl ShellDocument {
             return None;
         }
         self.tracks(id).find_map(|track| match track.property {
-            CompositionProperty::Opacity([a, b]) => {
-                Some((a + (b - a) * track.sample()).clamp(0., 1.).to_string())
-            }
+            CompositionProperty::Opacity([a, b]) => Some(
+                (a + (b - a) * track.sample_at(Instant::now()))
+                    .clamp(0., 1.)
+                    .to_string(),
+            ),
             _ => None,
         })
     }
@@ -227,20 +230,7 @@ impl ShellDocument {
         if self.animations.0.is_empty() {
             return None;
         }
-        self.tracks(id).find_map(|track| match track.property {
-            CompositionProperty::Translation([[x, y], [u, v]]) => {
-                let t = track.sample();
-                Some(Affine::translate(Vec2::new(
-                    x + (u - x) * t,
-                    y + (v - y) * t,
-                )))
-            }
-            CompositionProperty::Scale([a, b], [x, y]) => Some(
-                Affine::translate((x, y))
-                    * Affine::scale(a + (b - a) * track.sample())
-                    * Affine::translate((-x, -y)),
-            ),
-            _ => None,
-        })
+        self.tracks(id)
+            .find_map(|track| track.property.transform(track.sample_at(Instant::now())))
     }
 }

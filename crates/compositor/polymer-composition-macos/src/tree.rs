@@ -54,6 +54,7 @@ define_class!(
 );
 
 struct Group {
+    animations: crate::animations::Playing,
     outer: Retained<CALayer>,
     content: Retained<CALayer>,
     glass: Option<Retained<NSGlassEffectView>>,
@@ -65,6 +66,7 @@ impl Group {
         content.setMasksToBounds(true);
         outer.addSublayer(&content);
         Self {
+            animations: Default::default(),
             outer,
             content,
             glass: None,
@@ -578,6 +580,7 @@ impl LayerTree {
                 ty: 0.,
             });
             retained.update(group, scale);
+            retained.animations.apply(&retained.outer, group, scale);
         }
     }
     fn update_rasters(

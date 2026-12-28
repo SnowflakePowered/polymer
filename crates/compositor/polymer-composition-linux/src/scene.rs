@@ -5,10 +5,10 @@ use crate::{
 };
 use kurbo::{Affine, Rect};
 use polymer_composition::{
-    CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer,
-    window_of,
+    CompositionProperty, CompositionScene, RasterChunkId, ShellCompositionGroup, ShellRasterChunk,
+    SurfaceLayer, window_of,
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Instant};
 use vello::wgpu;
 use winit::dpi::PhysicalSize;
 
@@ -25,6 +25,7 @@ pub(crate) struct SceneBatches<'a> {
     rasters: &'a HashMap<RasterChunkId, RasterLayer>,
     surfaces: &'a Surfaces,
     batches: Vec<Batch<'a>>,
+    now: Instant,
 }
 
 impl<'a> SceneBatches<'a> {
@@ -34,6 +35,7 @@ impl<'a> SceneBatches<'a> {
         surfaces: &'a Surfaces,
         size: PhysicalSize<u32>,
         window: u8,
+        now: Instant,
     ) -> Vec<Batch<'a>> {
         let Some(scene) = scene else {
             return Vec::new();
@@ -77,6 +79,7 @@ impl<'a> SceneBatches<'a> {
             rasters,
             surfaces,
             batches: Vec::new(),
+            now,
         };
         let window = Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
         batches.walk(None, window, 1., Affine::IDENTITY);
@@ -92,9 +95,17 @@ impl<'a> SceneBatches<'a> {
         for (_, node) in nodes {
             match node {
                 Node::Group(group) => {
-                    let space = space * group.transform;
+                    let mut space = space * group.transform;
+                    let mut opacity = opacity * group.opacity.clamp(0., 1.);
+                    for track in &group.animations {
+                        let t = track.sample_at(self.now);
+                        if let CompositionProperty::Opacity([a, b]) = track.property {
+                            opacity *= (a + (b - a) * t).clamp(0., 1.) as f32;
+                        } else if let Some(transform) = track.property.transform(t) {
+                            space *= transform;
+                        }
+                    }
                     let clip = clip.intersect(space.transform_rect_bbox(group.bounds));
-                    let opacity = opacity * group.opacity.clamp(0., 1.);
                     if clip.area() > 0. && opacity > 0. {
                         let start = self.batches.len();
                         self.walk(Some(group.id), clip, opacity, space);

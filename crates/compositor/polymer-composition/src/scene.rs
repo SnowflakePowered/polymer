@@ -137,14 +137,36 @@ pub enum CompositionProperty {
     Scale([f64; 2], [f64; 2]),
 }
 
+impl CompositionProperty {
+    pub fn transform(self, t: f64) -> Option<kurbo::Affine> {
+        use kurbo::Affine;
+        match self {
+            Self::Translation([[x, y], [u, v]]) => {
+                Some(Affine::translate((x + (u - x) * t, y + (v - y) * t)))
+            }
+            Self::Scale([a, b], [x, y]) => Some(
+                Affine::translate((x, y))
+                    * Affine::scale(a + (b - a) * t)
+                    * Affine::translate((-x, -y)),
+            ),
+            Self::Opacity(_) => None,
+        }
+    }
+}
+
 impl CompositionTrack {
     pub fn progress(&self) -> f64 {
-        (self.offset + self.start.elapsed().as_secs_f64() / self.duration).clamp(0., 1.)
+        self.progress_at(std::time::Instant::now())
     }
 
-    pub fn sample(&self) -> f64 {
+    pub fn progress_at(&self, now: std::time::Instant) -> f64 {
+        (self.offset + now.saturating_duration_since(self.start).as_secs_f64() / self.duration)
+            .clamp(0., 1.)
+    }
+
+    pub fn sample_at(&self, now: std::time::Instant) -> f64 {
         let [x1, y1, x2, y2] = self.curve;
-        let x = self.progress();
+        let x = self.progress_at(now);
         if x1 == y1 && x2 == y2 || x == 0. || x == 1. {
             return x;
         }
@@ -178,7 +200,6 @@ pub struct ShellCompositionGroup {
     /// Whether the group moves or fades on its own, as `will-change` hints, even while its
     /// transform is the identity and its opacity full.
     pub hinted: bool,
-    #[cfg(windows)]
     pub animations: Vec<CompositionTrack>,
     pub shadow: Option<CompositionShadowStyle>,
     pub backdrop_blur: Option<BackdropBlur>,
