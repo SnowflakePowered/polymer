@@ -51,6 +51,7 @@ pub struct LinuxCompositor {
     debug: bool,
     cursor: Cell<Option<cursor_icon::CursorIcon>>,
     dirty: Cell<bool>,
+    animating: bool,
 }
 
 impl LinuxCompositor {
@@ -98,6 +99,7 @@ impl LinuxCompositor {
                 debug,
                 cursor: Cell::new(Some(cursor_icon::CursorIcon::Default)),
                 dirty: Cell::new(true),
+                animating: false,
             })))
         }))
     }
@@ -210,7 +212,15 @@ impl Compositor for LinuxCompositor {
         self.surfaces.shade(&self.gpu);
         let size = self.frame.size();
         let scene = self.published.as_ref();
-        let mut batches = SceneBatches::collect(scene, &self.rasters, &self.surfaces, size, 0);
+        let now = std::time::Instant::now();
+        self.animating = scene.is_some_and(|scene| {
+            scene
+                .composition_groups
+                .iter()
+                .flat_map(|group| &group.animations)
+                .any(|track| track.progress_at(now) < 1.)
+        });
+        let mut batches = SceneBatches::collect(scene, &self.rasters, &self.surfaces, size, 0, now);
         if let Some(overlay) = &self.overlay {
             batches.extend(overlay.batches(size));
         }
@@ -220,8 +230,14 @@ impl Compositor for LinuxCompositor {
         self.frame.set_radius(radius);
         let mut presented = self.frame.present(&self.gpu, &batches, radius);
         for (slot, frame) in &mut self.windows {
-            let batches =
-                SceneBatches::collect(scene, &self.rasters, &self.surfaces, frame.size(), *slot);
+            let batches = SceneBatches::collect(
+                scene,
+                &self.rasters,
+                &self.surfaces,
+                frame.size(),
+                *slot,
+                now,
+            );
             presented &= frame.present(&self.gpu, &batches, 0.0);
         }
         self.dirty.set(!presented);
@@ -291,10 +307,16 @@ impl Compositor for LinuxCompositor {
         self.overlay_style = style;
     }
     fn set_clock_active(&self, active: bool) {
-        match &self.clock {
-            Some(clock) => clock.set_active(active),
-            None if active => self.window.request_redraw(),
-            None => {}
+        if let Some(clock) = &self.clock {
+            clock.set_active(active || self.animating);
+            if clock.is_pacing() {
+                return;
+            }
+        }
+        if self.animating {
+            self.invalidate();
+        } else if active {
+            self.window.request_redraw();
         }
     }
     fn is_pacing(&self) -> bool {
@@ -303,6 +325,9 @@ impl Compositor for LinuxCompositor {
     fn clear_clock_tick(&self) {
         if let Some(clock) = &self.clock {
             clock.clear_tick();
+        }
+        if self.animating {
+            self.invalidate();
         }
     }
     fn owned_window_attributes(

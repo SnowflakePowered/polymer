@@ -71,7 +71,6 @@ impl ShellFrame {
             opacity: 1.0,
             blend: peniko::Mix::Normal,
             hinted: false,
-            #[cfg(windows)]
             animations: Vec::new(),
             shadow: None,
             backdrop_blur: None,

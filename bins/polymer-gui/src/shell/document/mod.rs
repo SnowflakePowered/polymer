@@ -956,7 +956,6 @@ impl ShellDocument {
                 opacity: group.opacity,
                 blend: group.blend,
                 hinted: group.hinted,
-                #[cfg(windows)]
                 animations: self.composition_tracks(group.id),
                 shadow: group.shadow.map(|mut shadow| {
                     shadow.offset[0] *= self.scale_factor;

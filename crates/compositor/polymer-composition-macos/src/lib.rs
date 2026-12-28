@@ -1,5 +1,6 @@
 //! AppKit/Core Animation retained composition, with the shared Metal renderer.
 #![cfg(target_os = "macos")]
+mod animations;
 mod controls;
 mod overlay;
 mod raster;
