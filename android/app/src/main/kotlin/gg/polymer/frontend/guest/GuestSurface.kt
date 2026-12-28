@@ -2,6 +2,7 @@ package gg.polymer.frontend.guest
 
 import android.app.Activity
 import android.app.NativeActivity
+import android.content.ContentProviderClient
 import android.content.Context
 import android.os.Bundle
 import android.view.Surface
@@ -26,13 +27,13 @@ internal object GuestSurface {
     private val WINDOWS = ConcurrentHashMap<Activity, Surface>()
     private val ASSIGNED = WeakHashMap<Surface, Int>()
     private val SCREENS = HashMap<Int, Surface>()
-    private lateinit var context: Context
+    private lateinit var provider: ContentProviderClient
     private lateinit var session: String
 
     /** Stands the session's screens in for the guest's surfaces. `libpolymer_guest.so` is loaded by [GuestFilesystem.install] already. */
     @Synchronized
     fun install(context: Context, libraries: String, session: String, graphics: Int) {
-        this.context = context
+        provider = checkNotNull(context.contentResolver.acquireContentProviderClient(OverlayProvider.AUTHORITY))
         this.session = session
         substitute(libraries, session, graphics)
     }
@@ -83,8 +84,7 @@ internal object GuestSurface {
     @Synchronized
     fun window(index: Int): Surface? = SCREENS[index] ?: run {
         val request = Bundle().apply { putInt(OverlayProvider.KEY_INDEX, index) }
-        context.contentResolver
-            .call(OverlayProvider.AUTHORITY, OverlayProvider.METHOD_SURFACE, session, request)
+        provider.call(OverlayProvider.METHOD_SURFACE, session, request)
             ?.let { BundleCompat.getParcelable(it, OverlayProvider.KEY_SURFACE, Surface::class.java) }
             ?.also { SCREENS[index] = it }
     }

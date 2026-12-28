@@ -30,6 +30,11 @@ export function Glyph(props: { action: ActionName }) {
 }
 
 const ICONS = {
+  globe: "M12 1a11 11 0 1 0 0 22 11 11 0 1 0 0-22ZM4 8h3q.5-2.5 2-4.5A9 9 0 0 0 4 8Zm5 0h6c-1.4-6.5-4.6-6.5-6 0Zm8 0h3a9 9 0 0 0-5-4.5Q16.5 5.5 17 8ZM3.3 10a9 9 0 0 0 0 4H7a22 22 0 0 1 0-4ZM9 10a22 22 0 0 0 0 4h6a22 22 0 0 0 0-4Zm8 0a22 22 0 0 1 0 4h3.7a9 9 0 0 0 0-4ZM4 16a9 9 0 0 0 5 4.5Q7.5 18.5 7 16Zm5 0c1.4 6.5 4.6 6.5 6 0Zm8 0q-.5 2.5-2 4.5a9 9 0 0 0 5-4.5Z",
+  wifi: "M6 4a13 13 0 0 1 13 13h-2A11 11 0 0 0 6 6Zm0 4a9 9 0 0 1 9 9h-2a7 7 0 0 0-7-7Zm0 4a5 5 0 0 1 5 5H9a3 3 0 0 0-3-3Zm-2.5 3.5H8V20H3.5Z",
+  bluetooth: "M12 2C6 2 5 6 5 12s1 10 7 10 7-4 7-10S18 2 12 2Zm-.7 1.5 5 5-3.5 3.5 3.5 3.5-5 5v-7l-2.6 2.6-1.1-1.1 3-3-3-3 1.1-1.1 2.6 2.6Zm1.4 3.6v3.2l1.6-1.6Zm0 6.6v3.2l1.6-1.6Z",
+  screen: "M5 4h14q4 0 4 4v8q0 4-4 4H5q-4 0-4-4V8q0-4 4-4Zm0 2Q3 6 3 8v8q0 2 2 2h14q2 0 2-2V8q0-2-2-2Z",
+  sun: "M11 0h2v4h-2Zm0 20h2v4h-2ZM0 11h4v2H0Zm20 0h4v2h-4ZM3 4.4 4.4 3l3 3L6 7.4Zm13.6 13.6 1.4-1.4 3 3-1.4 1.4ZM3 19.6l3-3L7.4 18l-3 3ZM16.6 6l3-3L21 4.4l-3 3ZM12 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12Zm0 2a4 4 0 1 1 0 8 4 4 0 1 1 0-8Z",
   settings: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z",
   info: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
   play: "M8 5v14l11-7z",
@@ -55,7 +60,7 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 export function Icon(props: { name: IconName; color?: string }) {
-  return <svg class="ob-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[props.name]} fill={props.color ?? "currentColor"} /></svg>;
+  return <svg class="ob-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[props.name]} fill={props.color ?? "currentColor"} fill-rule={props.name === "globe" || props.name === "bluetooth" ? "evenodd" : "nonzero"} /></svg>;
 }
 
 /** The fading triangle at the end of a row which leads somewhere. */
@@ -197,8 +202,13 @@ export function LinkRow(props: { label: string; caption?: string; value?: string
 }
 
 /** A lime bar in a glass track, with a highlight running along it. */
-export function Progress(props: { value: number }) {
-  return <div class="ob-progress" role="progressbar"><span style={{ width: `${Math.round(Math.max(0, Math.min(1, props.value)) * 100)}%` }}><i /></span></div>;
+export function Progress(props: { value: number | null }) {
+  const percent = () => props.value === null ? undefined : Math.round(Math.max(0, Math.min(1, props.value)) * 100);
+  return <div class="ob-progress" role="progressbar" aria-valuenow={percent()}>
+    <Show when={props.value !== null} fallback={<span class="ob-indeterminate"><i /></span>}>
+      <span style={{ width: `${percent() ?? 0}%` }}><i /></span>
+    </Show>
+  </div>;
 }
 
 /** A knob on a glass track, moved in tenths by dragging it or with left and right. */

@@ -1,5 +1,5 @@
-import { createSignal } from "solid-js";
-import { HomeLayout, SLOTS, type Place } from "./layout";
+import { createEffect, createSignal } from "solid-js";
+import { APPLICATIONS, HomeLayout, SLOTS, type Place } from "./layout";
 import type { Direction } from "@polymer-fe/solid/navigation";
 import { ANDROID } from "../app/platform";
 import { Drift } from "./drift";
@@ -12,7 +12,7 @@ const MOUSE_SLOP = 6, TOUCH_SLOP = 14, FLICK = 0.35, ONTO = 48, INTO_FOLDER = 74
 const EDIT_SCALE = 0.82;
 export const FOLDER_SCALE = 0.75;
 const MORE = { x: 62, radius: 27 };
-export const FOLDER = { radius: 343, bubble: 70, push: 440, drop: 23 };
+export const FOLDER = { radius: 343, bubble: 70, push: 440, drop: 23, pitch: 380 };
 
 /** Slot centers in Vita pixels from the middle of a page. */
 export const SLOT_POSITIONS: readonly (readonly [number, number])[] = [
@@ -45,6 +45,7 @@ type Press = { id: number; x: number; y: number; item: string | null; place: Pla
 export class HomeControl {
   readonly layout = new HomeLayout();
   readonly scroll = new Glide(0);
+  readonly folderScroll = new Glide(0);
   readonly camera = new Glide(0);
   readonly zoom = new Glide(0);
   readonly opening = new Glide(1);
@@ -55,6 +56,7 @@ export class HomeControl {
   readonly pointer = createSignal<readonly [number, number]>([0, 0]);
   private readonly signals = {
     page: createSignal(0),
+    folderPage: createSignal(0),
     areas: createSignal<readonly string[]>([]),
     view: createSignal(0),
     editing: createSignal(false),
@@ -68,7 +70,14 @@ export class HomeControl {
     unit: createSignal(HomeControl.measure()),
     height: createSignal(window.innerHeight),
   };
-  readonly page = this.signals.page[0];
+  readonly folderPage = this.signals.folderPage[0];
+  readonly page = () => this.folder() ? this.folderPage() : this.signals.page[0]();
+  readonly pageCount = () => {
+    const folder = this.folder();
+    return folder ? Math.max(1, Math.ceil(this.layout.slots(folder).length / SLOTS)) : this.pages.length;
+  };
+  private get vertical() { return this.folder() ? this.folderScroll : this.scroll; }
+  private get stride() { return this.folder() ? FOLDER.pitch : this.pitch(); }
   readonly areas = this.signals.areas[0];
   readonly view = this.signals.view[0];
   readonly editing = this.signals.editing[0];
@@ -92,6 +101,9 @@ export class HomeControl {
 
   constructor() {
     window.addEventListener("resize", this.resized);
+    createEffect(this.pageCount, count => {
+      if (this.folder() && this.folderPage() >= count) this.go(count - 1);
+    });
   }
 
   dispose() {
@@ -119,14 +131,16 @@ export class HomeControl {
   readonly container = () => this.folder() ?? this.pages[this.page()]?.id ?? "";
 
   go(page: number) {
-    const target = Math.max(0, Math.min(this.pages.length - 1, page));
-    this.signals.page[1](target);
-    this.scroll.to(target);
+    const target = Math.max(0, Math.min(this.pageCount() - 1, page));
+    const selected = this.folder() ? this.signals.folderPage : this.signals.page;
+    selected[1](target);
+    this.vertical.to(target);
     return target === page;
   }
 
   look(view: number) {
     if (this.editing()) return false;
+    if (this.folder()) this.enter(null);
     const target = Math.max(0, Math.min(this.areas().length, view));
     this.signals.view[1](target);
     this.camera.to(target);
@@ -175,7 +189,7 @@ export class HomeControl {
   }
 
   edit(editing: boolean) {
-    if (editing && this.view()) return;
+    if (editing && (this.view() || this.folder() === APPLICATIONS)) return;
     if (editing !== this.editing()) {
       this.settling.jump(0);
       this.settling.run(1, SETTLE_MS);
@@ -185,12 +199,15 @@ export class HomeControl {
     if (editing) return;
     this.release();
     this.layout.removeEmptyPages();
-    this.go(Math.min(this.page(), this.pages.length - 1));
+    this.go(this.page());
   }
 
   enter(folder: string | null) {
     if (folder) {
       this.start(folder);
+      this.signals.folderPage[1](0);
+      this.folderScroll.jump(0);
+      if (folder === APPLICATIONS && this.editing()) this.edit(false);
       this.signals.unfolded[1](folder);
     }
     this.signals.folder[1](folder);
@@ -240,13 +257,14 @@ export class HomeControl {
 
   /** The center of a point `offset` to the right of the slot at `place`, in Vita pixels. */
   private middle(place: Place, offset = 0) {
-    const folder = HomeLayout.isFolder(place.container), scale = folder ? FOLDER_SCALE : this.scale(), [x, y] = SLOT_POSITIONS[place.slot];
-    const page = folder ? 0 : (this.pages.findIndex(({ id }) => id === place.container) - this.scroll.value()) * this.pitch();
+    const folder = HomeLayout.isFolder(place.container), scale = folder ? FOLDER_SCALE : this.scale(), [x, y] = SLOT_POSITIONS[place.slot % SLOTS];
+    const page = folder ? (Math.floor(place.slot / SLOTS) - this.folderScroll.value()) * FOLDER.pitch : (this.pages.findIndex(({ id }) => id === place.container) - this.scroll.value()) * this.pitch();
     return [window.innerWidth / 2 / this.unit() + (x + offset) * scale, this.center + page + y * scale] as const;
   }
 
   /** The center and radius of the options button of the bubble at `place`, in Vita pixels. */
   options(place: Place) {
+    if (place.container === APPLICATIONS) return { at: this.middle(place), reach: FOLDER.bubble * FOLDER_SCALE };
     return { at: this.middle(place, MORE.x), reach: MORE.radius * (HomeLayout.isFolder(place.container) ? FOLDER_SCALE : this.scale()) };
   }
 
@@ -262,12 +280,16 @@ export class HomeControl {
     let best: Drop | null = null, nearest = REACH;
     for (let slot = 0; slot < SLOTS; slot++) {
       const distance = Math.hypot(px - SLOT_POSITIONS[slot][0], py - SLOT_POSITIONS[slot][1]);
-      if (distance < nearest) { nearest = distance; best = { container, slot, onto: distance < (HomeLayout.isFolder(this.layout.slots(container)[slot]) ? INTO_FOLDER : ONTO) }; }
+      if (distance >= nearest) continue;
+      nearest = distance;
+      const index = slot + (this.folder() ? this.folderPage() * SLOTS : 0);
+      const item = this.layout.slots(container)[index];
+      best = { container, slot: index, onto: item !== APPLICATIONS && distance < (HomeLayout.isFolder(item) ? INTO_FOLDER : ONTO) };
     }
     return best;
   }
 
-  readonly down = (event: PointerEvent) => {
+  down(event: PointerEvent, showMenu: (item: string) => void) {
     this.suppressed = false;
     if (event.button !== 0 || this.opened() || this.peeled()) return;
     const target = event.target as Element | null;
@@ -276,16 +298,21 @@ export class HomeControl {
     this.press = { id: event.pointerId, x: event.clientX, y: event.clientY, item, place: item ? this.layout.find(item) ?? null : null, axis: null, origin: 0, at: performance.now(), touch: ANDROID || event.pointerType === "touch", brief: false };
     this.pointer[1]([event.clientX, event.clientY]);
     clearTimeout(this.hold);
-    if (!this.view()) this.hold = setTimeout(this.lift, HOLD_MS);
-  };
+    if (!this.view()) this.hold = setTimeout(() => this.lift(showMenu), HOLD_MS);
+  }
 
-  private readonly lift = () => {
+  private lift(showMenu: (item: string) => void) {
     const press = this.press;
     if (!press || press.axis) return;
     this.suppressed = true;
+    if (this.folder() === APPLICATIONS) {
+      this.press = null;
+      if (press.item) showMenu(press.item);
+      return;
+    }
     this.edit(true);
     if (press.item) this.carry(press.item, true);
-  };
+  }
 
   readonly move = (event: PointerEvent) => {
     const press = this.press;
@@ -295,23 +322,25 @@ export class HomeControl {
     const dx = event.clientX - press.x, dy = event.clientY - press.y;
     if (!press.axis && !this.claim(press, dx, dy)) return;
     if (press.axis === "x") this.camera.jump(Math.max(-0.12, Math.min(this.areas().length + 0.12, press.origin - dx / window.innerWidth)));
-    else if (press.axis === "y") this.scroll.jump(Math.max(-0.12, Math.min(this.pages.length - 0.88, press.origin - dy / this.unit() / this.pitch())));
+    else if (press.axis === "y") this.vertical.jump(Math.max(-0.12, Math.min(this.pageCount() - 0.88, press.origin - dy / this.unit() / this.stride)));
   };
 
   private claim(press: Press, dx: number, dy: number) {
     if (Math.hypot(dx, dy) < (press.touch ? TOUCH_SLOP : MOUSE_SLOP)) return false;
     clearTimeout(this.hold);
     this.suppressed = true;
-    if (press.item && (this.editing() || !press.touch)) {
+    const vertical = Math.abs(dy) >= Math.abs(dx);
+    const paging = this.folder() && vertical && this.pageCount() > 1;
+    if (press.item && this.folder() !== APPLICATIONS && (this.editing() || !press.touch && !paging)) {
       press.brief = !this.editing();
       this.edit(true);
       this.carry(press.item, true);
       return false;
     }
-    if (this.folder()) return false;
-    press.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    if (this.folder() && !paging) { this.press = null; return false; }
+    press.axis = vertical ? "y" : "x";
     if (press.axis === "x" ? this.editing() || !this.areas().length : !!this.view()) { this.press = null; return false; }
-    press.origin = press.axis === "x" ? this.camera.value() : this.scroll.value();
+    press.origin = press.axis === "x" ? this.camera.value() : this.vertical.value();
     return true;
   }
 
@@ -321,11 +350,12 @@ export class HomeControl {
     if (this.folder() && outside) this.enter(null);
     const drop = this.hit(x, y), held = this.held()!;
     this.aim(drop && this.layout.slots(drop.container)[drop.slot] === held.item ? null : drop);
-    const direction = this.folder() ? 0 : y / unit < EDGE ? -1 : y > window.innerHeight - EDGE * unit ? 1 : 0;
+    const direction = y / unit < EDGE ? -1 : y > window.innerHeight - EDGE * unit ? 1 : 0;
     if (!direction) { clearTimeout(this.flip); this.flip = undefined; return; }
     this.flip ??= setTimeout(() => {
       this.flip = undefined;
-      if (!this.go(this.page() + direction) && direction > 0) this.addPage(this.pages.length);
+      this.aim(null);
+      if (!this.go(this.page() + direction) && direction > 0 && !this.folder()) this.addPage(this.pages.length);
     }, FLIP_MS);
   }
 
@@ -343,7 +373,7 @@ export class HomeControl {
       return;
     }
     if (!press.axis) return;
-    const travel = press.axis === "x" ? (press.x - event.clientX) / window.innerWidth : (press.y - event.clientY) / this.unit() / this.pitch();
+    const travel = press.axis === "x" ? (press.x - event.clientX) / window.innerWidth : (press.y - event.clientY) / this.unit() / this.stride;
     const speed = travel / Math.max(0.05, (performance.now() - press.at) / 1000);
     const step = Math.abs(travel) > 0.4 || Math.abs(speed) > FLICK && Math.abs(travel) > 0.04 ? Math.sign(travel) : 0;
     if (press.axis === "x") this.look(Math.round(press.origin) + step);
@@ -356,7 +386,7 @@ export class HomeControl {
     if (this.press?.brief) this.edit(false);
     this.press = null;
     this.go(this.page());
-    this.look(this.view());
+    if (!this.folder()) this.look(this.view());
   };
 
   /** Swallows the click that ends a drag or a hold. */

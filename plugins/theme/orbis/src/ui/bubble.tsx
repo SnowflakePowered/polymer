@@ -15,11 +15,12 @@ export const tint = (text: string) => TINTS[[...text].reduce((hash, char) => (ha
 
 export function useItem(item: () => Item) {
   const shell = useShell();
-  const game = createMemo(() => shell.game(item()));
-  const name = () => HomeLayout.isFolder(item()) ? shell.home.layout.state.folders[item()!]?.name ?? ""
-    : HomeLayout.isSystem(item()) ? SYSTEM[item()!].name : game()?.name ?? "";
-  const image = () => HomeLayout.isSystem(item()) ? shell.themes.current()?.settings ?? SYSTEM[item()!].icon : gameImage(game());
-  return { game, name, image };
+  const app = createMemo(() => shell.home.layout.application(item()));
+  const game = createMemo(() => app() ? undefined : shell.game(item()));
+  const name = () => HomeLayout.isFolder(item()) ? shell.home.layout.folderName(item()!)
+    : app()?.label ?? SYSTEM[item()!]?.name ?? game()?.name ?? "";
+  const image = () => app()?.icon || (HomeLayout.isSystem(item()) ? shell.themes.current()?.settings ?? SYSTEM[item()!].icon : gameImage(game()));
+  return { app, game, name, image };
 }
 
 /** The glass every home screen icon sits in, shaded by bubble.wgsl and lit from the middle of the screen, which `at` is measured from in Vita pixels. */

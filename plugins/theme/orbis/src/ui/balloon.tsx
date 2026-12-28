@@ -23,8 +23,9 @@ function BalloonBody(props: BalloonProps) {
     props.onClose();
     return true;
   } }));
-  const height = () => props.items.length * ROW + 2 * PADDING;
-  const below = () => props.at[1] + props.reach + TAIL + height() < home.height() - MARGIN;
+  const height = () => Math.min(props.items.length * ROW + 2 * PADDING,
+    Math.max(props.at[1], home.height() - props.at[1]) - props.reach - TAIL - MARGIN);
+  const below = () => props.at[1] + props.reach + TAIL + height() <= home.height() - MARGIN;
   const left = () => Math.max(MARGIN, Math.min(window.innerWidth / home.unit() - WIDTH - MARGIN, props.at[0] - 70));
   const top = () => below() ? props.at[1] + props.reach + TAIL : props.at[1] - props.reach - TAIL - height();
   const outline = () => {

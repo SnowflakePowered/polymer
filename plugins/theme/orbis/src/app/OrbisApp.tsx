@@ -10,6 +10,7 @@ import { TextInputPrompt } from "../pages/game/Keyboard";
 import { HomePage } from "../pages/HomePage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
+import { QuickMenu } from "../pages/QuickMenu";
 import { Motion, Presence } from "solid-motion";
 import { ANDROID } from "./platform";
 import { FONTS, Font } from "./font";
@@ -31,7 +32,8 @@ function Toasts() {
   const shell = useShell();
   const latest = createMemo(() => {
     const items = Object.values(shell.state.notifications);
-    return items.filter(item => !item.dismissed).at(-1);
+    const download = shell.download();
+    return items.filter(item => !item.dismissed && (!download || item.pluginId !== download.id)).at(-1);
   });
   return <Presence><Show when={latest()} keyed>{item =>
     <Motion.div class="ob-toast" initial={{ transform: "translateX(27rem)" }} animate={{ transform: "translateX(0rem)" }} transition={{ duration: 0.2, ease: "easeOut" }}
@@ -60,7 +62,7 @@ function Frame(props: ParentProps) {
   const [captioned, setCaptioned] = createSignal(false);
   createEffect(() => location.pathname, path => { if (path === "/settings") sounds.play("open"); }, { defer: true });
   useInputScope(() => ({ root: document.body, handle: action => {
-    if (action.type !== "pause" && action.type !== "confirm" || playing() || shell.state.splash) return false;
+    if (action.type !== "confirm" || playing() || shell.state.splash) return false;
     shell.navigate(settings() ? "/" : "/settings");
     return true;
   } }));
@@ -103,6 +105,7 @@ function Frame(props: ParentProps) {
       <ActionButton tone="red" label={prompt().confirm} focusable onClick={() => prompt().answer(true)} />
     </>}><p>{prompt().description}</p></Dialog>}</Show>
     <Toasts />
+    <Show when={ANDROID}><QuickMenu /></Show>
     <Show when={captioned()}><CaptionButtons /></Show>
   </div>;
 }

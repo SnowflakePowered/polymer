@@ -1,12 +1,13 @@
 import { Show } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import { useShell } from "../app/shell";
+import { ANDROID } from "../app/platform";
 import { Motion, Presence } from "solid-motion";
 import { Busy } from "./busy";
 import { BubbleFace, gameImage } from "./bubble";
 import { Dialog, Icon, Progress } from "./controls";
 
-const DOWNLOAD_TITLE = { preparing: "Preparing emulator…", downloading: "Downloading emulator…", extracting: "Extracting emulator…" };
+const DOWNLOAD_TITLE = { preparing: "Preparing emulator…", downloading: ANDROID ? "Downloading APK…" : "Downloading emulator…", extracting: "Extracting emulator…" };
 
 export function DownloadDialog() {
   const shell = useShell();
@@ -18,7 +19,7 @@ export function DownloadDialog() {
         <Show when={download().icon} fallback={<Icon name="gamepad" />}>{icon => <img class="ob-row-banner" src={icon()} alt="" />}</Show>
         <div class="ob-row-text">
           <span>{download().name}</span>
-          <Show when={determinate()}><Progress value={percent() / 100} /></Show>
+          <Progress value={determinate() ? percent() / 100 : null} />
         </div>
         <Show when={determinate()} fallback={<Busy />}><span class="ob-percent">{percent()}%</span></Show>
       </div>
