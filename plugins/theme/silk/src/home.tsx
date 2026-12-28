@@ -3,6 +3,7 @@ import { createSignal, flush, For, Show, type Accessor } from "solid-js";
 import { render } from "@solidjs/web";
 import { Clock, Wallpaper } from "./status";
 import { GameTile, DocketCard } from "./tiles";
+import { ArtworkPrefetch } from "./artwork-prefetch";
 import { HomeGestures } from "./gestures";
 import { GridScroll } from "./grid-scroll";
 import { Glyph, Hint } from "./glyph";
@@ -76,6 +77,7 @@ export class Home {
   private gestures: HomeGestures;
   private scroll?: GridScroll;
   private pendingOffset = -1;
+  private readonly artwork: ArtworkPrefetch;
   private landed = false;
   private updateWindow!: (tiles: Tile[], pages: string) => void;
   private updatePage!: (page: Page) => void;
@@ -103,6 +105,7 @@ export class Home {
     this.node.className = "silk";
     theme.apply(this.node);
     this.motion = new HomeMotion(theme);
+    this.artwork = new ArtworkPrefetch(actions.loadTiles, this.node.getAttribute("data-hero") !== "NONE");
     this.gestures = new HomeGestures(this.node, actions.zoom, vertical => this.beginScroll(vertical));
     this.layout = new Layout(settings, window.innerWidth, window.innerHeight);
     this.dock = new Dock(theme, settings.dock, actions.shortcut, (name, index) => {
@@ -128,7 +131,7 @@ export class Home {
   }
 
   private Screen = (props: { count: string }) => {
-    const { actions, theme, settings, dock } = this;
+    const { actions, theme, settings, dock, artwork } = this;
     const [page, setPage] = createSignal<Page>({ tiles: [], roots: [], heading: "", pages: "", start: 0,
       layout: this.layout, single: false, parent: 0, clock24: settings.clock24, showTitles: settings.showTitles });
     const [item, setItem] = createSignal<Tile>();
@@ -166,6 +169,7 @@ export class Home {
       <SelectionStage theme={theme} page={page()} hero={hero} item={item()} dockName={dockName()} count={props.count}
         video={video} back={actions.back} notifications={actions.notifications} caption={node => this.caption = node} />
       <div class="moving surface">{moving()}</div>
+      <artwork.View />
     </>;
   };
 
@@ -236,6 +240,7 @@ export class Home {
     }
     this.first = track.first;
     if (this.buttons[index - this.offset]) this.followSelection(index);
+    if (!this.landed) this.artwork.stage(this.layout, this.tiles, this.offset, this.total);
     if (this.rootPositions.length) {
       this.effects.backdrop(this.layout, this.tiles.concat(this.visibleRoots), this.positions.concat(this.rootPositions), true);
     } else this.effects.backdrop(this.layout, this.tiles, this.positions, true);
@@ -253,6 +258,7 @@ export class Home {
       previous?.removeAttribute("data-selected");
       next.setAttribute("data-selected", "");
       this.motion.select(previous, next);
+      this.artwork.move(this.cursor, index, this.layout.rows);
       this.cursor = index;
     }
     this.focus();
@@ -302,6 +308,7 @@ export class Home {
     this.gestures.stop(false);
     this.scroll = undefined;
     this.grid.style.transform = this.grid.style.willChange = "";
+    if (!scroll) this.artwork.clear();
     this.tiles = scroll ? this.reuse(tiles, offset) : tiles;
     this.first = first;
     this.offset = offset;
@@ -338,6 +345,7 @@ export class Home {
   select(index: number, rebuild = false, immediate = false) {
     const previous = this.buttons[this.cursor - this.offset];
     previous?.removeAttribute("data-selected");
+    if (!immediate) this.artwork.move(this.cursor, index, this.layout.rows);
     this.cursor = index;
     const next = this.buttons[index - this.offset];
     next?.setAttribute("data-selected", "");
@@ -356,6 +364,7 @@ export class Home {
       });
     }
     if (!this.node.hasAttribute("data-docked")) this.focus();
+    if (rebuild && !immediate) this.artwork.stage(this.layout, this.tiles, this.offset, this.total);
     this.motion.settle(() => this.showSelection(), immediate);
   }
 
@@ -364,6 +373,7 @@ export class Home {
     this.effects.wallpaper(this.settings.presentation === "hero" ? item?.hero : undefined);
     flush(() => this.land(item));
     this.motion.caption(this.caption, item?.id ?? "");
+    this.artwork.stage(this.layout, this.tiles, this.offset, this.total, this.cursor);
   }
 
   private navigate(direction: string) {
@@ -422,6 +432,7 @@ export class Home {
   dispose() {
     this.gestures.dispose();
     this.scroll = undefined;
+    this.artwork.clear();
     this.unmount();
     this.motion.dispose();
     this.effects.dispose();
