@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 
-const engine = new URL("./node_modules/solid-motion/dist/engine.js", import.meta.url);
+const engine = "node_modules/solid-motion/dist/engine.js";
 const source = await readFile(engine, "utf8");
 const create = "const value = motionValue(readBaseValue(ctx.element, key));";
 const dispose = "ctx.values.clear();";

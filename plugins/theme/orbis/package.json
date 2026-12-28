@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1 --port 5181",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5181",
-    "postinstall": "tsc -p node_modules/solid-motion --rootDir node_modules/solid-motion/src --declaration --noCheck && node prepare-motion.mjs"
+    "postinstall": "tsc -p node_modules/solid-motion --rootDir node_modules/solid-motion/src --declaration --noCheck && node ../prepare-motion.mjs"
   },
   "dependencies": {
     "@polymer-fe/controller-assets": "file:../../../packages/controller-assets",

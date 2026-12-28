@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "prepare": "panda codegen",
+    "postinstall": "tsc -p node_modules/solid-motion --rootDir node_modules/solid-motion/src --declaration --noCheck && node ../prepare-motion.mjs",
     "dev": "panda codegen && vite --host 127.0.0.1 --port 5174",
     "build": "panda codegen && tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 5174"
@@ -17,7 +18,8 @@
     "@polymer-fe/types": "file:../../../packages/types",
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.6",
-    "solid-js": "2.0.6"
+    "solid-js": "2.0.6",
+    "solid-motion": "https://codeload.github.com/solidjs-community/solid-motion/tar.gz/d1d43c97f271933fd2c9c9c01cff09a986574638"
   },
   "devDependencies": {
     "@pandacss/dev": "^1.12.1",
