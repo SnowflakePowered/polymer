@@ -45,6 +45,38 @@ impl VitaPfs {
         db.authenticate(&PfsCipher::new(klicensee, db.salt()))
     }
 
+    pub(in crate::impls::vita) fn open_package(
+        storage: &dyn Storage,
+        license: &VitaRif,
+    ) -> Result<std::sync::Arc<Self>, Error> {
+        let files = "sce_pfs/files.db";
+        let db = FilesDb::read(storage.read_bytes(files)?)
+            .map_err(|e| Error::io(Path::new(files), e))?;
+        let cipher = PfsCipher::new(license.klicensee, db.salt());
+        db.authenticate(&cipher)
+            .map_err(|_| Error::Unsupported("Vita license does not match the theme".into()))?;
+        let table = "sce_pfs/unicv.db";
+        Self::build(db, cipher, storage.read_bytes(table)?)
+            .map(std::sync::Arc::new)
+            .map_err(|e| Error::io(Path::new(table), e))
+    }
+
+    pub(in crate::impls::vita) fn reader(
+        self: &std::sync::Arc<Self>,
+        storage: &dyn Storage,
+        path: &str,
+    ) -> Result<crate::StorageReader, Error> {
+        let file = self
+            .files
+            .get(path)
+            .ok_or_else(|| Error::InvalidPath(path.to_owned()))?;
+        Ok(crate::StorageReader::new(handle::PfsHandle::open(
+            storage.open(path, false)?,
+            self,
+            file,
+        )?))
+    }
+
     fn open(
         storage: &dyn Storage,
         licenses: &dyn Storage,

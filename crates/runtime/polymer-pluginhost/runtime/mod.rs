@@ -417,7 +417,7 @@ impl PluginRuntimeHandle {
         fresh
     }
 
-    fn directories(&self) -> &polymer_library::Directories {
+    pub(crate) fn directories(&self) -> &polymer_library::Directories {
         &self.state.directories
     }
 

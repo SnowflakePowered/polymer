@@ -41,6 +41,16 @@ function Toasts() {
   }</Show></Presence>;
 }
 
+function ThemeMusic(props: { src: string; paused: boolean }) {
+  let audio!: HTMLAudioElement;
+  createEffect(() => props.paused, paused => {
+    if (paused) audio.pause();
+    else void audio.play().catch(error => console.warn("orbis: theme music", error));
+  });
+  onSettled(() => () => audio.pause());
+  return <audio hidden loop ref={audio} src={props.src} />;
+}
+
 function Frame(props: ParentProps) {
   const shell = useShell();
   const location = useLocation();
@@ -78,6 +88,9 @@ function Frame(props: ParentProps) {
   });
   return <div class="ob-screen" data-editing={shell.home.editing() && !playing() && !settings() ? "" : undefined}>
     {props.children}
+    <Show when={shell.themes.current()?.music} keyed>{src =>
+      <ThemeMusic src={src} paused={playing() || !!shell.state.splash || !!shell.state.launch} />
+    }</Show>
     <Show when={!playing()}>
       <StatusBar captioned={captioned()} onNavigate={() => { if (settings()) shell.navigate("/", true); }} />
       <Show when={!captioned() && !shell.state.covered}><Notifications /></Show>

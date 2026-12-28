@@ -14,6 +14,28 @@ struct Source {
 }
 
 impl Source {
+    async fn vita_theme(path: PathBuf, keys: PathBuf) -> Result<Self, Error> {
+        use polymer_consolestorage::impls::vita::VitaTheme;
+        let theme = tokio::task::spawn_blocking(move || VitaTheme::open(&path))
+            .await?
+            .map_err(|error| Error::Import(error.to_string()))?;
+        let keys = polymer_library::keys::KeyStore::open(keys)
+            .await
+            .and_then(|store| store.for_platform("SONY_PSV"))
+            .map_err(|error| Error::Import(error.to_string()))?;
+        let license = theme
+            .license(&keys)
+            .await
+            .map_err(|error| Error::Import(error.to_string()))?;
+        let temp = tokio::task::spawn_blocking(move || theme.extract(license))
+            .await?
+            .map_err(|error| Error::Import(error.to_string()))?;
+        Ok(Self {
+            path: temp.path().to_owned(),
+            _temporary: Some(temp),
+        })
+    }
+
     fn open(path: PathBuf, job: Option<&Arc<JobHandle>>) -> Result<Self, Error> {
         if path.is_dir() {
             return Ok(Self {
@@ -84,14 +106,23 @@ impl Provider<'_> {
             .into_owned();
         let plugin = self.plugin.clone();
         let progress = job.clone();
-        let input = tokio::task::spawn_blocking(move || {
-            if bundled {
-                Source::bundled(plugin.module_loader().source(), &source)
-            } else {
-                Source::open(source, progress.as_ref())
-            }
-        })
-        .await??;
+        let input = if !bundled
+            && plugin.manifest()["theme"]["resource-format"] == "vita-theme"
+            && source
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("pkg"))
+        {
+            Source::vita_theme(source, self.runtime.directories().keys()).await?
+        } else {
+            tokio::task::spawn_blocking(move || {
+                if bundled {
+                    Source::bundled(plugin.module_loader().source(), &source)
+                } else {
+                    Source::open(source, progress.as_ref())
+                }
+            })
+            .await??
+        };
         let arguments = vec![
             json!({"__grant": input.path}),
             json!({"stage": stage, "name": name}),

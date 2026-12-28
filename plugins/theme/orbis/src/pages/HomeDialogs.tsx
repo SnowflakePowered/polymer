@@ -13,7 +13,7 @@ export function WallpaperDialog(props: { page: number; onClose(): void }) {
   const picture = () => { const chosen = current(); return PagePicture.is(chosen) ? chosen : undefined; };
   const choose = () => void PagePicture.choose(layout.state.pages.map(page => page.wallpaper)).then(chosen => {
     if (!chosen) return;
-    layout.setWallpaper(props.page, chosen);
+    layout.setWallpaper(props.page, chosen, shell.themes.current()?.value);
     props.onClose();
   }).catch(shell.fail);
   return <Dialog open title="Choose the background for the page." class="ob-wallpapers" onClose={props.onClose}>
@@ -21,7 +21,7 @@ export function WallpaperDialog(props: { page: number; onClose(): void }) {
     <div class="ob-swatches"><button type="button" class="ob-swatch ob-swatch-picture" aria-label="Choose a picture" data-autofocus={picture() ? true : undefined} onClick={choose}>
       <Show when={picture()} fallback={<Icon name="folder" />}>{chosen => <><img src={PagePicture.url(chosen())} alt="" /><Icon name="check" /></>}</Show>
     </button><For each={WALLPAPERS}>{item => <button type="button" class="ob-swatch" aria-label={item.name} data-autofocus={item.id === current() || undefined}
-      onClick={() => { layout.setWallpaper(props.page, item.id); props.onClose(); }}><WaveSwatch wallpaper={item} /><Show when={item.id === current()}><Icon name="check" /></Show></button>}</For></div>
+      onClick={() => { layout.setWallpaper(props.page, item.id, shell.themes.current()?.value); props.onClose(); }}><WaveSwatch wallpaper={item} /><Show when={item.id === current()}><Icon name="check" /></Show></button>}</For></div>
   </Dialog>;
 }
 

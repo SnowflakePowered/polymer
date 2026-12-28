@@ -709,57 +709,107 @@ async fn saves_describe_themselves_by_slot_and_by_their_launched_game() {
     assert_eq!(icon.data_url().unwrap(), game_icon);
 }
 
+impl VitaFixture {
+    fn pkg(&self, category: &str, kind: u32, files: &[(&str, &[u8])]) -> Vec<u8> {
+        use aes::cipher::{BlockEncrypt, KeyInit, KeyIvInit, StreamCipher};
+        use sha1::{Digest, Sha1};
+
+        let root = self.package("PCSE00001", category, "01.00", "BASE000000000000", &[]);
+        let sfo = fs::read(root.join("sce_sys/param.sfo")).unwrap();
+        let count = files.len() + 1;
+        let files =
+            std::iter::once(("sce_sys/param.sfo", sfo.as_slice())).chain(files.iter().copied());
+        let mut offset = count * 32;
+        let size = (offset
+            + files
+                .clone()
+                .map(|(name, _)| (name.len() + 1).next_multiple_of(16))
+                .sum::<usize>())
+        .next_multiple_of(16);
+        let mut data = vec![0; size];
+        for (i, (name, bytes)) in files.enumerate() {
+            let index = i * 32;
+            let start = data.len() as u64;
+            data[index..index + 4].copy_from_slice(&(offset as u32).to_be_bytes());
+            data[index + 4..index + 8].copy_from_slice(&(name.len() as u32).to_be_bytes());
+            data[index + 8..index + 16].copy_from_slice(&start.to_be_bytes());
+            data[index + 16..index + 24].copy_from_slice(&(bytes.len() as u64).to_be_bytes());
+            data[index + 27] = 3;
+            data[offset..offset + name.len()].copy_from_slice(name.as_bytes());
+            offset += (name.len() + 1).next_multiple_of(16);
+            data.extend_from_slice(bytes);
+            data.resize(data.len().next_multiple_of(16), 0);
+        }
+        let mut pkg = vec![0; 0x120];
+        pkg[..8].copy_from_slice(b"\x7fPKG\x80\0\0\x02");
+        pkg[0x30..0x54].copy_from_slice(b"EP0000-PCSE00001_00-BASE000000000000");
+        pkg[0xc0..0xc4].copy_from_slice(b"\x7fext");
+        pkg[0xe7] = 2;
+        for (offset, value) in [
+            (8, 0x100u32),
+            (12, 2),
+            (16, 28),
+            (20, count as u32),
+            (28, 0x140 + data.len() as u32),
+            (36, 0x120),
+            (44, data.len() as u32),
+        ] {
+            pkg[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+        }
+        for (offset, value) in [2u32, 4, kind, 13, 8, 0, size as u32]
+            .into_iter()
+            .enumerate()
+        {
+            let at = 0x100 + offset * 4;
+            pkg[at..at + 4].copy_from_slice(&value.to_be_bytes());
+        }
+        let mut key = Default::default();
+        aes::Aes128::new(&0xe31a70c9ce1dd72bf3c0622963f2eccbu128.to_be_bytes().into())
+            .encrypt_block(&mut key);
+        ctr::Ctr128BE::<aes::Aes128>::new(&key, &Default::default()).apply_keystream(&mut data);
+        pkg.extend(data);
+        pkg.extend_from_slice(&Sha1::digest(&pkg));
+        pkg.extend([0; 12]);
+        pkg
+    }
+}
+
+#[tokio::test]
+async fn vita_theme_pkg_exports_artwork_and_manifest_as_standalone_resources() {
+    use polymer_consolestorage::impls::vita::VitaTheme;
+    let fixture = VitaFixture::new().await;
+    let xml = br#"<theme><HomeProperty><m_bgmFilePath>sound/home.at9</m_bgmFilePath><m_bgParam><BackgroundParam><m_imageFilePath>home.png</m_imageFilePath></BackgroundParam></m_bgParam></HomeProperty><InfomationBarProperty><m_barColor>CC112233</m_barColor></InfomationBarProperty></theme>"#;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::new(2, 2)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let path = fixture.directory.path().join("theme.pkg");
+    fs::write(
+        &path,
+        fixture.pkg(
+            "ac",
+            0x1f,
+            &[("theme.xml", xml), ("home.png", png.get_ref()), ("sound/home.at9", b"track")],
+        ),
+    )
+    .unwrap();
+    let theme = VitaTheme::open(&path).unwrap();
+    let license = theme.license(&fixture.keys).await.unwrap();
+    let exported = theme.extract(license).unwrap();
+    assert_eq!(fs::read(exported.path().join("theme.xml")).unwrap(), xml);
+    assert_eq!(fs::read(exported.path().join("sound/home.at9")).unwrap(), b"track");
+    assert_eq!(
+        fs::read(exported.path().join("home.png")).unwrap(),
+        png.into_inner()
+    );
+}
+
 #[tokio::test]
 async fn vita_pkg_publishes_a_verified_application_and_preserves_it_on_corruption() {
-    use aes::cipher::{BlockEncrypt, KeyInit, KeyIvInit, StreamCipher};
-    use sha1::{Digest, Sha1};
-
     let fixture = VitaFixture::new().await;
-    let root = fixture.package("PCSE00001", "gd", "01.00", "BASE000000000000", &[]);
-    let sfo = fs::read(root.join("sce_sys/param.sfo")).unwrap();
     let executable = vec![0x5a; 300_001];
-    let mut data = vec![0; 112];
-    for (index, name, offset, bytes) in [
-        (0, "sce_sys/param.sfo", 64, &sfo),
-        (32, "eboot.bin", 96, &executable),
-    ] {
-        let start = data.len() as u64;
-        data[index..index + 4].copy_from_slice(&(offset as u32).to_be_bytes());
-        data[index + 4..index + 8].copy_from_slice(&(name.len() as u32).to_be_bytes());
-        data[index + 8..index + 16].copy_from_slice(&start.to_be_bytes());
-        data[index + 16..index + 24].copy_from_slice(&(bytes.len() as u64).to_be_bytes());
-        data[index + 27] = 3;
-        data[offset..offset + name.len()].copy_from_slice(name.as_bytes());
-        data.extend_from_slice(bytes);
-        data.resize(data.len().next_multiple_of(16), 0);
-    }
-    let mut pkg = vec![0; 0x120];
-    pkg[..8].copy_from_slice(b"\x7fPKG\x80\0\0\x02");
-    pkg[0x30..0x54].copy_from_slice(b"EP0000-PCSE00001_00-BASE000000000000");
-    pkg[0xc0..0xc4].copy_from_slice(b"\x7fext");
-    pkg[0xe7] = 2;
-    for (offset, value) in [
-        (8, 0x100u32),
-        (12, 2),
-        (16, 28),
-        (20, 2),
-        (28, 0x140 + data.len() as u32),
-        (36, 0x120),
-        (44, data.len() as u32),
-    ] {
-        pkg[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
-    }
-    for (offset, value) in [2u32, 4, 0x15, 13, 8, 0, 112].into_iter().enumerate() {
-        let at = 0x100 + offset * 4;
-        pkg[at..at + 4].copy_from_slice(&value.to_be_bytes());
-    }
-    let mut key = Default::default();
-    aes::Aes128::new(&0xe31a70c9ce1dd72bf3c0622963f2eccbu128.to_be_bytes().into())
-        .encrypt_block(&mut key);
-    ctr::Ctr128BE::<aes::Aes128>::new(&key, &Default::default()).apply_keystream(&mut data);
-    pkg.extend(data);
-    pkg.extend_from_slice(&Sha1::digest(&pkg));
-    pkg.extend([0; 12]);
+    let mut pkg = fixture.pkg("gd", 0x15, &[("eboot.bin", &executable)]);
+    let root = fixture.directory.path();
     let path = root.join("game.pkg");
     fs::write(&path, &pkg).unwrap();
     let artifact = fixture.install(&path).await.unwrap();

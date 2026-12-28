@@ -1,4 +1,4 @@
-mod archive;
+pub(in crate::impls::vita) mod archive;
 
 use super::VitaDirectoryDepot;
 use crate::Error;
@@ -6,7 +6,7 @@ use crate::impls::sony::{TitleId, metadata::SonyMetadata, pkg::SonyPkg};
 use crate::installable::{Depot, DepotType, InstallContext, InstallPreview, Installable};
 use crate::keys::KeyReader;
 use crate::nand::VirtualNand;
-use archive::Archive;
+use archive::{Archive, PackageKind};
 use std::fs::File;
 use std::path::Path;
 
@@ -25,7 +25,7 @@ impl VitaPkgDepot {
 impl Depot for VitaPkgDepot {
     fn open(path: &Path) -> Result<Self, Error> {
         let mut file = File::open(path).map_err(|e| Error::io(path, e))?;
-        let mut archive = Archive::read(&mut file)?;
+        let mut archive = Archive::read(&mut file, PackageKind::Title)?;
         let bytes = archive.metadata("sce_sys/param.sfo")?;
         let sfo = SonyMetadata::read(bytes.as_slice(), "sce_sys/param.sfo")?;
         let directory = VitaDirectoryDepot::from_sfo(path.to_owned(), &sfo)?;
@@ -86,7 +86,7 @@ impl Depot for VitaPkgDepot {
             .spawn_blocking(move |context| {
                 let mut file = self.source.verified_file(context)?;
                 let stage = tempfile::tempdir().map_err(|e| Error::io(&std::env::temp_dir(), e))?;
-                Archive::read(&mut file)?
+                Archive::read(&mut file, PackageKind::Title)?
                     .extract(stage.path(), context)
                     .map_err(|e| Error::io(&self.source.path, e))?;
                 Ok::<_, Error>(self.directory.staged(stage))

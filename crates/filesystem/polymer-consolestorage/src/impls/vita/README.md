@@ -64,6 +64,11 @@ The installer checks the package digest and extracts into a temporary directory
 before using the same component installation path as directory imports.
 Allow space for the unpacked package in the system temporary directory.
 
+Vita theme PKGs are standalone plugin resources. The Orbis resource importer
+uses the shared PKG reader and, for protected themes, the matching content
+license. It stages the manifest, images, and music in a temporary directory for the Orbis
+worker. No NAND volume or installed application is needed.
+
 The read-only PFS overlay opens each image on first access. It authenticates
 the file database against licenses for the title, exposes only the PFS tree,
 and verifies signed sectors before decrypting them. Each open file caches

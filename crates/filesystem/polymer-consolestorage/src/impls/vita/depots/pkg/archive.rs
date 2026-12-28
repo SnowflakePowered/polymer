@@ -71,23 +71,29 @@ impl Header {
     }
 }
 
-pub(super) struct Archive<'a> {
+pub(in crate::impls::vita) enum PackageKind {
+    Title,
+    Theme,
+}
+
+pub(in crate::impls::vita) struct Archive<'a> {
     reader: PkgReader<&'a mut File>,
     total: u64,
 }
 
 impl<'a> Archive<'a> {
-    pub fn read(file: &'a mut File) -> Result<Self, Error> {
+    pub fn read(file: &'a mut File, kind: PackageKind) -> Result<Self, Error> {
         Header::check(file).map_err(|e| Error::malformed("Vita PKG", e.to_string()))?;
         let reader =
             PkgReader::open(file).map_err(|e| Error::malformed("Vita PKG", e.to_string()))?;
         if !matches!(
-            reader.pkg_type(),
-            PkgType::VitaApp | PkgType::VitaPatch | PkgType::VitaDlc
+            (kind, reader.pkg_type()),
+            (
+                PackageKind::Title,
+                PkgType::VitaApp | PkgType::VitaPatch | PkgType::VitaDlc
+            ) | (PackageKind::Theme, PkgType::VitaTheme)
         ) {
-            return Err(Error::Unsupported(
-                "unsupported Vita NAND package type".into(),
-            ));
+            return Err(Error::Unsupported("unsupported Vita package type".into()));
         }
         let total = Self::validate(&reader)?;
         SonyPkg::validate_entries(
@@ -127,6 +133,25 @@ impl<'a> Archive<'a> {
             names -= len;
         }
         Ok(header.enc_size - remaining)
+    }
+
+    pub fn theme_assets(&self) -> Vec<String> {
+        self.reader
+            .items()
+            .iter()
+            .filter(|item| {
+                item.is_file()
+                    && (item.name == "theme.xml"
+                        || matches!(
+                            item.name
+                                .rsplit_once('.')
+                                .map(|(_, ext)| ext.to_ascii_lowercase())
+                                .as_deref(),
+                            Some("png" | "at3" | "at9" | "wav" | "ogg" | "mp3")
+                        ))
+            })
+            .map(|item| item.name.clone())
+            .collect()
     }
 
     pub fn content_id(&self) -> &str {

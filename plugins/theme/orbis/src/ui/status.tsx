@@ -78,7 +78,7 @@ function Battery() {
 export function StatusBar(props: { captioned: boolean; onNavigate(): void }) {
   const shell = useShell(), home = shell.home;
   const look = (view: number) => { props.onNavigate(); home.look(view); };
-  return <header class="ob-status" data-captioned={props.captioned ? "" : undefined}>
+  return <header class="ob-status" style={{ background: shell.themes.current()?.bar ?? undefined }} data-captioned={props.captioned ? "" : undefined}>
     <nav class="ob-status-areas" aria-label="Open screens">
       <button type="button" tabindex={-1} aria-label="Home" aria-current={home.view() ? undefined : "page"} onClick={() => look(0)}><svg viewBox="0 0 24 24"><path d={HOME} fill="#ffffff" /></svg></button>
       <For each={home.areas()}>{(path, index) => <button type="button" tabindex={-1} aria-label={shell.game(path)?.name ?? path} aria-current={home.view() === index() + 1 ? "page" : undefined}
