@@ -6,117 +6,101 @@
   const documentTimeline = new DocumentTimeline();
   const animationTargets = new WeakMap();
 
-  class KeyframeEffect {
-    constructor(target, frames, options = {}) {
-      this.target = target;
-      this.timing = { delay: 0, endDelay: 0, duration: 0, iterations: 1, direction: "normal", fill: "auto", easing: "linear" };
-      this.updateTiming(typeof options === "number" ? { duration: options } : options);
-      this.setKeyframes(frames);
-    }
-
-    static indexed(input) {
-      const frames = new Map();
-      for (const [name, raw] of Object.entries(input)) {
-        if (["offset", "easing", "composite"].includes(name)) continue;
-        const values = Array.isArray(raw) ? raw : [raw];
-        values.forEach((value, i) => {
-          const offset = values.length === 1 ? 1 : i / (values.length - 1);
-          if (!frames.has(offset)) frames.set(offset, {});
-          frames.get(offset)[name] = value;
-        });
-      }
-      return [...frames.keys()].sort((a, b) => a - b).map((offset, i) => ({
-        ...frames.get(offset),
-        offset: Array.isArray(input.offset) ? input.offset[i] : offset,
-        easing: Array.isArray(input.easing) ? input.easing[i % input.easing.length] : input.easing,
-      }));
-    }
-
-    static value(value) {
-      const text = String(value);
-      if (/[{};\\]|\/\*/.test(text)) throw new TypeError("Invalid animation value");
-      return text;
-    }
-
-    setKeyframes(input) {
-      const frames = Array.isArray(input) ? input : KeyframeEffect.indexed(input ?? {});
-      this.frames = frames.map(frame => ({ ...frame, computedOffset: frame.offset ?? null }));
-      if (this.frames.length) {
-        this.frames.at(-1).computedOffset ??= 1;
-        this.frames[0].computedOffset ??= 0;
-      }
-      let start = 0;
-      for (const [end, frame] of this.frames.entries()) {
-        if (frame.computedOffset === null) continue;
-        const low = Number(this.frames[start].computedOffset), high = Number(frame.computedOffset);
-        if (!(high >= 0 && high <= 1 && high >= low)) throw new TypeError("Invalid keyframe offset");
-        for (let i = start + 1; i < end; i++) this.frames[i].computedOffset = low + (high - low) * (i - start) / (end - start);
-        start = end;
-      }
-      this.properties = new Set();
-      this.css = this.frames.map(({ offset, computedOffset, easing, composite, ...values }) => {
-        const rules = [];
-        for (const [key, value] of Object.entries(values)) {
-          if (value == null || !/^[a-zA-Z_-][\w-]*$/.test(key)) continue;
-          const name = key.startsWith("--") ? key : camelToDash(key);
-          this.properties.add(name);
-          rules.push(name + ":" + KeyframeEffect.value(value));
-        }
-        if (easing) rules.push("animation-timing-function:" + KeyframeEffect.value(easing));
-        return computedOffset * 100 + "%{" + rules.join(";") + "}";
-      }).join("");
-      this.animation?.sync();
-    }
-
-    getKeyframes() { return this.frames.map(frame => ({ ...frame })); }
-    getTiming() { return { ...this.timing }; }
-
-    updateTiming(options) {
-      const next = { ...this.timing };
-      for (const name of Object.keys(next)) {
-        const value = options?.[name];
-        if (value === undefined) continue;
-        next[name] = typeof next[name] === "number" ? Number(value) : KeyframeEffect.value(value);
-      }
-      if (!(next.duration >= 0 && Number.isFinite(next.duration) && next.iterations >= 0 &&
-          Number.isFinite(next.delay) && Number.isFinite(next.endDelay))) throw new TypeError("Invalid animation timing");
-      this.timing = next;
-      this.animation?.sync();
-    }
-
-    getComputedTiming() {
-      const { delay, duration, iterations, endDelay, direction, fill } = this.timing;
-      const activeDuration = duration ? duration * iterations : 0;
-      const endTime = Math.max(0, delay + activeDuration + endDelay);
-      const localTime = this.animation?.currentTime ?? null;
-      const backwards = this.animation?.playbackRate < 0;
-      const before = backwards ? localTime <= delay : localTime < delay;
-      const after = backwards ? localTime > delay + activeDuration : localTime >= delay + activeDuration;
-      const active = localTime !== null && (!before || ["backwards", "both"].includes(fill)) &&
-        (!after || ["forwards", "both"].includes(fill));
-      const position = duration ? Math.min(iterations, Math.max(0, (localTime - delay) / duration)) : iterations;
-      const iteration = Math.max(0, position === iterations ? Math.ceil(position) - 1 : Math.floor(position));
-      const reverse = direction === "reverse" || direction === "alternate" && iteration % 2 || direction === "alternate-reverse" && !(iteration % 2);
-      const fraction = position - iteration;
-      return { ...this.timing, activeDuration, endTime, localTime, currentIteration: active ? iteration : null,
-        progress: active ? (reverse ? 1 - fraction : fraction) : null };
+  class AnimationPlaybackEvent extends Event {
+    constructor(type, options = {}) {
+      super(type, options);
+      this.currentTime = options.currentTime ?? null;
+      this.timelineTime = options.timelineTime ?? null;
     }
   }
 
   class Animation extends EventTarget {
     static serial = 0;
     static spare = new WeakMap();
+    static scheduled = new Map();
+    static overrides = new WeakMap();
+
+    static dispatch(events) {
+      for (const [id, event] of events) {
+        const item = Animation.scheduled.get(id);
+        if (!item) continue;
+        if (event === "fallback") item.sync(true);
+        else if (event === "finish") item.finish();
+        else {
+          item.settle();
+          if (!item.hasDeadline) Animation.scheduled.delete(id);
+        }
+      }
+    }
+
+    static cleanup(target) {
+      const covered = new Set();
+      for (const item of [...(animationTargets.get(target) ?? [])].reverse()) {
+        if (item.playState !== "finished" || item.effect.getComputedTiming().progress === null) continue;
+        const properties = item.effect.properties;
+        if (item.replaceState === "active" && [...properties].every(name => covered.has(name))) {
+          item.replaceState = "removed";
+          item.sync();
+          item.notify("remove");
+        } else if (!item.effect.composes) {
+          for (const name of properties) covered.add(name);
+        }
+      }
+    }
+
+    static transform(frames, target) {
+      const parsed = frames.map(frame => /^(translate[XY]|scale)\(\s*([-+.\deE]+)(%|px|rem)?\s*\)$/.exec(frame.transform));
+      const [first, last] = parsed;
+      if (!first || !last || first[1] !== last[1] || first[3] !== last[3]) return null;
+      const unit = first[3], key = first[1];
+      if (key === "scale" ? unit : !unit) return null;
+      const factor = unit === "rem" ? parseFloat(getComputedStyle(target.ownerDocument.documentElement).fontSize) : 1;
+      const values = parsed.map(match => Number(match[2]) * factor);
+      if (!values.every(Number.isFinite)) return null;
+      return { [unit === "%" ? key.replace("translate", "percent") : key]: values };
+    }
+
+    motion(timing) {
+      const { frames, properties, target, easing } = this.effect;
+      const duration = timing.duration / Math.abs(this.rate);
+      if (this.effect.composes || !easing.curve || duration < 1 || duration > 86400000 || timing.delay || timing.endDelay ||
+          timing.iterations !== 1 || timing.iterationStart || timing.direction !== "normal" ||
+          timing.localTime < 0 || timing.localTime > timing.duration ||
+          frames.length !== 2 || frames[0].computedOffset !== 0 || frames[1].computedOffset !== 1 ||
+          frames[0].easing || !properties.size || [...properties].some(name => name !== "transform" && name !== "opacity")) return null;
+      const reverse = this.rate < 0;
+      const ordered = reverse ? [...frames].reverse() : frames;
+      const opacity = properties.has("opacity") ? ordered.map(frame => Number(frame.opacity)) : null;
+      if (opacity && !opacity.every(n => n >= 0 && n <= 1)) return null;
+      const transform = properties.has("transform") ? Animation.transform(ordered, target) : null;
+      if (properties.has("transform") && !transform) return null;
+      const [x1, y1, x2, y2] = easing.curve;
+      const offset = timing.localTime / timing.duration;
+      return { duration, offset: reverse ? 1 - offset : offset, opacity, transform,
+        curve: reverse ? [1 - x2, 1 - y2, 1 - x1, 1 - y1] : easing.curve };
+    }
+
     static render(target) {
       const items = animationTargets.get(target);
       if (!items) return;
       const declarations = [target.style.animation];
+      const previous = Animation.overrides.get(target);
+      const native = new Set();
       let promote = false;
       for (const item of items) {
-        declarations.push(item.declaration);
+        if (item.native) for (const name of item.effect.properties) native.add(name);
+        else declarations.push(item.declaration);
         promote ||= item.effect.properties.has("transform") || item.effect.properties.has("opacity");
       }
-      ops.op_dom_animation(target.__id, declarations.filter(Boolean).join(", "),
-        promote ? "transform, opacity" : target.style.willChange);
+      EffectStack.append(target, items, declarations);
+      if (declarations.length > 1) native.add("animation");
+      const css = native.has("animation") || previous?.has("animation") ? declarations.filter(Boolean).join(", ") : "-";
+      ops.op_dom_animation(target.__id, css,
+        promote ? "transform, opacity" : target.style.willChange,
+        native.has("opacity") ? "1" : previous?.has("opacity") ? target.style.opacity : "-",
+        native.has("transform") ? "none" : previous?.has("transform") ? target.style.transform : "-");
+      if (native.size) Animation.overrides.set(target, native);
+      else Animation.overrides.delete(target);
       if (!items.size) animationTargets.delete(target);
     }
 
@@ -137,11 +121,38 @@
       effect.animation = this;
       this.ready = Promise.resolve(this);
       this.pending = false;
+      this.replaceState = "active";
       this.playState = "idle";
       this.rate = 1;
       this.start = null;
       this.hold = null;
       this.renew();
+    }
+
+    notify(type) {
+      const event = new AnimationPlaybackEvent(type, { currentTime: this.currentTime, timelineTime: this.timeline.currentTime });
+      queueMicrotask(() => this.dispatchEvent(event));
+    }
+
+    defer() {
+      if (this.pending) return;
+      this.pending = true;
+      this.ready = new Promise((resolve, reject) => { this.accept = resolve; this.abort = reject; });
+      this.ready.catch(() => {});
+    }
+
+    settle(error) {
+      if (!this.pending) return;
+      this.pending = false;
+      if (error) {
+        this.abort(error);
+        this.ready = Promise.resolve(this);
+      } else this.accept(this);
+    }
+
+    persist() {
+      this.replaceState = "persisted";
+      this.sync();
     }
 
     renew() {
@@ -162,7 +173,8 @@
     set startTime(time) {
       if (time === null) return this.pause();
       if (this.playState === "finished") this.renew();
-      this.start = Number(time);
+      if (!Number.isFinite(time)) throw new TypeError("Invalid start time");
+      this.start = time;
       this.playState = "running";
       this.sync();
     }
@@ -173,7 +185,11 @@
       this.rate = rate;
       if (this.playState === "running") this.currentTime = time;
     }
-    updatePlaybackRate(rate) { this.playbackRate = rate; }
+    updatePlaybackRate(rate) {
+      if (!Number.isFinite(rate)) throw new TypeError("Invalid playback rate");
+      if (this.playState === "running") this.defer();
+      this.playbackRate = rate;
+    }
 
     play() {
       if (this.playState === "running") return;
@@ -182,19 +198,26 @@
       if (this.rate < 0 && (time === null || time <= 0)) time = end;
       else if (time === null || time >= end && this.rate >= 0) time = 0;
       if (this.playState === "finished") this.renew();
+      if (this.replaceState === "removed") this.replaceState = "active";
+      this.defer();
       this.playState = "running";
       this.currentTime = time;
     }
 
     pause() {
-      const time = this.currentTime ?? 0;
+      if (this.playState === "paused") return;
+      this.defer();
+      const time = this.currentTime ?? (this.rate < 0 ? this.effect.getComputedTiming().endTime : 0);
       if (this.playState === "finished") this.renew();
       this.playState = "paused";
       this.currentTime = time;
     }
 
     reverse() {
-      this.playbackRate = -this.rate || -1;
+      if (this.rate >= 0 && !Number.isFinite(this.effect.getComputedTiming().endTime) && !(this.currentTime > 0)) {
+        throw new DOMException("Cannot reverse from an infinite end", "InvalidStateError");
+      }
+      this.updatePlaybackRate(-this.rate || -1);
       this.play();
     }
 
@@ -205,51 +228,78 @@
       this.hold = end;
       this.start = null;
       this.playState = "finished";
+      this.settle();
       this.sync();
       this.resolve(this);
-      this.dispatchEvent(new Event("finish"));
+      this.notify("finish");
+      Animation.cleanup(this.effect.target);
     }
 
     cancel() {
       if (this.playState === "idle") return;
       this.start = this.hold = null;
       this.playState = "idle";
+      const error = new DOMException("Animation cancelled", "AbortError");
+      this.settle(error);
       this.sync();
-      this.reject(new DOMException("Animation cancelled", "AbortError"));
+      this.reject(error);
       this.renew();
-      this.dispatchEvent(new Event("cancel"));
+      this.notify("cancel");
     }
 
     commitStyles() {
       const element = this.effect.target;
       const computed = getComputedStyle(element);
       const progress = this.effect.getComputedTiming().progress;
-      const endpoint = this.effect.frames.find(frame => frame.computedOffset === progress);
+      const endpoint = !this.effect.composes && this.effect.frames.find(frame => frame.computedOffset === progress);
       for (const name of this.effect.properties) {
         const value = endpoint?.[dashToCamel(name)] ?? endpoint?.[name] ?? computed.getPropertyValue(name);
         element.style.setProperty(name, value);
       }
     }
 
-    sync() {
-      clearTimeout(this.timer);
+    sync(fallback = false) {
+      const { target, properties } = this.effect;
+      if (this.ticket) {
+        ops.op_dom_playback(target.__id, this.ticket, null);
+        Animation.scheduled.delete(this.ticket);
+        this.ticket = null;
+      }
       const timing = this.effect.getComputedTiming();
       const playing = this.playState === "running" && this.rate !== 0;
-      const keep = this.playState !== "idle" && (this.playState !== "finished" || timing.progress !== null);
-      const { target } = this.effect;
+      const keep = this.replaceState !== "removed" && this.playState !== "idle" &&
+        (this.playState !== "finished" || timing.progress !== null);
+      const peers = animationTargets.get(target);
+      this.native = false;
       if (keep) {
-        this.mount(timing, playing);
-        if (!animationTargets.has(target)) animationTargets.set(target, new Set());
+        if (!fallback) for (const peer of peers ?? []) {
+          if (peer !== this && [...properties].some(name => peer.effect.properties.has(name))) {
+            fallback = true;
+            if (peer.native) peer.sync(true);
+          }
+        }
+        if (playing || this.pending) this.schedule(timing, playing, fallback);
+        if (this.native) this.release();
+        else this.mount(timing, playing);
+        if (!peers) animationTargets.set(target, new Set());
         animationTargets.get(target).add(this);
       } else {
-        animationTargets.get(target)?.delete(this);
+        peers?.delete(this);
         this.release();
       }
       Animation.render(target);
-      if (!playing) return;
+    }
+
+    schedule(timing, playing, fallback) {
       const remaining = (this.rate < 0 ? -timing.localTime : timing.endTime - timing.localTime) / this.rate;
-      if (remaining > 2147483647 && Number.isFinite(remaining)) this.timer = setTimeout(() => this.sync(), 2147483647);
-      else if (Number.isFinite(remaining)) this.timer = setTimeout(() => this.finish(), Math.max(0, remaining));
+      this.hasDeadline = playing && Number.isFinite(remaining);
+      if (!this.hasDeadline && !this.pending) return;
+      this.ticket = ++Animation.serial;
+      const motion = !fallback && playing ? this.motion(timing) : null;
+      this.native = ops.op_dom_playback(this.effect.target.__id, this.ticket, {
+        ready: this.pending, remaining: this.hasDeadline ? Math.max(0, remaining) : null, motion,
+      });
+      Animation.scheduled.set(this.ticket, this);
     }
 
     mount(timing, playing) {
@@ -257,24 +307,38 @@
       const doc = target.ownerDocument;
       const name = "polymer-wa-" + ++Animation.serial;
       this.release();
-      this.rule = Animation.spare.get(doc)?.pop() ?? doc.createElement("style");
-      this.rule.textContent = "@keyframes " + name + "{" + css + "}";
-      doc.head.appendChild(this.rule);
+      this.rule = Animation.installRule(doc, "@keyframes " + name + "{" + css + "}");
       const speed = Math.abs(this.rate) || 1;
       const reverse = this.rate < 0;
       const directions = { normal: "reverse", reverse: "normal", alternate: "alternate-reverse", "alternate-reverse": "alternate" };
       const fills = { auto: "none", backwards: "forwards", forwards: "backwards", both: "both", none: "none" };
-      const delay = reverse ? timing.localTime - timing.delay - timing.activeDuration : timing.delay - timing.localTime;
+      const shift = timing.iterationStart * timing.duration;
+      let iterations = timing.iterations + timing.iterationStart;
+      let delay = timing.delay - timing.localTime - shift;
+      let direction = timing.direction;
+      if (reverse) {
+        iterations = Math.ceil(Number.isFinite(iterations) ? iterations : -delay / timing.duration);
+        delay = -delay - iterations * timing.duration;
+        if (!direction.startsWith("alternate") || iterations % 2) direction = directions[direction];
+      }
       this.declaration = [name, timing.duration / speed + "ms", timing.easing, delay / speed + "ms",
-        timing.iterations === Infinity ? "infinite" : timing.iterations,
-        reverse ? directions[timing.direction] : timing.direction,
+        iterations === Infinity ? "infinite" : iterations, direction,
         reverse ? fills[timing.fill] : timing.fill === "auto" ? "none" : timing.fill, playing ? "running" : "paused"].join(" ");
     }
 
+    static installRule(doc, css) {
+      const rule = Animation.spare.get(doc)?.pop() ?? doc.createElement("style");
+      rule.textContent = css;
+      doc.head.appendChild(rule);
+      return rule;
+    }
+
     release() {
-      const rule = this.rule;
-      if (!rule) return;
+      if (this.rule) Animation.releaseRule(this.rule);
       this.rule = null;
+    }
+
+    static releaseRule(rule) {
       requestAnimationFrame(() => requestAnimationFrame(() => {
         rule.remove();
         const doc = rule.ownerDocument;
@@ -283,5 +347,6 @@
       }));
     }
   }
+  defineEventHandler(Animation.prototype, "remove");
   defineEventHandler(Animation.prototype, "finish");
   defineEventHandler(Animation.prototype, "cancel");

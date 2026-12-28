@@ -121,6 +121,47 @@ pub struct CompositionProjection {
     pub clip: Rect,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CompositionTrack {
+    pub start: std::time::Instant,
+    pub duration: f64,
+    pub offset: f64,
+    pub curve: [f64; 4],
+    pub property: CompositionProperty,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CompositionProperty {
+    Opacity([f64; 2]),
+    Translation([[f64; 2]; 2]),
+    Scale([f64; 2], [f64; 2]),
+}
+
+impl CompositionTrack {
+    pub fn progress(&self) -> f64 {
+        (self.offset + self.start.elapsed().as_secs_f64() / self.duration).clamp(0., 1.)
+    }
+
+    pub fn sample(&self) -> f64 {
+        let [x1, y1, x2, y2] = self.curve;
+        let x = self.progress();
+        if x1 == y1 && x2 == y2 || x == 0. || x == 1. {
+            return x;
+        }
+        let bezier = |t: f64, a, b| 3. * (1. - t) * t * ((1. - t) * a + t * b) + t * t * t;
+        let (mut lo, mut hi) = (0., 1.);
+        for _ in 0..20 {
+            let t = (lo + hi) * 0.5;
+            if bezier(t, x1, x2) < x {
+                lo = t
+            } else {
+                hi = t
+            }
+        }
+        bezier((lo + hi) * 0.5, y1, y2)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShellCompositionGroup {
     pub id: u64,
@@ -137,6 +178,8 @@ pub struct ShellCompositionGroup {
     /// Whether the group moves or fades on its own, as `will-change` hints, even while its
     /// transform is the identity and its opacity full.
     pub hinted: bool,
+    #[cfg(windows)]
+    pub animations: Vec<CompositionTrack>,
     pub shadow: Option<CompositionShadowStyle>,
     pub backdrop_blur: Option<BackdropBlur>,
     pub filter: Option<CompositionFilter>,

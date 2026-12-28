@@ -202,6 +202,21 @@ pub(super) fn op_dom_get_attribute(
 }
 
 #[op2]
+pub(super) fn op_dom_playback(
+    state: &OpState,
+    node: f64,
+    id: u32,
+    #[serde] playback: Option<crate::shell::document::Playback>,
+) -> bool {
+    state
+        .borrow::<ShellDocuments>()
+        .with_node_mut(node, |shell, node| {
+            shell.animations.schedule(node, id, playback)
+        })
+        .unwrap_or(false)
+}
+
+#[op2]
 #[string]
 pub(super) fn op_dom_computed_style(
     state: &OpState,
@@ -211,6 +226,9 @@ pub(super) fn op_dom_computed_style(
     state
         .borrow::<ShellDocuments>()
         .with_node(node, |shell, id| {
+            if let Some(value) = shell.animated_value(id, &name) {
+                return Some(value);
+            }
             let styles = shell.base().get_node(id)?.primary_styles()?;
             let property = PropertyId::parse_enabled_for_all_content(&name).ok()?;
             let declaration = match &property {
@@ -476,10 +494,12 @@ shell_ops! {
         |shell, id| shell.set_attribute(id, name, value);
     fn op_dom_style_property(node: f64, #[string] name: &str, #[string] value: &str, #[string] text: &str) =>
         |shell, id| shell.style_property(id, name, value, Some(text));
-    fn op_dom_animation(node: f64, #[string] animation: &str, #[string] will_change: &str) =>
+    fn op_dom_animation(node: f64, #[string] animation: &str, #[string] will_change: &str, #[string] opacity: &str, #[string] transform: &str) =>
         |shell, id| {
-            shell.style_property(id, "animation", animation, None);
+            if animation != "-" { shell.style_property(id, "animation", animation, None); }
             shell.style_property(id, "will-change", will_change, None);
+            if opacity != "-" { shell.style_property(id, "opacity", opacity, None); }
+            if transform != "-" { shell.style_property(id, "transform", transform, None); }
         };
     fn op_dom_remove_attribute(node: f64, #[string] name: &str) =>
         |shell, id| shell.remove_attribute(id, name);

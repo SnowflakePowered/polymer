@@ -44,7 +44,7 @@ impl<'a> PointerGeometry<'a> {
 pub(super) fn pointer_hit(shell: &ShellDocument, x: f32, y: f32) -> Option<NodeId> {
     let document = shell.document.as_ref();
     let geometry = PointerGeometry::new(shell);
-    let painted = pointer_hit_node(document, document.root_element(), x, y)
+    let painted = pointer_hit_node(shell, document.root_element(), x, y)
         .and_then(|node| document.closest_element(node, true, |_| true));
     let root = document.root_element().id;
     if painted.is_some_and(|node| {
@@ -126,18 +126,21 @@ pub(super) fn node_is_within_tracked_surface(
         .is_some()
 }
 
-fn pointer_hit_node(
-    document: &blitz_dom::BaseDocument,
-    node: &Node,
-    x: f32,
-    y: f32,
-) -> Option<NodeId> {
+fn pointer_hit_node(shell: &ShellDocument, node: &Node, x: f32, y: f32) -> Option<NodeId> {
+    let document = shell.base();
     if matches!(node.data, NodeData::Text(_) | NodeData::Comment { .. }) || !node.has_boxes() {
         return None;
     }
     let mut local_x = x - node.final_layout().location.x + node.scroll_offset().x as f32;
     let mut local_y = y - node.final_layout().location.y + node.scroll_offset().y as f32;
-    if node.is_transformed() {
+    if let Some(transform) = shell.animated_transform(node.id) {
+        if transform.determinant() == 0.0 {
+            return None;
+        }
+        let point = transform.inverse() * kurbo::Point::new(local_x.into(), local_y.into());
+        local_x = point.x as f32;
+        local_y = point.y as f32;
+    } else if node.is_transformed() {
         let point = node.untransform_point(kurbo::Point::new(local_x.into(), local_y.into()))?;
         local_x = point.x as f32;
         local_y = point.y as f32;
@@ -176,7 +179,7 @@ fn pointer_hit_node(
         for child in context.pos_z_hoisted_children().rev() {
             let position = child.position(document.tree(), node.id);
             if let Some(hit) = document.get_node(child.node_id).and_then(|node| {
-                pointer_hit_node(document, node, local_x - position.x, local_y - position.y)
+                pointer_hit_node(shell, node, local_x - position.x, local_y - position.y)
             }) {
                 return Some(hit);
             }
@@ -191,8 +194,7 @@ fn pointer_hit_node(
         let (offset_x, offset_y) = child
             .lifted_paint_offset(node.id)
             .map_or((0.0, 0.0), |offset| (offset.x, offset.y));
-        if let Some(hit) = pointer_hit_node(document, child, local_x - offset_x, local_y - offset_y)
-        {
+        if let Some(hit) = pointer_hit_node(shell, child, local_x - offset_x, local_y - offset_y) {
             return Some(hit);
         }
     }
@@ -201,7 +203,7 @@ fn pointer_hit_node(
         for child in context.neg_z_hoisted_children().rev() {
             let position = child.position(document.tree(), node.id);
             if let Some(hit) = document.get_node(child.node_id).and_then(|node| {
-                pointer_hit_node(document, node, local_x - position.x, local_y - position.y)
+                pointer_hit_node(shell, node, local_x - position.x, local_y - position.y)
             }) {
                 return Some(hit);
             }

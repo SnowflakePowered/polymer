@@ -23,8 +23,10 @@ impl ShellDocument {
         let mut current = node;
         loop {
             let location = current.final_layout().location;
-            rect = current.transform_rect_bbox(rect)
-                + kurbo::Vec2::new(f64::from(location.x), f64::from(location.y));
+            rect = self.animated_transform(current.id).map_or_else(
+                || current.transform_rect_bbox(rect),
+                |transform| transform.transform_rect_bbox(rect),
+            ) + kurbo::Vec2::new(f64::from(location.x), f64::from(location.y));
             let Some(parent) = current
                 .containing_block()
                 .and_then(|parent| document.get_node(parent))
