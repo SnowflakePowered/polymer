@@ -110,6 +110,7 @@ pub(crate) struct Presenter {
     damage: Damage,
     layers: Layers,
     batch: RasterBatch,
+    last_quads: Option<Vec<Quad>>,
     /// The shell as last drawn, and the texture its damaged region is redrawn in.
     target: Option<[(wgpu::Texture, wgpu::TextureView); 2]>,
 }
@@ -176,6 +177,7 @@ impl Presenter {
             damage: Damage::default(),
             layers,
             batch: RasterBatch::default(),
+            last_quads: None,
             target: None,
         })
     }
@@ -200,6 +202,7 @@ impl Presenter {
     /// Releases the surface before its native window is destroyed.
     pub(crate) fn suspend(&mut self) {
         self.surface = None;
+        self.last_quads = None;
     }
 
     /// # Safety
@@ -227,25 +230,17 @@ impl Presenter {
         scene: &CompositionScene,
         surfaces: &[SurfaceLayer],
         overlay: Option<&Overlay>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<bool, Box<dyn Error>> {
         let Some(surface) = &self.surface else {
-            return Ok(());
+            return Ok(true);
         };
         let (width, height) = (scene.width.max(1), scene.height.max(1));
         if (self.config.width, self.config.height) != (width, height) {
+            self.last_quads = None;
             self.config.width = width;
             self.config.height = height;
             surface.configure(&self.gpu.device, &self.config);
         }
-        let frame = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                surface.configure(&self.gpu.device, &self.config);
-                return Ok(());
-            }
-            _ => return Ok(()),
-        };
         if self
             .target
             .as_ref()
@@ -276,7 +271,7 @@ impl Presenter {
             self.damage.invalidate();
         }
         let Some([(texture, target), (scratch, view)]) = self.target.clone() else {
-            return Ok(());
+            return Ok(true);
         };
         let viewport = kurbo::Rect::new(0., 0., f64::from(width), f64::from(height));
         self.gpu
@@ -339,6 +334,28 @@ impl Presenter {
         for image in released.into_iter().chain(self.gpu.mips.release_stale()) {
             self.gpu.renderer.override_image(&image, None);
         }
+        if overlay.is_none() && quads.is_some() && self.last_quads == quads {
+            return Ok(true);
+        }
+        self.last_quads = None;
+        let Some(surface) = &self.surface else {
+            return Ok(true);
+        };
+        let frame = match surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            status => {
+                self.damage.invalidate();
+                match status {
+                    wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                        surface.configure(&self.gpu.device, &self.config);
+                        return Ok(false);
+                    }
+                    wgpu::CurrentSurfaceTexture::Timeout => return Ok(false),
+                    _ => return Ok(true),
+                }
+            }
+        };
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         if let Some(region) = damage {
             encoder.copy_texture_to_texture(
@@ -383,7 +400,14 @@ impl Presenter {
         }
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
-        Ok(())
+        if overlay.is_none() {
+            self.last_quads = quads.filter(|items| {
+                !items
+                    .iter()
+                    .any(|quad| matches!(quad.source, Source::Banner(..)))
+            });
+        }
+        Ok(true)
     }
 
     /// Renders the `region` of `scene` into `target`, `reduction` times smaller and short
@@ -604,6 +628,7 @@ impl Presenter {
             let Some(target) = &self.layers.plane(slot).target else {
                 return true;
             };
+            self.last_quads = None;
             self.batch.push(encoded, region, target.texture.clone());
         }
         true

@@ -69,12 +69,14 @@ pub(crate) struct Direct {
 
 /// Where a composited texture comes from: a plane, a rasterized group, or a banner's
 /// texture with the part of its space it fills and the mapping to its coordinates.
+#[derive(PartialEq)]
 pub(crate) enum Source {
     Plane(usize),
     Group(Key),
     Banner(wgpu::BindGroup, Rect, Affine),
 }
 
+#[derive(PartialEq)]
 pub(crate) struct Quad {
     pub(crate) source: Source,
     pub(crate) transform: Affine,

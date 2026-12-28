@@ -336,16 +336,20 @@ impl Compositor for AndroidCompositor {
         attributes
     }
     fn submit_scene(&mut self, scene: CompositionScene) -> Option<u64> {
-        self.window.request_redraw();
         self.pending.replace(scene).map(|scene| scene.revision)
     }
     fn publish_scene(&mut self) -> Result<Option<u64>, String> {
         let Some(scene) = self.pending.take() else {
             return Ok(None);
         };
-        self.presenter
+        if !self
+            .presenter
             .present(&scene, self.surfaces.layers(), self.overlay.as_ref())
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| error.to_string())?
+        {
+            self.pending = Some(scene);
+            return Ok(None);
+        }
         let revision = scene.revision;
         self.shown = Some(scene);
         Ok(Some(revision))
