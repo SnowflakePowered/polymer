@@ -4,7 +4,7 @@
 .horizon-home-header .horizon-avatar { width: clamp(3rem, 8.5vh, 5.5rem); height: clamp(3rem, 8.5vh, 5.5rem); }
 .horizon-home-status { display: flex; align-items: center; gap: 1.6vw; font-size: clamp(1.25rem, 3.8vh, 2.5rem); }
 .horizon-home-status svg { width: auto; height: clamp(1.5rem, 4.2vh, 2.75rem); flex: none; }
-.horizon-home-track { display: flex; flex: none; gap: var(--home-gap); margin-top: 4vh; animation: horizon-home-in 200ms both; padding: 0 0 2vh var(--home-margin); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.horizon-home-track { display: flex; flex: none; gap: var(--home-gap); margin-top: 4vh; padding: 0 0 2vh var(--home-margin); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .horizon-home-tile { position: relative; display: flex; width: var(--home-tile); flex: none; flex-direction: column; align-items: center; padding: 0; border: 0; color: var(--hz-text); background: transparent; font: inherit; cursor: pointer; }
 .horizon-home-square { display: flex; width: var(--home-tile); height: var(--home-tile); flex: none; flex-direction: column; align-items: center; justify-content: space-between; padding: 8% 0; border-radius: 4px; background: #5d6b80; box-shadow: 0 1px 5px var(--hz-shadow); }
 .horizon-home-square::after { border-radius: calc(4px + var(--hz-ring-gap)); }
@@ -28,20 +28,7 @@
 .horizon-home-dock-button > .horizon-home-name { position: absolute; top: calc(100% + 2vh); left: 50%; width: 16rem; height: auto; margin-left: -8rem; padding-top: 1vh; }
 .horizon-home > .hz-hints { margin-top: auto; padding: 0 3.6vw 1vh; border-top: 0; font-size: clamp(1rem, 3vh, 1.75rem); }
 .horizon-home[data-closing] { pointer-events: none; }
-.horizon-home[data-closing] .horizon-home-track { animation: horizon-home-out 200ms ease-in both; }
 .horizon-home[data-closing="select"] .horizon-home-tile[aria-pressed="true"] .horizon-home-square { animation: horizon-home-decide 133ms ease-out; }
-@keyframes horizon-home-in {
-  from { opacity: 0; transform: translateY(1.25rem); }
-  25% { transform: translateY(.3125rem); }
-  58% { transform: translateY(0); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes horizon-home-out {
-  from { opacity: 1; transform: translateY(0); }
-  33% { transform: translateY(1rem); }
-  58% { transform: translateY(1.1875rem); }
-  to { opacity: 0; transform: translateY(1.25rem); }
-}
 @keyframes horizon-home-decide {
   0%, 50%, 100% { transform: scale(1); }
   25% { transform: scale(.94); }
@@ -59,7 +46,7 @@
   83.33% { transform: translate(calc(-.39% * var(--bump-x)), calc(-.39% * var(--bump-y))); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .horizon-home .horizon-home-track, .horizon-home[data-closing] .horizon-home-track, .horizon-home[data-closing="select"] .horizon-home-tile[aria-pressed="true"] .horizon-home-square { animation: none; }
+  .horizon-home[data-closing="select"] .horizon-home-tile[aria-pressed="true"] .horizon-home-square { animation: none; }
   .horizon-home-name { transition: none; }
 }
 }

@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { Motion } from "solid-motion";
 import { useShell } from "../../app/shell-context";
 import { AvatarButton } from "../../components/AvatarButton";
 import { ActionHints, Icon, ScrollingText, useInputScope, useNavigation, type Direction, type IconName, type Tone } from "../../ui";
@@ -26,14 +27,11 @@ export function HomePage() {
   const [focused, setFocused] = createSignal<string>();
   const [closing, setClosing] = createSignal<"select" | "back">();
   const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  let exitTimer: ReturnType<typeof setTimeout>;
-  onCleanup(() => clearTimeout(exitTimer));
   const openLibrary = (platform?: string | null) => {
     if (closing()) return;
     setClosing(platform === undefined ? "back" : "select");
     if (platform !== undefined) shell.queryLibrary({ platforms: platform ? [platform] : [] });
     if (reducedMotion()) shell.navigate("/");
-    else exitTimer = setTimeout(() => shell.navigate("/"), 200);
   };
   const reveal = (tile: HTMLElement) => requestAnimationFrame(() => {
     const view = track.getBoundingClientRect(), rect = tile.getBoundingClientRect();
@@ -81,7 +79,14 @@ export function HomePage() {
     }}
     onFocusOut={event => event.target.removeAttribute("data-bump")}>
     <header class="horizon-home-header" data-home-row><AvatarButton /><StatusBar /></header>
-    <div ref={track} class="horizon-home-track" data-home-row role="group" aria-label="Systems" onWheel={event => { track.scrollLeft += event.deltaY || event.deltaX; }}>
+    <Motion.div ref={track} class="horizon-home-track" data-home-row role="group" aria-label="Systems"
+      initial={reducedMotion() ? false : { opacity: 0, transform: "translateY(1.25rem)" }}
+      animate={closing()
+        ? { opacity: 0, transform: [null, "translateY(1rem)", "translateY(1.1875rem)", "translateY(1.25rem)"] }
+        : { opacity: 1, transform: [null, "translateY(.3125rem)", "translateY(0rem)", "translateY(0rem)"] }}
+      transition={{ duration: .2, ease: closing() ? "easeIn" : [.25, .1, .25, 1], transform: { times: [0, closing() ? .33 : .25, .58, 1] } }}
+      onMotionComplete={event => { if (closing() && event.detail.target.opacity === 0) shell.navigate("/"); }}
+      onWheel={event => { track.scrollLeft += event.deltaY || event.deltaX; }}>
       <button type="button" class="horizon-home-tile" aria-pressed={current() === null ? "true" : "false"} onFocus={event => reveal(event.currentTarget)} onClick={() => openLibrary(null)}>
         <span class="horizon-home-name">All systems</span>
         <span class="horizon-home-square" data-all data-select-ring="outer" aria-hidden="true">
@@ -99,7 +104,7 @@ export function HomePage() {
         </button>;
       }}</For>
       <span class="horizon-home-end" aria-hidden="true" />
-    </div>
+    </Motion.div>
     <nav class="horizon-home-dock" data-home-row aria-label="Library sections">
       <For each={DOCK}>{item =>
         <button type="button" class="horizon-home-dock-button" data-brand={item.tone === "onBrand" || undefined} data-select-ring="outer" aria-label={item.label} onClick={() => item.path === "/saves" ? profiles.pick() : shell.navigate(item.path)}>
