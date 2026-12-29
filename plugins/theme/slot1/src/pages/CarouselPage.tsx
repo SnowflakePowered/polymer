@@ -81,6 +81,26 @@ function PlatformSelect() {
   </div></Show>;
 }
 
+function PlatformModels() {
+  const shell = useShell();
+  const models = createMemo(() => {
+    const { platforms, platform } = shell.state;
+    const index = platforms.indexOf(platform ?? "");
+    const sources = new Set<string>();
+    if (index < 0) return [];
+    for (const offset of [0, -1, 1]) {
+      const id = platforms[wrap(index + offset, platforms.length)];
+      if (id === "Favorites") continue;
+      sources.add(CartStage.model(id, {}).src);
+      sources.add(CartStage.model(id, { scan: true, ratio: 1 }).src);
+    }
+    return [...sources];
+  });
+  return <div class="sk-preload" aria-hidden="true">
+    <For each={models()}>{src => <model-viewer src={src} />}</For>
+  </div>;
+}
+
 function Cart(props: { slot: number; game: LibraryEntry; position: () => number; spacing: Spacing; entry: number | null; time: () => number; turn: () => [number, number]; selected: boolean }) {
   const shell = useShell();
   const label = CartStage.label(shell.library, () => props.game);
@@ -281,6 +301,7 @@ export function CarouselPage() {
     }</Show>
     <div class="sk-top"><div class="sk-top-group"><Clock /><Account /></div><Status count={count()} /></div>
     <PlatformSelect />
+    <PlatformModels />
     <Show when={searching()}><Search onClose={closeSearch} /></Show>
     <div class="sk-bottom" style={{ visibility: appsOpen() ? "hidden" : "visible" }}>
       <ActionButton action="pause" icon="settings" label="Settings" onClick={() => shell.navigate("/settings")} />
