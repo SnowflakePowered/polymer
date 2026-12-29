@@ -4,7 +4,7 @@ import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformShortName } from "@polymer-fe/frontend/platform";
 import { useShell } from "../app/shell";
 import { ActionButton, Glyph, Icon, Page } from "../ui/controls";
-import { CartStage } from "../ui/cart";
+import { CartStage, type Spacing } from "../ui/cart";
 import { usePlayers } from "@polymer-fe/solid/controllers";
 import { useDeviceStatus } from "@polymer-fe/solid/device-status";
 import { useNavigation } from "@polymer-fe/solid/navigation";
@@ -81,7 +81,7 @@ function PlatformSelect() {
   </div></Show>;
 }
 
-function Cart(props: { slot: number; game: LibraryEntry; position: () => number; compact: number; time: () => number; turn: () => [number, number]; selected: boolean }) {
+function Cart(props: { slot: number; game: LibraryEntry; position: () => number; spacing: Spacing; entry: number | null; time: () => number; turn: () => [number, number]; selected: boolean }) {
   const shell = useShell();
   const label = CartStage.label(shell.library, () => props.game);
   const model = createMemo(() => CartStage.model(props.game.platform, label()));
@@ -91,7 +91,7 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
     const start = inserted();
     if (start !== undefined && shell.download()) return CartStage.downloading(props.game.platform, props.time());
     if (start !== undefined) return CartStage.inserting(props.game.platform, start, props.time() - start);
-    return CartStage.pose(props.slot - props.position(), props.selected ? props.time() : 0, props.selected ? props.turn() : undefined, props.compact);
+    return CartStage.pose(props.slot - props.position(), props.selected ? props.time() : 0, props.selected ? props.turn() : undefined, props.spacing, props.entry ?? 0);
   });
   const orbit = createMemo(() => pose().orbit);
   const orientation = createMemo(() => pose().orientation);
@@ -100,8 +100,7 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
   const size = createMemo(() => `${pixels().toFixed(1)}px`);
   const margin = createMemo(() => `${(-pixels() / 2).toFixed(1)}px`);
   const layer = createMemo(() => String(200 - Math.round(Math.abs(props.slot - props.position()) * 10)));
-  const appeared = createMemo(() => { props.game.path; return untrack(props.time); });
-  const opacity = createMemo(() => Math.min(1, Math.max(0, (props.time() - appeared()) / 0.3)));
+  const opacity = createMemo(() => props.entry === null || label().pending ? 0 : 1);
   return <model-viewer class="sk-cart" src={model().src} {...CartStage.bindings(model(), label(), CartStage.look(props.game.path))} field-of-view="20deg"
     camera-orbit={orbit()} orientation={orientation()} style={{ transform: transform(), opacity: opacity(), "z-index": layer(), width: size(), height: size(), "margin-left": margin(), "margin-top": margin() }} />;
 }
@@ -127,13 +126,40 @@ export function CarouselPage() {
   const games = createMemo(() => shell.state.games.filter(entry => !hidden().has(entry.path)));
   const [target, setTarget] = createSignal(0);
   const [position, setPosition] = createSignal(0);
-  const [compact, setCompact] = createSignal(false);
-  const [packing, setPacking] = createSignal(0);
+  const [compact, changeCompact] = createSignal(false);
+  const [packing, setPacking] = createSignal<Spacing>({ layout: 0, selected: 0 });
+  const [entered, setEntered] = createSignal<number | null>(null);
+  let transition: { from: Spacing; start: number } | undefined;
   let drag: { id: number; x: number; y: number; offset: number; axis?: "x" | "y" } | undefined;
   const time = CartStage.clock();
   const turn = CartStage.turning(time, true);
   const count = () => games().length;
   const selected = () => count() ? games()[wrap(target(), count())] : undefined;
+  const entry = createMemo(() => {
+    const start = entered();
+    return start === null ? null : Math.min(0.6, Math.max(0, time() - start));
+  });
+  const setCompact = (enabled: boolean) => {
+    if (enabled === compact()) return;
+    setEntered(-1);
+    transition = { from: packing(), start: performance.now() };
+    changeCompact(enabled);
+  };
+  const loadedPlatform = createMemo(() => {
+    const platform = shell.state.platform;
+    const first = games()[0];
+    return first && (platform === "Favorites" || first.platform === platform) ? platform : null;
+  });
+  createEffect(loadedPlatform, platform => {
+    const path = selected()?.path;
+    if (!platform || !path) return;
+    setEntered(null);
+    let cancelled = false;
+    void shell.library.showcase(path).catch(() => undefined).then(() => requestAnimationFrame(() => {
+      if (!cancelled && entered() === null) setEntered(time());
+    }));
+    return () => { cancelled = true; };
+  });
   createEffect(() => shell.state.platform, platform => {
     const index = platform ? untrack(() => shell.state.selected[platform] ?? 0) : 0;
     setTarget(index);
@@ -144,7 +170,11 @@ export function CarouselPage() {
     const tick = (now: number) => {
       const delta = Math.min(0.1, (now - last) / 1000);
       last = now;
-      setPacking(value => Math.max(0, Math.min(1, value + (compact() ? 1 : -1) * delta / 0.2)));
+      if (transition) {
+        const elapsed = (now - transition.start) / 1000;
+        setPacking(CartStage.spacing(transition.from, compact(), elapsed));
+        if (elapsed >= (compact() ? CartStage.compactDuration : CartStage.wideDuration)) transition = undefined;
+      }
       if (!drag?.axis) setPosition(value => {
         const remaining = target() - value;
         return Math.abs(remaining) < 0.002 ? target() : value + remaining * (1 - Math.exp(-delta * (compact() ? 26 : 12)));
@@ -155,7 +185,13 @@ export function CarouselPage() {
     return () => cancelAnimationFrame(frame);
   });
   const center = createMemo(() => Math.round(position()));
-  const radius = createMemo(() => packing() ? 7 : 2);
+  const [aspect, setAspect] = createSignal(window.innerWidth / window.innerHeight);
+  onSettled(() => {
+    const resize = () => setAspect(window.innerWidth / window.innerHeight);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  });
+  const radius = createMemo(() => compact() ? Math.min(7, Math.floor((aspect() * 50 + 20) / 17.9 - 0.2)) : 2);
   const slots = createMemo(() => {
     const capacity = 2 * radius() + 1;
     const visible = shell.state.appearance.duplicateFill && count() ? capacity : Math.min(count(), capacity);
@@ -163,6 +199,7 @@ export function CarouselPage() {
   });
   const move = (step: number) => {
     if (!count()) return;
+    setEntered(-1);
     const next = setTarget(value => value + step);
     shell.select(wrap(next, count()));
   };
@@ -176,7 +213,7 @@ export function CarouselPage() {
     if (!game || shell.state.inserting) return;
     if (compact()) {
       setCompact(false);
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await new Promise(resolve => setTimeout(resolve, CartStage.wideDuration * 1000));
       if (selected()?.path !== game.path) return;
     }
     void shell.open(game, "launch");
@@ -188,6 +225,7 @@ export function CarouselPage() {
     if (!drag.axis && Math.max(Math.abs(dx), Math.abs(dy)) < 24 * unit) return;
     drag.axis ??= Math.abs(dx) > Math.abs(dy) ? "x" : "y";
     if (drag.axis === "y" || slots().length < 2) return;
+    setEntered(-1);
     const next = drag.offset + dx / (unit * (compact() ? 130 : 180));
     setPosition(next);
     if (Math.round(next) !== target()) move(Math.round(next) - target());
@@ -232,7 +270,7 @@ export function CarouselPage() {
       event.currentTarget.setPointerCapture(event.pointerId);
     }} onPointerMove={slide} onPointerUp={release} onPointerCancel={() => { drag = undefined; }}>
       <For each={slots()}>{slot => <Show when={games()[wrap(slot, count())]}>{game =>
-        <Cart slot={slot} game={game()} position={position} compact={CartStage.ease(packing())} time={time} turn={turn} selected={slot === target()} />
+        <Cart slot={slot} game={game()} position={position} spacing={packing()} entry={entry()} time={time} turn={turn} selected={slot === target()} />
       }</Show>}</For>
     </div>
     <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : shell.state.games.length ? "Manage hidden games in Settings → Library." : "Add a library folder in Settings to begin!"}</p>}>{game =>

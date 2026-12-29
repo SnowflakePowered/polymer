@@ -53,10 +53,11 @@ const BOX = 80;
 const SIZE = 0.7 * Math.hypot(SELECTED_POSITION[1] - CAMERA[1], CAMERA[2]) / SELECTED_SCALE;
 
 export type CartModel = { src: string; disc: boolean; id: string };
-export type CartLabel = { src?: string; scan?: boolean; ratio?: number };
+export type CartLabel = { src?: string; scan?: boolean; ratio?: number; pending?: boolean };
 export type CartLook = { finish?: string; color?: string; foil?: string; name?: string; x?: number; y?: number; zoom?: number; rotation?: number };
 type Bindings = Record<`data-${string}`, string | undefined>;
 export type CartPose = { x: number; y: number; depth: number; orbit: string; orientation: string };
+export type Spacing = { layout: number; selected: number };
 type Ease = (t: number) => number;
 type Segment<T> = [start: number, duration: number, target: T, ease: Ease];
 type Insert = { position: Segment<Vector>[]; rotation: Segment<Vector>[]; scale: Segment<number>[]; spin: Segment<number>[] };
@@ -68,6 +69,7 @@ const backInOut: Ease = t => {
   return t < 0.5 ? (2 * t) ** 2 * ((s + 1) * 2 * t - s) / 2 : ((2 * t - 2) ** 2 * ((s + 1) * (2 * t - 2) + s) + 2) / 2;
 };
 const expoIn: Ease = t => t === 0 ? 0 : 2 ** (10 * t - 10);
+const expoOut: Ease = t => t >= 1 ? 1 : 1.001 * (1 - 2 ** (-10 * Math.max(0, t)));
 const elasticOut: Ease = t => t === 0 || t === 1 ? t : 2 ** (-10 * t) * Math.sin((t - 0.075) * 2 * Math.PI / 0.3) + 1;
 const sineInOut: Ease = t => (1 - Math.cos(Math.PI * t)) / 2;
 
@@ -106,9 +108,9 @@ export class CartStage {
   static bindings(model: CartModel, label: CartLabel, look?: CartLook): Bindings {
     const crop = !label.scan ? 0 : model.disc ? 1 : Object.keys(STICKERS).indexOf(model.id) + 1;
     const style = CartStage.foils.indexOf(look?.foil ?? "") + 1;
+    const animation = [2, 6, 12, 13].includes(style) ? "_animated" : "";
     const packed = crop * 10000 + style * 400 + (look?.rotation ?? 0) + 180;
     const params = [look?.x ?? 0, look?.y ?? 0, look?.zoom ?? 1, packed].join(" ");
-    const animation = [2, 6, 12, 13].includes(style) ? "_animated" : "";
     if (model.disc) {
       const shader = CartStage.discFinishes.includes(look?.finish ?? "") ? `disc_${look!.finish}` : "disc";
       return {
@@ -165,7 +167,7 @@ export class CartStage {
     return () => {
       const current = game();
       const known = current && (showcase.loading ? CartStage.showcases.get(current.path) : showcase());
-      if (!known) return {};
+      if (!known) return { pending: true };
       const scanned = known.label;
       return { src: scanned ?? known.cover ?? current?.artwork, scan: !!scanned, ratio: known.labelRatio };
     };
@@ -208,25 +210,53 @@ export class CartStage {
     });
   }
 
-  /** The pose of the cart `offset` slots from the selection; negative offsets sit to the left. */
-  /** `turn` adds a pitch and yaw, in degrees, about the camera's own axes. */
-  static pose(offset: number, time: number, turn: [number, number] = [0, 0], compact = 0): CartPose {
+  static readonly wideDuration = 0.3;
+  static readonly compactDuration = 0.14;
+
+  static spacing(from: Spacing, compact: boolean, elapsed: number): Spacing {
+    const t = Math.min(1, Math.max(0, elapsed / (compact ? CartStage.compactDuration : CartStage.wideDuration)));
+    const target = compact ? 1 : 0;
+    return {
+      layout: from.layout + (target - from.layout) * expoOut(t),
+      selected: from.selected + (target - from.selected) * backOut(t),
+    };
+  }
+
+  static pose(offset: number, time: number, turn: [number, number] = [0, 0], spacing?: Spacing, entry = 1): CartPose {
     const socket = -offset;
     const weight = Math.max(0, 1 - Math.abs(offset));
     const side: Vector = [socket * SPACING, 0, Math.abs(socket) * SPACING * 0.5 + 0.3];
-    const position = CartStage.mix(side, SELECTED_POSITION, weight);
-    const rotation = CartStage.mix([-90, socket * -10, 0], CartStage.wobble(time), weight);
-    const scale = 1 + (SELECTED_SCALE - 1) * weight;
-    if (!compact) return CartStage.place(position, rotation, scale, 0, turn);
+    const compact = spacing?.layout ?? 0;
+    const [packed, k] = compact ? CartStage.packedSide(socket, weight) : [side, 1] as const;
+    const sideRotation = CartStage.mix([-90, socket * -10, 0], SELECTED_ROTATION, compact);
+    let position = CartStage.mix(CartStage.mix(side, packed, compact), SELECTED_POSITION, weight);
+    let rotation = CartStage.mix(sideRotation, SELECTED_ROTATION, weight);
+    const sideScale = 1 + (0.8 * k - 1) * compact;
+    const selectedScale = SELECTED_SCALE + (0.8 * 1.3 - SELECTED_SCALE) * (spacing?.selected ?? 0);
+    const scale = sideScale + (selectedScale - sideScale) * weight;
+    if (entry < 0.6) {
+      const spacing = SPACING + (1 - SPACING) * compact;
+      const start: Vector = socket ? [(socket + Math.sign(socket) * 2) * spacing, 0, side[2]] : [0, 3, -2];
+      const angles: Vector = socket ? [-90, -45 * Math.sign(socket), 0] : [-180, 0, 90];
+      const t = expoOut(socket ? (entry - Math.abs(socket) * 0.05) / 0.25 : entry / 0.3);
+      position = CartStage.mix(start, position, t);
+      rotation = CartStage.mix(angles, rotation, t);
+    }
+    if (weight) {
+      const wobble = CartStage.wobble(time);
+      position[1] += Math.sin(time * 2.5) * 0.08 * weight;
+      rotation = rotation.map((angle, axis) => angle + (wobble[axis] - SELECTED_ROTATION[axis]) * weight) as Vector;
+    }
+    return CartStage.place(position, rotation, scale, 0, turn);
+  }
+
+  private static packedSide(socket: number, weight: number): [Vector, number] {
     const x = socket + Math.sign(socket) * 0.7 * (1 - weight);
     const y = -0.07 * socket ** 2;
     const along = Math.cos(-70 * DEGREES) * (y * Math.cos(20 * DEGREES) - x * Math.sin(20 * DEGREES));
     const push = (-Math.abs(socket) * 0.3 - along) / (along / -CAMERA[2] + Math.sin(-70 * DEGREES));
     const k = 1 - push / CAMERA[2];
-    const packed: Vector = [x * k, SELECTED_POSITION[1] + y * k, push];
-    const tilt = CartStage.mix(SELECTED_ROTATION, CartStage.wobble(time), weight);
-    const size = 0.8 * (k + (1.3 - k) * weight);
-    return CartStage.place(CartStage.mix(position, packed, compact), CartStage.mix(rotation, tilt, compact), scale + (size - scale) * compact, 0, turn);
+    return [[x * k, SELECTED_POSITION[1] + y * k, push], k];
   }
 
   /** Seconds Socket's insert animation takes for a platform's model. */
