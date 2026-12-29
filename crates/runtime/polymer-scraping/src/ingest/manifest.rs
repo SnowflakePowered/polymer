@@ -115,7 +115,7 @@ impl CuePreparation {
             })?;
             if &current != file {
                 return Err(ScrapingError::InvalidMedia(format!(
-                    "package file {} changed; import the package again",
+                    "package file {} changed while reading the disc",
                     file.path.display()
                 )));
             }
@@ -129,7 +129,6 @@ impl CuePreparation {
                 "unsupported package manifest version".into(),
             ));
         }
-        Self::validate_files(manifest)?;
         let template = manifest.template.as_ref().ok_or_else(|| {
             ScrapingError::InvalidMedia(
                 manifest
