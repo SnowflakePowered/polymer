@@ -5,7 +5,9 @@
 .sk-inspect-panel .sk-panel-buttons > .sk-button { flex: 1; padding: 0 .35rem; font-size: .84rem; }
 .sk-inspect-panel .sk-panel-buttons > .sk-button:nth-child(2) { flex: 1.4; }
 .sk-art-actions { display: flex; gap: .5rem; }
-.sk-art-actions .sk-button { flex: 1; min-width: 0; height: 3.45rem; gap: .14rem; padding: .18rem; flex-direction: column; white-space: normal; font-size: .73rem; line-height: 1.05; }
+.sk-art-actions .sk-button { position: relative; flex: 1; min-width: 0; height: 2.75rem; padding: 0; }
+.sk-art-actions [role="tooltip"] { display: none; position: absolute; z-index: 1; bottom: calc(100% + .45rem); left: 50%; transform: translateX(-50%); padding: .35rem .6rem; border-radius: var(--sk-radius); background: #191a20; color: #fff; font-size: .85rem; pointer-events: none; }
+.sk-art-actions:not(:hover) [data-focus-ring] [role="tooltip"], .sk-art-actions .sk-button:hover [role="tooltip"] { display: block; }
 .sk-art-actions .sk-button .sk-icon { width: 1.35rem; height: 1.35rem; }
 .sk-art-actions .sk-button.sk-restore { background: #9467e8; }
 .sk-art-actions .sk-button.sk-remove-game { background: #e53549; }
