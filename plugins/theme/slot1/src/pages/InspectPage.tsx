@@ -25,9 +25,9 @@ export function InspectPage() {
   const shell = useShell();
   const draft = () => shell.state.draft;
   const game = createMemo(() => shell.state.games.find(entry => entry.path === draft()?.path));
-  const model = () => CartStage.model(draft()?.platform ?? "");
   const time = CartStage.clock();
   const label = CartStage.label(shell.library, () => game() ?? (draft() ? { path: draft()!.path } : undefined));
+  const model = () => CartStage.model(draft()?.platform ?? "", label());
   const turn = CartStage.turning(time);
   const pose = createMemo(() => shell.download() ? CartStage.downloading(draft()!.platform, time()) : CartStage.pose(0, time(), turn()));
   const look = () => CartStage.look(draft()?.path) ?? {};
@@ -44,6 +44,7 @@ export function InspectPage() {
     <Show when={draft()}>{draft => <div class="sk-sheet">
       <div class="sk-inspect-cart">
         <model-viewer src={model().src} {...CartStage.bindings(model(), label(), look())} field-of-view="20deg"
+          style={{ width: `${100 * CartStage.density}%`, height: `${100 * CartStage.density}%`, "transform-origin": "top left", transform: `scale(${1 / CartStage.density})` }}
           camera-orbit={pose().orbit} orientation={pose().orientation} />
       </div>
       <section class="sk-panel sk-inspect-panel">

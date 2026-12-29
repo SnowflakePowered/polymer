@@ -25,15 +25,15 @@ fn glitter_flecks(uv: vec2<f32>, view: vec3<f32>) -> vec3<f32> {
         return vec3<f32>(0.0);
     }
     let jitter = vec2<f32>(hash21(id + 1.7), hash21(id + 5.3)) - 0.5;
-    let shape = smoothstep(GLITTER_SIZE, 0.0, length(f - jitter * 0.6));
+    let shape = 1.0 - smoothstep(0.0, GLITTER_SIZE, length(f - jitter * 0.6));
     let tilt = vec2<f32>(hash21(id + 3.7), hash21(id + 9.1)) * 2.0 - 1.0;
     let facet = normalize(vec3<f32>(tilt, 1.0));
     let spark = pow(clamp(dot(facet, normalize(view)), 0.0, 1.0), GLITTER_SHARPNESS);
     return GLITTER_COLOR * shape * spark * GLITTER_INTENSITY;
 }
 
-fn finish(input: FinishInput) -> Surface {
-    var surface = sample_surface(input, input.uv);
+fn coating(input: FinishInput) -> Surface {
+    var surface = shell_maps(input);
     let textured = mix(vec3<f32>(1.0), surface.base.rgb, ALBEDO_IMPACT);
     let tint = material.color.rgb;
     var albedo = tint * dot(textured, vec3<f32>(0.299, 0.587, 0.114));
