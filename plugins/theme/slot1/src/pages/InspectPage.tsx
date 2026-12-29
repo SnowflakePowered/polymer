@@ -128,9 +128,9 @@ export function InspectPage() {
           <OptionStrip label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />
         </div>
         <div class="sk-art-actions">
-          <ActionButton tone="cyan" icon="refresh" label={scraping() ? "Scraping…" : "Rescrape"} focusable onClick={() => void scrape()} />
-          <ActionButton class="sk-restore" icon="restore" label="Restore Original Art" focusable onClick={() => { if (!scraping()) setRestore(true); }} />
-          <ActionButton class="sk-remove-game" tone="red" icon="delete" label="Remove Game" focusable onClick={() => setRemoval("confirm")} />
+          <ActionButton tone="cyan" icon="refresh" label={scraping() ? "Scraping…" : "Rescrape"} tooltip focusable onClick={() => void scrape()} />
+          <ActionButton class="sk-restore" icon="restore" label="Restore Original Art" tooltip focusable onClick={() => { if (!scraping()) setRestore(true); }} />
+          <ActionButton class="sk-remove-game" tone="red" icon="delete" label="Remove Game" tooltip focusable onClick={() => setRemoval("confirm")} />
         </div>
         <div class="sk-panel-buttons">
           <ActionButton action="back" tone="red" label="Close" focusable onClick={() => shell.closeInspect()} />

@@ -59,13 +59,13 @@ export function Icon(props: { name: IconName; color?: string }) {
 export type Tone = "gray" | "white" | "red" | "green" | "cyan" | "yellow" | "black";
 
 /** A SLOT-1 action button: a glyph for the input that triggers it, then its label. */
-export function ActionButton(props: { action?: ActionName; icon?: IconName; tone?: Tone; label: string; focusable?: boolean; class?: string; "data-autofocus"?: boolean; onClick(): void }) {
+export function ActionButton(props: { action?: ActionName; icon?: IconName; tone?: Tone; label: string; tooltip?: boolean; focusable?: boolean; class?: string; "data-autofocus"?: boolean; onClick(): void }) {
   const sounds = useSounds();
   return <button type="button" class={["sk-button", props.class]} data-tone={props.tone ?? "gray"} tabindex={props.focusable ? 0 : -1} data-autofocus={props["data-autofocus"] || undefined}
-    onMouseDown={event => { if (!props.focusable) event.preventDefault(); }} onClick={() => { sounds.play("click"); props.onClick(); }}>
+    aria-label={props.tooltip ? props.label : undefined} onMouseDown={event => { if (!props.focusable) event.preventDefault(); }} onClick={() => { sounds.play("click"); props.onClick(); }}>
     <Show when={props.action}>{action => <Glyph action={action()} />}</Show>
     <Show when={props.icon}>{icon => <Icon name={icon()} />}</Show>
-    <span>{props.label}</span>
+    <span role={props.tooltip ? "tooltip" : undefined}>{props.label}</span>
   </button>;
 }
 
