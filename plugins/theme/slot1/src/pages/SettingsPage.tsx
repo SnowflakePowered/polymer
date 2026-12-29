@@ -24,8 +24,22 @@ function Library() {
   const { list, migrators, migrating, migrate, add, remove, scan } = useLibrarySources(shell.fail);
   const [removing, setRemoving] = createSignal<LibrarySource | null>(null);
   const [selected, setSelected] = createSignal<LibrarySource | null>(null);
+  const [picking, setPicking] = createSignal(false);
+  const addGame = async () => {
+    if (picking()) return;
+    setPicking(true);
+    try {
+      const [file] = await showOpenFilePicker();
+      if (file) await shell.library.import(file);
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error);
+    } finally {
+      setPicking(false);
+    }
+  };
   return <>
     <Row icon="folder" label="Add folder" onActivate={add} />
+    <Row icon="gamepad" label="Add game" disabled={picking()} onActivate={() => void addGame()} />
     <For each={migrators}>{plugin => <Row icon="folder" label={migrating() === plugin.id ? "Importing…" : `Import from ${plugin.name}`} disabled={migrating() !== null} onActivate={() => void migrate(plugin)} />}</For>
     <For each={list()}>{source => <Row icon="folder" caption={SOURCE_STATES[source.state]} label={source.root} onActivate={() => setSelected(source)} />}</For>
     <Show when={shell.state.hidden.length}>
