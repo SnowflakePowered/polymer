@@ -1,3 +1,4 @@
+import { focusTarget } from "../app/platform";
 import { For, createSignal, onSettled } from "solid-js";
 import { usePauseLease } from "@polymer-fe/solid/game";
 import { useNavigation } from "@polymer-fe/solid/navigation";
@@ -49,10 +50,10 @@ export function QuickMenu() {
       }
     };
     android.addEventListener("backbutton", back);
-    window.addEventListener("focus", refresh);
+    focusTarget.addEventListener("focus", refresh);
     return () => {
       android.removeEventListener("backbutton", back);
-      window.removeEventListener("focus", refresh);
+      focusTarget.removeEventListener("focus", refresh);
     };
   });
   return <Dialog open={open()} title="Quick menu" class="ob-quick ob-system-menu" onClose={close}>

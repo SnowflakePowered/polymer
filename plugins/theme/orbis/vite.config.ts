@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   base: "./",
-  plugins: [solid(), themeWorker(import.meta.url, [])],
+  plugins: [solid(), themeWorker(import.meta.url, ["files.ts", "src/xml.ts"], ["manifest.ts"])],
   resolve: { dedupe: ["solid-js", "@solidjs/web", "@polymer-fe/frontend"] },
   build: { modulePreload: { polyfill: false } },
 });

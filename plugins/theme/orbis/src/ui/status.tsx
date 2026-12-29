@@ -36,10 +36,10 @@ function Network() {
   const waves = () => Math.ceil((network()?.strength ?? 1) * WAVES.length);
   return <Show when={network()?.connected}>
     <Show when={network()!.kind === "wifi"}><svg class="ob-wifi" viewBox="0 0 23 24" role="img" aria-label={`Wi-Fi, ${waves()} of ${WAVES.length} bars`}>
-      <circle cx="3.6" cy="19" r="3" fill="#ffffff" />
-      <For each={WAVES}>{(wave, index) => <path d={wave} fill="none" stroke="#ffffff" stroke-width="2.4" stroke-opacity={index() < waves() ? 1 : 0.3} />}</For>
+      <circle cx="3.6" cy="19" r="3" fill="currentColor" />
+      <For each={WAVES}>{(wave, index) => <path d={wave} fill="none" stroke="currentColor" stroke-width="2.4" stroke-opacity={index() < waves() ? 1 : 0.3} />}</For>
     </svg></Show>
-    <Show when={network()!.kind === "ethernet"}><svg class="ob-lan" viewBox="0 0 33 24" role="img" aria-label="Wired network"><path d={LAN} fill="none" stroke="#ffffff" stroke-width="2.4" /></svg></Show>
+    <Show when={network()!.kind === "ethernet"}><svg class="ob-lan" viewBox="0 0 33 24" role="img" aria-label="Wired network"><path d={LAN} fill="none" stroke="currentColor" stroke-width="2.4" /></svg></Show>
   </Show>;
 }
 
@@ -78,9 +78,9 @@ function Battery() {
 export function StatusBar(props: { captioned: boolean; onNavigate(): void }) {
   const shell = useShell(), home = shell.home;
   const look = (view: number) => { props.onNavigate(); home.look(view); };
-  return <header class="ob-status" style={{ background: shell.themes.current()?.bar ?? undefined }} data-captioned={props.captioned ? "" : undefined}>
+  return <header class="ob-status" data-captioned={props.captioned ? "" : undefined} style={{ background: shell.themes.active()?.bar, color: shell.themes.active()?.indicator }}>
     <nav class="ob-status-areas" aria-label="Open screens">
-      <button type="button" tabindex={-1} aria-label="Home" aria-current={home.view() ? undefined : "page"} onClick={() => look(0)}><svg viewBox="0 0 24 24"><path d={HOME} fill="#ffffff" /></svg></button>
+      <button type="button" tabindex={-1} aria-label="Home" aria-current={home.view() ? undefined : "page"} onClick={() => look(0)}><svg viewBox="0 0 24 24"><path d={HOME} fill="currentColor" /></svg></button>
       <For each={home.areas()}>{(path, index) => <button type="button" tabindex={-1} aria-label={shell.game(path)?.name ?? path} aria-current={home.view() === index() + 1 ? "page" : undefined}
         style={{ "background-color": tint(shell.game(path)?.name ?? path) }} onClick={() => look(index() + 1)}><Show when={gameImage(shell.game(path))}>{src => <img src={src()} alt="" />}</Show></button>}</For>
     </nav>
@@ -116,9 +116,14 @@ export function Notifications() {
   const [open, setOpen] = createSignal(false);
   const toggle = () => { if (open()) queueMicrotask(() => notices.see()); setOpen(value => !value); };
   const waiting = () => open() ? 0 : notices.unseen();
+  const theme = shell.themes.active;
+  const image = () => waiting() ? theme()?.unread : theme()?.notice;
   onCleanup(() => { if (open()) queueMicrotask(() => notices.see()); });
   return <>
-    <button type="button" class="ob-blob" tabindex={-1} aria-label="Notifications" data-waiting={waiting() ? "" : undefined} onClick={toggle}><Show when={waiting()}><span>{waiting()}</span></Show></button>
+    <button type="button" class="ob-blob" tabindex={-1} aria-label="Notifications" data-waiting={waiting() ? "" : undefined} onClick={toggle}
+      data-themed={image() ? "" : undefined} style={{ background: image() ? `url("${image()}") center / contain no-repeat` : undefined, color: theme()?.count }}>
+      <Show when={waiting()}><span style={{ "text-shadow": theme()?.glow ? "0 0 .45rem " + theme()?.glow : undefined }}>{waiting()}</span></Show>
+    </button>
     <Show when={open()}><div class="ob-notices" onClick={event => { if (event.target === event.currentTarget) toggle(); }}>
       <div class="ob-notices-sheet">
         <i class="ob-notices-tail" />

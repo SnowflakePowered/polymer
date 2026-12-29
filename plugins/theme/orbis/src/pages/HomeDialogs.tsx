@@ -9,24 +9,28 @@ import { PagePicture } from "../home/picture";
 
 export function WallpaperDialog(props: { page: number; onClose(): void }) {
   const shell = useShell(), layout = shell.home.layout;
-  const current = () => layout.state.pages[props.page]?.wallpaper;
+  const page = () => layout.state.pages[props.page];
+  const current = () => shell.themes.page(props.page, page()?.overrideFor)?.image ?? page()?.wallpaper;
   const picture = () => { const chosen = current(); return PagePicture.is(chosen) ? chosen : undefined; };
   const choose = () => void PagePicture.choose(layout.state.pages.map(page => page.wallpaper)).then(chosen => {
     if (!chosen) return;
-    layout.setWallpaper(props.page, chosen, shell.themes.current()?.value);
+    layout.setWallpaper(props.page, chosen, shell.themes.active()?.id);
     props.onClose();
   }).catch(shell.fail);
   return <Dialog open title="Choose the background for the page." class="ob-wallpapers" onClose={props.onClose}>
     <CloseButton onClick={props.onClose} />
     <div class="ob-swatches"><button type="button" class="ob-swatch ob-swatch-picture" aria-label="Choose a picture" data-autofocus={picture() ? true : undefined} onClick={choose}>
       <Show when={picture()} fallback={<Icon name="folder" />}>{chosen => <><img src={PagePicture.url(chosen())} alt="" /><Icon name="check" /></>}</Show>
-    </button><For each={WALLPAPERS}>{item => <button type="button" class="ob-swatch" aria-label={item.name} data-autofocus={item.id === current() || undefined}
-      onClick={() => { layout.setWallpaper(props.page, item.id, shell.themes.current()?.value); props.onClose(); }}><WaveSwatch wallpaper={item} /><Show when={item.id === current()}><Icon name="check" /></Show></button>}</For></div>
+    </button>
+    <Show when={shell.themes.page(props.page)?.image}>{src => <button type="button" class="ob-swatch" aria-label="Theme background" data-autofocus={src() === current() || undefined}
+      onClick={() => { layout.setWallpaper(props.page, page().wallpaper); props.onClose(); }}><img src={src()} alt="" /><Show when={src() === current()}><Icon name="check" /></Show></button>}</Show>
+    <For each={WALLPAPERS}>{item => <button type="button" class="ob-swatch" aria-label={item.name} data-autofocus={item.id === current() || undefined}
+      onClick={() => { layout.setWallpaper(props.page, item.id, shell.themes.active()?.id); props.onClose(); }}><WaveSwatch wallpaper={item} /><Show when={item.id === current()}><Icon name="check" /></Show></button>}</For></div>
   </Dialog>;
 }
 
 export function BubbleMenu(props: { item: string; onClose(): void; onOpen(item: string): void; onRename(folder: string): void }) {
-  const shell = useShell(), home = shell.home, { game, name } = useItem(() => props.item), item = props.item;
+  const shell = useShell(), home = shell.home, { game, name, image } = useItem(() => props.item), item = props.item;
   const placed = home.layout.find(item);
   const drawer = home.folder() === APPLICATIONS;
   const place = drawer ? { container: APPLICATIONS, slot: home.layout.slots(APPLICATIONS).indexOf(item) } : placed;
@@ -62,11 +66,11 @@ export function BubbleMenu(props: { item: string; onClose(): void; onOpen(item: 
         ...(app ? [info, remove] : []),
         ...(game() ? [refresh, { label: removeGame.label, run: () => setConfirming(true), danger: true }] : [])]} />
   }>
-    <Dialog open title="Remove game?" onClose={props.onClose} buttons={<>
+    <Dialog open title={name()} icon={image()} class="ob-remove-game" onClose={props.onClose} buttons={<>
       <ActionButton action="back" label="Cancel" focusable data-autofocus onClick={props.onClose} />
-      <ActionButton tone="red" label={removeGame.label} focusable onClick={removeGame.run} />
+      <ActionButton label="OK" focusable onClick={removeGame.run} />
     </>}>
-      <p>Remove “{name()}” from your library? The game files will stay on your device.</p>
+      <p>Remove this game from your library?<br />The icon will be removed from Home. The game files will stay on your device.</p>
     </Dialog>
   </Show>;
 }

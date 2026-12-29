@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 
@@ -10,12 +11,14 @@ export function themeWorker(base: string, helpers: string[], assets: string[] = 
   return {
     name: "theme-resources",
     buildStart() {
-      if (this.meta.watchMode) mkdirSync("dist", { recursive: true });
       for (const [fileName, path] of files) {
         this.addWatchFile(fileURLToPath(path));
         const source = readFileSync(path);
-        if (this.meta.watchMode) writeFileSync("dist/" + fileName, source);
-        else this.emitFile({ type: "asset", fileName, source });
+        if (this.meta.watchMode) {
+          const output = "dist/" + fileName;
+          mkdirSync(dirname(output), { recursive: true });
+          writeFileSync(output, source);
+        } else this.emitFile({ type: "asset", fileName, source });
       }
     },
   };

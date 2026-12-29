@@ -68,6 +68,6 @@ export interface AndroidApi extends EventTarget {
   readonly radios: Readonly<{ wifi: boolean; bluetooth: boolean }>;
   openRadioSettings(radio: "wifi" | "bluetooth"): Promise<void>;
   addEventListener(type: "backbutton", listener: (event: CustomEvent<{ held: boolean }>) => void, options?: AddEventListenerOptions | boolean): void;
-  addEventListener(type: "applicationschanged", listener: (event: Event) => void, options?: AddEventListenerOptions | boolean): void;
+  addEventListener(type: "applicationschanged" | "focus" | "blur", listener: (event: Event) => void, options?: AddEventListenerOptions | boolean): void;
   addEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: AddEventListenerOptions | boolean): void;
 }
