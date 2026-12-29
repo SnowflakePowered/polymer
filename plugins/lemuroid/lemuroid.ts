@@ -2,7 +2,7 @@ import { caches, installed, EmulatorNotInstalledError } from "polymer:plugin";
 import { Channel } from "polymer:channel";
 import { connect } from "polymer:database";
 import type {
-    BatteryStorage, ConfigurationResult, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, PluginCacheDirectory, QuitContext,
+    BatteryStorage, ConfigurationResult, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, PluginCacheDirectory, QuitContext, Resolution,
     StateContext, UpdateQuery, UserConfiguration,
 } from "polymer:api";
 import { android } from "pkg:hooks/android/android.ts";
@@ -24,6 +24,14 @@ class Lemuroid {
     static async send(message: object): Promise<boolean> {
         if (!script) throw new Error("Lemuroid is not running");
         return (await script.request(new TextEncoder().encode(JSON.stringify(message))))[0] === 1;
+    }
+
+    static async resolution(): Promise<Resolution | undefined> {
+        if (!script || startup) return undefined;
+        const data = await script.request(new Uint8Array([0]));
+        if (data.length !== 4) return undefined;
+        const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+        return [view.getUint16(0, true), view.getUint16(2, true)] as const;
     }
 
     static async start(message: object): Promise<void> {
@@ -191,8 +199,8 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
             action: "android.intent.action.VIEW",
             data: `lemuroid://com.swordfish.lemuroid/play-game/id/${GAME_ID}`,
         },
-        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
-        surfaces: [{ index: 0 }],
+        hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script, library: Cores.fileName(slot) }] },
+        surfaces: [{ index: 0, resolution: Lemuroid.resolution }],
         quickResume,
     };
 };
