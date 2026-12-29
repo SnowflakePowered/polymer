@@ -34,8 +34,8 @@ class Lemuroid {
         }
     }
 
-    static async save(name: string, directory: StateContext["directory"]): Promise<FileEntry> {
-        if (!await Lemuroid.send({ save: `${states}/${name}` })) throw new Error(`Lemuroid did not write ${name}`);
+    static async save(name: string, directory: StateContext["directory"], header?: number[]): Promise<FileEntry> {
+        if (!await Lemuroid.send({ save: `${states}/${name}`, header })) throw new Error(`Lemuroid did not write ${name}`);
         for await (const entry of directory) {
             if (entry.kind === "file" && entry.name === name) return entry;
         }
@@ -175,8 +175,11 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
     await Library.add(name, `file://${game.split("/").map(encodeURIComponent).join("/")}`, system.id);
 
     script = new Channel();
-    const quickResume = args.saveStates.quickResume?.state.name.startsWith(`${core}.`) ? args.saveStates.quickResume : null;
-    const state = quickResume && fs.mount("/QuickResume/state", quickResume.state, { mode: "r" });
+    const snapshot = await args.saveStates.quickResume?.state.bytes();
+    const header = new TextEncoder().encode(`${core}\0`);
+    const quickResume = snapshot && snapshot.length > header.length && header.every((byte, index) => snapshot[index] === byte)
+        ? args.saveStates.quickResume : null;
+    const state = quickResume && snapshot && fs.mount("/QuickResume/state", snapshot.subarray(header.length), { mode: "r" });
     startup = Lemuroid.start({ memory: fs.path(memory) })
         .then(() => state ? Lemuroid.load(state) : undefined)
         .catch(error => console.error(`polymer lemuroid: ${error}`))
@@ -209,7 +212,8 @@ export const onStateSave = ({ slot, directory }: StateContext) => Lemuroid.save(
 
 export const onStateResume = ({ slot }: StateContext) => Lemuroid.load(`${states}/${core}.slot${slot}.state`);
 
-export const onQuit = ({ directory }: QuitContext) => Lemuroid.save(`${core}.quick-resume.state`, directory);
+export const onQuit = ({ directory }: QuitContext) =>
+    Lemuroid.save(`${core}.quick-resume.state`, directory, Array.from(new TextEncoder().encode(`${core}\0`)));
 
 export default {
     onCheckUpdates, onFetchUpdate, onImportResource, onListResources, onConfigure, onLaunch, onPauseResume, onStateSave, onStateResume, onQuit,

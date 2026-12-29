@@ -89,7 +89,15 @@ export function android(hook: HookApi, channel: HookChannel | undefined, { input
             const saved = message.paused ? java.call(view!, "serializeSRAM", "(Z)[B", true) : null;
             if (saved && java.call("java.lang.reflect.Array", "getLength", "(Ljava/lang/Object;)I", saved) > 0) write(memory, saved);
         } else if (done && message.save !== undefined) {
-            write(message.save, java.call(view!, "serializeState", "(Z)[B", true));
+            let bytes = java.call(view!, "serializeState", "(Z)[B", true);
+            if (message.header) {
+                const size = java.call("java.lang.reflect.Array", "getLength", "(Ljava/lang/Object;)I", bytes);
+                const buffer = java.call("java.nio.ByteBuffer", "allocate", "(I)Ljava/nio/ByteBuffer;", size + message.header.length);
+                for (const byte of message.header) java.call(buffer, "put", "(B)Ljava/nio/ByteBuffer;", byte);
+                java.call(buffer, "put", "([B)Ljava/nio/ByteBuffer;", bytes);
+                bytes = java.call(buffer, "array", "()[B");
+            }
+            write(message.save, bytes);
         } else if (done && message.load !== undefined) {
             const state = java.call("java.nio.file.Files", "readAllBytes", "(Ljava/nio/file/Path;)[B", path(message.load));
             done = java.call(view!, "unserializeState", "([BZ)Z", state, true);
