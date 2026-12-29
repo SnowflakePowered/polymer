@@ -14,6 +14,7 @@ const MODELS: Record<string, string> = {
   SONY_PSP: "psp", SONY_PSV: "vita",
 };
 const SQUASHED = new Set(["gba", "snes_us", "n64", "psp"]);
+const HIDDEN = `data:text/plain;base64,${btoa("fn finish(input: FinishInput) -> Surface { discard; }")}`;
 const COATINGS = import.meta.glob<string>("./finishes/*.wgsl", { eager: true, query: "?raw", import: "default" });
 const SHADERS = Object.fromEntries(Object.entries(COATINGS).map(([path, code]) => {
   const id = path.slice("./finishes/".length, -".wgsl".length);
@@ -103,15 +104,19 @@ export class CartStage {
       };
     }
     const finish = CartStage.finishes.find(entry => entry.id === look?.finish);
+    const glass = finish?.id === "clear" || finish?.id === "translucent";
     const color = finish && (CartStage.colors[look?.color ?? ""] ?? finish.color);
     const sheen = model.id === "nds" ? 0.879 : ["gba", "n64", "vita"].includes(model.id) ? 0.4 : 0;
     return {
       "data-label-src": label.src,
       "data-label-shader": SHADERS.sticker,
       "data-label-params": label.scan ? STICKERS[model.id] ?? "0 0 1 1" : "0 0 1 1",
-      "data-casing-shader": SHADERS[finish?.id ?? "original"],
+      "data-casing-shader": glass ? HIDDEN : SHADERS[finish?.id ?? "original"],
       "data-casing-params": String(sheen),
-      "data-casing-color": color,
+      "data-casing-color": glass ? undefined : color,
+      "data-glass-shader": glass ? SHADERS.glass : HIDDEN,
+      "data-glass-color": glass ? color : undefined,
+      "data-glass-params": finish?.id === "translucent" ? "1" : "0",
     };
   }
 
