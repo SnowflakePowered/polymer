@@ -6,6 +6,7 @@ import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/start
 import { ShellCore } from "@polymer-fe/solid/shell";
 import type { ConfigurationLayoutOption, EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { platformName } from "@polymer-fe/frontend/platform";
 import { SaveProfiles } from "./saveProfiles";
 import { CartStage } from "../ui/cart";
@@ -55,7 +56,8 @@ export type ShellState = {
   unit: number;
   audio: { available: boolean; volume: number; muted: boolean };
   notifications: Record<string, Notification>;
-  menu: "pause" | "states" | "order" | "exit" | null;
+  menu: "pause" | "states" | "shaders" | "order" | "exit" | null;
+  shader: PlatformShader;
 };
 
 const startup = new StartupRequests(window.Polymer.scraping);
@@ -67,6 +69,7 @@ export { platformName };
 
 export class Shell extends ShellCore<ShellState> {
   readonly profiles = new SaveProfiles();
+  readonly shaders = new PlatformShaders();
   private preparation: AbortController | null = null;
   private settingsWrite: Promise<{ emulator: EmulatorConfiguration; values: EmulatorConfiguration["userConfiguration"] } | void> = Promise.resolve();
 
@@ -74,7 +77,7 @@ export class Shell extends ShellCore<ShellState> {
     super({
       phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], hidden: [], favorites: [], platform: null, search: "", mode: "light", font: "Departure Mono", appearance: Appearance.defaults, selected: {}, recent: [],
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, inserting: null, cover: false, unit: window.innerHeight / 100,
-      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
+      audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null, shader: { preset: null, enabled: true },
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
     void Promise.resolve(localStorage.getItem(MODE_KEY)).then(mode => { if (mode === "dark") this.update(state => { state.mode = "dark"; }); }, () => {});
     void Promise.resolve(localStorage.getItem(FONT_KEY)).then(font => { if (font && font in FONTS) this.update(state => { state.font = font as FontName; }); }, () => {});
@@ -210,6 +213,7 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   finished(error?: string) {
+    this.shaders.stop();
     if (error) this.fail(new Error(error));
     this.update(state => { state.request = null; state.launch = null; state.menu = null; state.phase = { kind: "idle" }; state.inserting = null; state.cover = false; });
     this.navigate("/", true);

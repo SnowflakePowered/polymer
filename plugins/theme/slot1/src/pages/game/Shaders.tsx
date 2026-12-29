@@ -1,0 +1,61 @@
+import { For, Show, createMemo, createSignal } from "solid-js";
+import { createResource } from "@polymer-fe/solid/state";
+import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
+import { platformName, useShell } from "../../app/shell";
+import { ActionButton, Dialog, Row } from "../../ui/controls";
+import { Keyboard } from "./Keyboard";
+
+type Selection = { category: string } | { query: string };
+
+export function Shaders() {
+  const shell = useShell();
+  const shader = () => shell.state.shader;
+  const platform = () => shell.state.launch?.request.machine ?? shell.state.draft?.platform;
+  const [library] = createResource(() => PlatformShaders.list(), { initialValue: [] });
+  const categories = createMemo(() => [...new Set(library().map(entry => entry.category.split("/")[0]))].sort());
+  const [selection, select] = createSignal<Selection>();
+  const [typing, setTyping] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const close = () => shell.update(state => { state.menu = "pause"; });
+  const update = async (change: () => Promise<PlatformShader>) => {
+    if (busy()) return;
+    setBusy(true);
+    try {
+      const setting = await change();
+      shell.update(state => { state.shader = setting; });
+      select(undefined);
+    } catch (error) { shell.fail(error); } finally { setBusy(false); }
+  };
+
+  return <>
+    <Dialog open={!selection() && !typing()} title="Shaders" onClose={close} buttons={<ActionButton action="back" label="Back" focusable onClick={close} />}>
+      <Row icon="palette" caption={platformName(platform() ?? "")} label={busy() ? "Applying…" : PlatformShaders.presetName(shader().preset)}>
+        <Show when={shader().preset}>
+          <ActionButton tone={shader().enabled ? "green" : "gray"} label={shader().enabled ? "On" : "Off"} focusable onClick={() => void update(() => shell.shaders.setEnabled(!shader().enabled))} />
+          <ActionButton label="Clear" focusable onClick={() => void update(() => shell.shaders.clear())} />
+        </Show>
+      </Row>
+      <ActionButton icon="search" tone="cyan" label="Search shaders" focusable data-autofocus onClick={() => setTyping(true)} />
+      <Show when={!categories().length}><p>{library.loading ? "Loading shaders…" : library.error?.message ?? "No shader presets installed."}</p></Show>
+      <For each={categories()}>{category => <Row icon="folder" label={category || "Other"} onActivate={() => select({ category })} />}</For>
+    </Dialog>
+    <Show when={typing()}><Keyboard request={{ id: 0, kind: "keyboard", title: "Search shaders", text: "crt, lcd, bezel", initialText: "", error: null, buttons: [] }}
+      onFinish={(result, text) => { setTyping(false); if (result === "submit" && text.trim()) select({ query: text.trim() }); }} /></Show>
+    <Show when={selection()} keyed>{choice => {
+      const back = () => select(undefined);
+      const [limit, setLimit] = createSignal(30);
+      const [results] = createResource(() => "query" in choice
+        ? PlatformShaders.search(choice.query, 0xffffffff)
+        : library().filter(entry => entry.category.split("/")[0] === choice.category), { initialValue: [] });
+      return <Dialog open title={busy() ? "Applying…" : "query" in choice ? choice.query : choice.category || "Other"} onClose={back}
+        buttons={<ActionButton action="back" label="Back" focusable onClick={back} />}>
+        <Show when={!results().length}><p>{results.loading ? "Searching…" : results.error?.message ?? "No matching shaders."}</p></Show>
+        <For each={results().slice(0, limit())}>{entry =>
+          <Row caption={entry.category} label={entry.name} icon={entry.relativePath === shader().preset ? "palette" : undefined}
+            onActivate={() => void update(() => shell.shaders.apply(entry))} />
+        }</For>
+        <Show when={results().length > limit()}><ActionButton label="Show more" focusable onClick={() => setLimit(limit() + 30)} /></Show>
+      </Dialog>;
+    }}</Show>
+  </>;
+}
