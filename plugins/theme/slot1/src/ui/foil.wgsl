@@ -1,5 +1,6 @@
 fn framed_uv(uv: vec2f) -> vec2f {
     if (material.params.z == 0.0) { return uv; }
+    if (textureDimensions(base_color_texture).x == 1u) { discard; }
     let angle = radians(180.0 - f32(u32(material.params.w) % 400u));
     let rotation = mat2x2f(cos(angle), sin(angle), -sin(angle), cos(angle));
     return rotation * (uv - 0.5 - material.params.xy) / material.params.z + 0.5;
