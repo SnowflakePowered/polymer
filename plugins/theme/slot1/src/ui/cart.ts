@@ -30,12 +30,15 @@ const STICKERS: Record<string, string> = {
   neogeo: ".265 .01 .735 .48", ngp: ".102 .215 .898 .7", ngpc: ".102 .215 .898 .7",
 };
 const CROPS = ["0 0 1 1", ...Object.values(STICKERS)].map(rect => `vec4f(${rect.split(" ").map(Number).join(", ")})`);
-const SHADERS = Object.fromEntries(Object.entries({ ...COATINGS, ...DISC_COATINGS }).map(([path, code]) => {
+const SHADERS = Object.fromEntries(Object.entries({ ...COATINGS, ...DISC_COATINGS }).flatMap(([path, code]) => {
   const id = path.split("/").pop()!.split(".")[0];
   const shared = code.includes("casing(") || code.includes("motion_") ? motion : "";
   const label = id === "sticker" ? `const crops = array(${CROPS.join(", ")});\n${foil}` : "";
   const source = path in DISC_COATINGS ? [foil, code] : [studio, shared, label, code];
-  return [id, `data:text/plain;base64,${btoa(source.join("\n"))}`];
+  const shader = source.join("\n");
+  const encode = (text: string) => `data:text/plain;base64,${btoa(text)}`;
+  if (!label && !(path in DISC_COATINGS)) return [[id, encode(shader)]];
+  return [[id, encode(shader.replaceAll("input.time", "0.0"))], [`${id}_animated`, encode(shader)]];
 }));
 const DISCS = new Set(["SONY_PSX", "SONY_PS2", "SONY_PS3", "NINTENDO_GCN", "NINTENDO_WII", "NINTENDO_WIIU", "SEGA_DC", "SEGA_SAT", "SEGA_CD", "SEGA_32X_CD", "SNK_NGCD", "NEC_PCECD"]);
 
@@ -105,11 +108,12 @@ export class CartStage {
     const style = CartStage.foils.indexOf(look?.foil ?? "") + 1;
     const packed = crop * 10000 + style * 400 + (look?.rotation ?? 0) + 180;
     const params = [look?.x ?? 0, look?.y ?? 0, look?.zoom ?? 1, packed].join(" ");
+    const animation = [2, 6, 12, 13].includes(style) ? "_animated" : "";
     if (model.disc) {
-      const shader = SHADERS[CartStage.discFinishes.includes(look?.finish ?? "") ? `disc_${look!.finish}` : "disc"];
+      const shader = CartStage.discFinishes.includes(look?.finish ?? "") ? `disc_${look!.finish}` : "disc";
       return {
-        "data-disc-shader": shader, "data-disc-params": "0",
-        "data-disc_label-shader": shader, "data-disc_label-params": params, "data-disc_label-src": label.src,
+        "data-disc-shader": SHADERS[shader], "data-disc-params": "0",
+        "data-disc_label-shader": SHADERS[shader + animation], "data-disc_label-params": params, "data-disc_label-src": label.src,
       };
     }
     const finish = CartStage.finishes.find(entry => entry.id === look?.finish);
@@ -118,7 +122,7 @@ export class CartStage {
     const sheen = model.id === "nds" ? 0.879 : ["gba", "n64", "vita"].includes(model.id) ? 0.4 : 0;
     return {
       "data-label-src": label.src,
-      "data-label-shader": SHADERS.sticker,
+      "data-label-shader": SHADERS["sticker" + animation],
       "data-label-params": params,
       "data-casing-shader": glass ? HIDDEN : SHADERS[finish?.id ?? "original"],
       "data-casing-params": String(sheen),
