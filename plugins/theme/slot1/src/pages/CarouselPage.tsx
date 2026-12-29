@@ -294,7 +294,7 @@ export function CarouselPage() {
   };
   const inspect = () => { const game = selected(); if (game) void shell.open(game, "inspect"); };
   const lastPlayed = () => { const at = selected() && shell.lastPlayed(selected()!.path); return at ? `Last played ${new Date(at).toLocaleDateString()}` : undefined; };
-  return <Page onAction={action => {
+  return <Page repeatDelay={count => count === 0 ? 500 : compact() ? 60 : 150} onAction={action => {
     if (shell.state.inserting) return true;
     if (action.type === "move") {
       if (action.direction === "left" || action.direction === "right") move(action.direction === "left" ? -1 : 1);
