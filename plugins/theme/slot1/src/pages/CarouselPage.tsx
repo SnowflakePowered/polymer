@@ -119,7 +119,7 @@ function PlatformModels() {
   </div>;
 }
 
-function Cart(props: { slot: number; game: LibraryEntry; position: () => number; spacing: Spacing; entry: number | null; parked: boolean; time: () => number; turn: () => [number, number]; selected: boolean }) {
+function Cart(props: { slot: number; game: LibraryEntry; position: () => number; spacing: Spacing; entry: number | null; parked: boolean; time: () => number; idle: () => number; turn: () => [number, number]; selected: boolean }) {
   const shell = useShell();
   const label = CartStage.label(shell.library, () => props.game);
   const model = createMemo(() => CartStage.model(props.game.platform, label()));
@@ -131,7 +131,7 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
     if (start !== undefined) return CartStage.inserting(props.game.platform, start, props.time() - start);
     const offset = props.slot - props.position();
     if (props.parked) return CartStage.pose(offset, 0, undefined, { layout: 1, selected: 1 });
-    return CartStage.pose(offset, Math.abs(offset) < 0.5 ? props.time() : 0, props.selected ? props.turn() : undefined, props.spacing, props.entry ?? 0);
+    return CartStage.pose(offset, Math.abs(offset) < 0.5 ? props.idle() : 0, props.selected ? props.turn() : undefined, props.spacing, props.entry ?? 0, window.innerWidth / shell.state.unit);
   });
   const orbit = createMemo(() => pose().orbit);
   const orientation = createMemo(() => pose().orientation);
@@ -172,6 +172,7 @@ export function CarouselPage() {
   let transition: { from: Spacing; start: number } | undefined;
   let drag: { id: number; x: number; y: number; offset: number; axis?: "x" | "y" } | undefined;
   const time = CartStage.clock();
+  const [idle, setIdle] = createSignal(0);
   const turn = CartStage.turning(time, true);
   const count = () => games().length;
   const selected = () => count() ? games()[wrap(target(), count())] : undefined;
@@ -214,7 +215,7 @@ export function CarouselPage() {
         const elapsed = (now - transition.start) / 1000;
         setPacking(CartStage.spacing(transition.from, compact(), elapsed));
         if (elapsed >= (compact() ? CartStage.compactDuration : CartStage.wideDuration)) transition = undefined;
-      }
+      } else setIdle(value => value + delta);
       if (!drag?.axis) setPosition(value => {
         const remaining = target() - value;
         return Math.abs(remaining) < 0.002 ? target() : value + remaining * (1 - Math.exp(-delta * (compact() ? 26 : 12)));
@@ -320,7 +321,7 @@ export function CarouselPage() {
         const game = createMemo(() => games()[wrap(current(), count())]);
         return <Show when={game()}>{item =>
           <Cart slot={current()} game={item()} position={position} spacing={packing()} entry={entry()} parked={!compact() && Math.abs(current() - center()) > 2}
-            time={time} turn={turn} selected={current() === target()} />
+            time={time} idle={idle} turn={turn} selected={current() === target()} />
         }</Show>;
       }}</For>
     </div>
