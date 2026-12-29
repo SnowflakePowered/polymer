@@ -8,18 +8,18 @@ const HUB_RADIUS: f32 = 0.145;
 const RING_RADIUS: f32 = 0.484;
 const HUB_MIX: f32 = 0.653;
 const METAL_COLOR: vec3<f32> = vec3<f32>(0.6038, 0.6038, 0.6038);
-const TINT: vec3<f32> = vec3<f32>(0.5225, 0.5542, 0.6038);
-const DYE_METALLIC: f32 = 0.3;
-const METAL_TINT: f32 = 0.3;
+const TINT: vec3<f32> = vec3<f32>(0.7874, 0.7874, 0.8276);
+const DYE_METALLIC: f32 = 1.0;
+const METAL_TINT: f32 = 0.0;
 const DIFFRACTION_TINT: f32 = 0.0;
-const PAPER_ROUGHNESS: f32 = 0.55;
-const RIM_ROUGHNESS: f32 = 0.5;
-const DIFFRACTION_INTENSITY: f32 = 0.4;
-const DIFFRACTION_SATURATION: f32 = 0.3;
+const PAPER_ROUGHNESS: f32 = 0.02;
+const RIM_ROUGHNESS: f32 = 0.02;
+const DIFFRACTION_INTENSITY: f32 = 0.0;
+const DIFFRACTION_SATURATION: f32 = 0.646;
 const GROOVE_SPACING: f32 = 956.274;
 const LABEL_DIFFRACTION: f32 = 0.93;
-const SHEEN_INTENSITY: f32 = 2.0;
-const CLEARCOAT: f32 = 0.0;
+const SHEEN_INTENSITY: f32 = 3.0;
+const CLEARCOAT: f32 = 0.6;
 const TILT_GAIN: f32 = 8.0;
 
 fn hash21(seed: vec2<f32>) -> f32 {
@@ -105,13 +105,13 @@ fn dye(input: FinishInput, sampled: Surface, centered: vec2<f32>, across: vec3<f
 }
 
 fn finish(input: FinishInput) -> Surface {
-    let label = material.params.x > 1.5;
-    let scan = material.params.y > 0.5;
+    let label = material.params.z > 0.0;
+    let scan = material.params.w >= 10000.0;
     let centered = input.uv - vec2<f32>(0.5);
     let radius = length(centered);
     let artwork_radius = select(DISC_LABEL, DISC_RIM, scan);
     let uv = select(input.uv, centered / select(DISC_LABEL, DISC_RIM / SCAN_INSET, scan) * 0.5 + vec2<f32>(0.5), label);
-    var surface = sample_surface(input, uv);
+    var surface = sample_surface(input, framed_uv(uv));
     if (label && (radius > DISC_EDGE || radius < DISC_HOLE * 0.5)) {
         discard;
     }
@@ -124,5 +124,5 @@ fn finish(input: FinishInput) -> Surface {
     surface.metallic = select(0.0, 0.15, scan);
     surface.roughness = select(0.8, 0.45, scan);
     surface.emission = grating(input.geometric, input.view, light, input.view, across, along, 956.274, 1.2, 0.65) * select(0.2, 0.1, scan);
-    return surface;
+    return foil(input, uv, surface);
 }
