@@ -71,6 +71,7 @@ pub struct SurfaceShader {
     pub viewport: ShaderViewport,
     /// Aspect ratio of the source, or zero to infer it from the composed canvas.
     pub aspect_ratio: f32,
+    pub input_size: Option<[u32; 2]>,
     pub parameters: Vec<(String, f32)>,
     pub passes: Option<usize>,
 }

@@ -327,7 +327,12 @@ impl GameHost {
                 continue;
             };
             let (layout, order) = layouts.entry(group).or_default();
-            for (z_index, extent, member) in surface.group_members(connection, alone) {
+            let input = self
+                .shaders
+                .values()
+                .find_map(|shader| shader.input_size(group));
+            for (z_index, extent, mut member) in surface.group_members(connection, alone) {
+                member.placement.shader_input = input;
                 layout.extent = extent;
                 let position = order.partition_point(|&other| other <= z_index);
                 order.insert(position, z_index);

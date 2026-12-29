@@ -87,6 +87,7 @@ impl Presenter {
         let input = match members {
             [(member, stream)]
                 if stream.quarter_turns.is_multiple_of(4)
+                    && member.placement.shader_input.is_none()
                     && member.placement.source == [0., 0., 1., 1.] =>
             {
                 ShaderInput::Image(stream.image()?)

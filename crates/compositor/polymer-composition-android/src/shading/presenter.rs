@@ -506,6 +506,7 @@ impl Shaded {
             .as_ref()
             .is_none_or(|existing| existing.image.size != canvas.canvas)
         {
+            tracing::info!(input = ?canvas.canvas, output = ?canvas.output, "polymer: shader canvas");
             self.canvas = Some(unsafe { Canvas::new(&gpu, canvas.canvas)? });
         }
         let (Some(outputs), Some(target)) = (self.outputs.as_mut(), self.canvas.as_ref()) else {

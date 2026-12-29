@@ -181,6 +181,20 @@ impl ShaderCanvas {
             })?;
         let (width, height) = (content[2] - content[0], content[3] - content[1]);
         let scale = native_scale.min(MAXIMUM_CANVAS / width.max(height));
+        let (canvas, x_scale, y_scale) =
+            match plan.placements().find_map(|p| p.content.shader_input) {
+                Some([w, h]) if w > 0 && h > 0 && w.max(h) as f32 <= MAXIMUM_CANVAS => {
+                    ((w, h), w as f32 / width, h as f32 / height)
+                }
+                _ => (
+                    (
+                        (width * scale).ceil().max(1.0) as u32,
+                        (height * scale).ceil().max(1.0) as u32,
+                    ),
+                    scale,
+                    scale,
+                ),
+            };
         let viewport = match viewport {
             ShaderViewport::Content => content,
             ShaderViewport::Element => [0.0, 0.0, extent.0 as f32, extent.1 as f32],
@@ -191,21 +205,18 @@ impl ShaderCanvas {
                 let mut placement = *placement;
                 let [left, top, right, bottom] = placement.content.destination;
                 placement.content.destination = [
-                    (left - content[0]) * scale,
-                    (top - content[1]) * scale,
-                    (right - content[0]) * scale,
-                    (bottom - content[1]) * scale,
+                    (left - content[0]) * x_scale,
+                    (top - content[1]) * y_scale,
+                    (right - content[0]) * x_scale,
+                    (bottom - content[1]) * y_scale,
                 ];
-                placement.corner_radius *= scale;
+                placement.corner_radius *= x_scale.min(y_scale);
                 placement
             })
             .collect();
         Some(Self {
             plan: super::CompositingPlan::new(plan.clear_color(), stitched),
-            canvas: (
-                (width * scale).ceil().max(1.0) as u32,
-                (height * scale).ceil().max(1.0) as u32,
-            ),
+            canvas,
             viewport,
             output: (
                 (viewport[2] - viewport[0]).round().max(1.0) as u32,

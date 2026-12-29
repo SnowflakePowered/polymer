@@ -11,6 +11,12 @@ pub(super) struct ShaderAttachment {
 }
 
 impl ShaderAttachment {
+    pub(super) fn input_size(&self, presenter: u64) -> Option<[u32; 2]> {
+        self.applied_presenter()
+            .filter(|id| *id == presenter)
+            .and(self.shader.input_size)
+    }
+
     fn applied_presenter(&self) -> Option<u64> {
         self.presenter.filter(|_| self.applied)
     }

@@ -33,6 +33,7 @@ pub(crate) struct PresetOptions {
     viewport: PresetViewport,
     #[serde(default)]
     aspect_ratio: Option<f32>,
+    input_size: Option<[u32; 2]>,
 }
 
 #[derive(Clone, Serialize)]
@@ -66,6 +67,7 @@ pub(crate) struct LoadedPreset {
     parameters: Vec<PresetParameter>,
     viewport: ShaderViewport,
     aspect_ratio: f32,
+    input_size: Option<[u32; 2]>,
 }
 
 impl LoadedPreset {
@@ -118,6 +120,7 @@ impl LoadedPreset {
             parameters,
             viewport,
             aspect_ratio: options.aspect_ratio.unwrap_or_default(),
+            input_size: options.input_size,
         })
     }
 
@@ -305,6 +308,7 @@ impl ShellDocument {
             pack: preset.preset.pack,
             viewport: preset.viewport,
             aspect_ratio: preset.aspect_ratio,
+            input_size: preset.input_size,
             parameters: Vec::new(),
             passes: None,
         };

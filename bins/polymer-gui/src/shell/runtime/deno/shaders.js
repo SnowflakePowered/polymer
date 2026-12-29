@@ -7,6 +7,7 @@
       const loading = ops.op_shader_preset_load(href, {
         viewport: options.viewport ?? "auto",
         aspectRatio: options.aspectRatio,
+        inputSize: options.inputSize == null ? undefined : [...options.inputSize],
       });
       this.ready = loading.then((loaded) => {
         shaderPresets.set(this, loaded);
