@@ -6,7 +6,7 @@ import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "poly
  * with a state's path. Lemuroid writes save memory only when a game is left, so pausing writes it to `memory`. The
  * reply is `[1]` once done, or `[0]` while no game runs.
  */
-export function android(hook: HookApi, channel: HookChannel | undefined, { input }: { input: HookInputDefinition }) {
+export function android(hook: HookApi, channel: HookChannel | undefined, { input, library }: { input: HookInputDefinition, library: string }) {
     const java = hook.java!;
     const LIBRETRO = "com.swordfish.libretrodroid.LibretroDroid";
     const VIEW = "com.swordfish.libretrodroid.GLRetroView";
@@ -79,7 +79,39 @@ export function android(hook: HookApi, channel: HookChannel | undefined, { input
         java.call("java.nio.file.Files", "write", "(Ljava/nio/file/Path;[B[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", path(name), bytes, options);
     };
 
+    let avInfo = 0n;
+    let size = new Uint8Array(0);
+    const record = (info: bigint) => {
+        if (!info) return;
+        const width = hook.read(info, "u32"), height = hook.read(info + 4n, "u32");
+        if (width && height && width <= 4096 && height <= 4096) size = new Uint8Array([width, width >> 8, height, height >> 8]);
+    };
+    const observe = () => {
+        const module = hook.module(library);
+        if (!module) return;
+        avInfo = hook.symbol(module, "retro_get_system_av_info");
+        if (avInfo) hook.intercept(avInfo, ["pointer"], "void", ([info], original) => {
+            original(info);
+            record(info);
+        });
+    };
+
     channel?.handle((request) => {
+        if (!avInfo && (request[0] === 0 || !memory)) {
+            try { observe(); } catch { avInfo = 0n; }
+        }
+        if (request[0] === 0) {
+            if (!size.length && avInfo && running()) {
+                const info = hook.alloc(40);
+                if (info) {
+                    try {
+                        hook.call(avInfo, "void", info);
+                        record(info);
+                    } finally { hook.free(info); }
+                }
+            }
+            return size;
+        }
         const message = JSON.parse(String.fromCharCode(...request));
         let done = running();
         if (done && message.memory !== undefined) {
