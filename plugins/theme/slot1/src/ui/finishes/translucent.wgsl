@@ -11,8 +11,8 @@ const RIM_COLOR: vec3<f32> = vec3<f32>(2.163);
 const REFRACTION_STRENGTH: f32 = 0.5;
 const GLASS_BLUR: f32 = 0.7;
 
-fn finish(input: FinishInput) -> Surface {
-    var surface = sample_surface(input, input.uv);
+fn coating(input: FinishInput) -> Surface {
+    var surface = shell_maps(input);
     let textured = mix(vec3<f32>(1.0), surface.base.rgb, ALBEDO_IMPACT);
     let tint = material.color.rgb;
     surface.metallic = clamp(mix(1.0, surface.metallic, METALLIC_IMPACT) * METALLIC_SCALE, 0.0, 1.0);
@@ -20,7 +20,7 @@ fn finish(input: FinishInput) -> Surface {
     surface.occlusion = mix(1.0, surface.occlusion, AO_STRENGTH);
     let fresnel = clamp(1.0 - dot(input.geometric, input.view), 0.0, 1.0);
     let behind = normalize(-input.view - (input.geometric * fresnel + surface.normal - input.geometric) * REFRACTION_STRENGTH);
-    let glass = environment(behind, GLASS_BLUR);
+    let glass = studio(behind, GLASS_BLUR);
     var albedo = tint * dot(textured, vec3<f32>(0.299, 0.587, 0.114)) * mix(vec3<f32>(1.0), glass, COAT);
     albedo = mix(albedo, RIM_COLOR * tint, pow(fresnel, RIM_SHAPE) * RIM_AMOUNT);
     albedo = max(albedo - vec3<f32>((sin(input.geometric.xy * 10.0) * 0.5 + 0.5) * (0.1 * OILYNESS), 0.0), vec3<f32>(0.0));

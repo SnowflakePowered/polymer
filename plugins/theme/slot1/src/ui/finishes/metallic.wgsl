@@ -18,8 +18,8 @@ fn sheen_ramp(u: f32) -> f32 {
     return mix(1.0, 0.565, (x - 0.701) / 0.299);
 }
 
-fn finish(input: FinishInput) -> Surface {
-    var surface = sample_surface(input, input.uv);
+fn coating(input: FinishInput) -> Surface {
+    var surface = shell_maps(input);
     let tint = material.color.rgb;
     let luma = dot(surface.base.rgb, vec3<f32>(0.299, 0.587, 0.114));
     surface.base = vec4<f32>(mix(tint, tint * luma, TEXTURE_INFLUENCE), 1.0);

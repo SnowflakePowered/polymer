@@ -16,7 +16,7 @@ export type LibraryEntry = {
 };
 
 /** Wide artwork for presenting one game, when its scrapers or package provide it. */
-export type LibraryShowcase = { background?: string; logo?: string; cover?: string; label?: string };
+export type LibraryShowcase = { background?: string; logo?: string; cover?: string; label?: string; labelRatio?: number };
 export type LibraryActivity = { id: string; title: string; message: string; state: "running" | "complete" | "error"; completed?: number; total?: number };
 /** Activities contain running jobs and newly completed notices, not notification history. */
 export type LibrarySnapshot = { games: LibraryEntry[]; total: number; filtered: boolean; status: string; activities: LibraryActivity[] };
@@ -178,7 +178,9 @@ export class LibraryState {
           this.media(game, ["media.boxart.front"], false),
           this.media(game, ["media.label.disc", "media.label.cart"], false),
         ]);
-        return { background: background?.url, logo: logo?.url, cover: cover?.url, label: label?.url };
+        const data = label?.metadata.data.kind === "media" ? label.metadata.data : undefined;
+        const labelRatio = data?.width && data.height ? data.width / data.height : undefined;
+        return { background: background?.url, logo: logo?.url, cover: cover?.url, label: label?.url, labelRatio };
       })();
       this.showcases.set(path, showcase);
       showcase.catch(() => this.showcases.delete(path));

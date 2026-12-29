@@ -1,6 +1,8 @@
 import { createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { LibraryShowcase, LibraryState } from "@polymer-fe/frontend/library-state";
+import studio from "./studio.wgsl?raw";
+import motion from "./motion.wgsl?raw";
 
 type Vector = [number, number, number];
 type Matrix = [Vector, Vector, Vector];
@@ -12,6 +14,23 @@ const MODELS: Record<string, string> = {
   SONY_PSP: "psp", SONY_PSV: "vita",
 };
 const SQUASHED = new Set(["gba", "snes_us", "n64", "psp"]);
+const COATINGS = import.meta.glob<string>("./finishes/*.wgsl", { eager: true, query: "?raw", import: "default" });
+const SHADERS = Object.fromEntries(Object.entries(COATINGS).map(([path, code]) => {
+  const id = path.slice("./finishes/".length, -".wgsl".length);
+  const shared = code.includes("casing(") || code.includes("motion_") ? motion : "";
+  return [id, `data:text/plain;base64,${btoa([studio, shared, code].join("\n"))}`];
+}));
+
+const STICKERS: Record<string, string> = {
+  android: ".085 .09 .915 .92",
+  gb: ".115 .28 .885 .875", gbc: ".115 .28 .885 .875", gbc_dual_mode: ".13 .375 .855 .927",
+  gba: ".135 .228 .865 .88", nds: ".08 .05 .92 .92", "3ds": ".09 .09 .857 .905",
+  n64: ".273 .095 .727 .905", nes: ".4 .005 .865 .68",
+  snes_us: ".2 .012 .8 .44", snes_pal: ".104 .062 .89 .463",
+  genesis: ".185 .01 .815 .9", megadrive: ".185 .01 .815 .9",
+  switch: ".1 .106 .897 .855", vita: ".06 .05 .94 .865", psp: ".056 .062 .946 .94",
+  neogeo: ".265 .01 .735 .48", ngp: ".102 .215 .898 .7", ngpc: ".102 .215 .898 .7",
+};
 const DISCS = new Set(["SONY_PSX", "SONY_PS2", "SONY_PS3", "NINTENDO_GCN", "NINTENDO_WII", "NINTENDO_WIIU", "SEGA_DC", "SEGA_SAT", "SEGA_CD", "SEGA_32X_CD", "SNK_NGCD", "NEC_PCECD"]);
 
 const DEGREES = Math.PI / 180;
@@ -24,8 +43,8 @@ const SPACING = 4;
 const BOX = 80;
 const SIZE = 0.7 * Math.hypot(SELECTED_POSITION[1] - CAMERA[1], CAMERA[2]) / SELECTED_SCALE;
 
-export type CartModel = { src: string; disc: boolean };
-export type CartLabel = { src?: string; scan?: boolean };
+export type CartModel = { src: string; disc: boolean; id: string };
+export type CartLabel = { src?: string; scan?: boolean; ratio?: number };
 export type CartLook = { finish?: string; color?: string };
 type Bindings = Record<`data-${string}`, string | undefined>;
 export type CartPose = { x: number; y: number; depth: number; orbit: string; orientation: string };
@@ -51,10 +70,14 @@ const sineInOut: Ease = t => (1 - Math.cos(Math.PI * t)) / 2;
  */
 export class CartStage {
   static readonly box = BOX;
+  static readonly density = Math.min(window.devicePixelRatio || 1, 2);
 
-  static model(platform: string): CartModel {
-    if (DISCS.has(platform)) return { src: `${import.meta.env.BASE_URL}models/disc.glb`, disc: true };
-    return { src: `${import.meta.env.BASE_URL}models/${MODELS[platform] ?? "genesis"}.glb`, disc: false };
+  static model(platform: string, label: CartLabel): CartModel {
+    const disc = DISCS.has(platform);
+    let id = disc ? "disc" : MODELS[platform] ?? "genesis";
+    if (id === "snes_us" && label.ratio && label.ratio < 1.52) id = "snes_pal";
+    if (id === "gbc" && label.scan) id = "gbc_dual_mode";
+    return { src: `${import.meta.env.BASE_URL}models/${id}.glb`, disc, id };
   }
 
   /** The casing finishes, in display order, with the tint each uses when no color is chosen. */
@@ -80,10 +103,15 @@ export class CartStage {
       };
     }
     const finish = CartStage.finishes.find(entry => entry.id === look?.finish);
+    const color = finish && (CartStage.colors[look?.color ?? ""] ?? finish.color);
+    const sheen = model.id === "nds" ? 0.879 : ["gba", "n64", "vita"].includes(model.id) ? 0.4 : 0;
     return {
       "data-label-src": label.src,
-      "data-casing-shader": finish && `${finishes}${finish.id}.wgsl`,
-      "data-casing-color": finish && (CartStage.colors[look?.color ?? ""] ?? finish.color),
+      "data-label-shader": SHADERS.sticker,
+      "data-label-params": label.scan ? STICKERS[model.id] ?? "0 0 1 1" : "0 0 1 1",
+      "data-casing-shader": SHADERS[finish?.id ?? "original"],
+      "data-casing-params": String(sheen),
+      "data-casing-color": color,
     };
   }
 
@@ -119,7 +147,7 @@ export class CartStage {
       const known = current && (showcase.loading ? CartStage.showcases.get(current.path) : showcase());
       if (!known) return {};
       const scanned = known.label;
-      return { src: scanned ?? game()!.artwork, scan: !!scanned };
+      return { src: scanned ?? known.cover ?? current?.artwork, scan: !!scanned, ratio: known.labelRatio };
     };
   }
 

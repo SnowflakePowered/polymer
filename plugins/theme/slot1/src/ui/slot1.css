@@ -111,7 +111,7 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-download-panel .sk-progress[data-indeterminate] span { width: 35%; animation: sk-wait 1.2s ease-in-out infinite alternate; }
 @keyframes sk-wait { from { transform: translateX(0); } to { transform: translateX(185%); } }
 .sk-cart { position: absolute; left: 50%; top: 50%; }
-.sk-focus { position: absolute; left: 50%; top: 73vh; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; transform: translateX(-50%); }
+.sk-focus { position: absolute; left: 50%; top: 75vh; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; transform: translateX(-50%); }
 .sk-focus-name { display: flex; align-items: center; gap: 0.5rem; max-width: 70vw; height: 2.6rem; padding: 0 1rem; border-radius: var(--sk-radius); background: var(--sk-glass); box-shadow: 0 0.15rem 0.6rem rgba(0, 0, 0, .18); font-size: 1.1rem; white-space: nowrap; overflow: hidden; }
 .sk-focus-name .sk-glyph { filter: var(--sk-glyph); }
 .sk-focus-meta { color: var(--sk-dim); font-size: 0.8rem; }

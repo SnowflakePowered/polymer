@@ -83,8 +83,8 @@ function PlatformSelect() {
 
 function Cart(props: { slot: number; game: LibraryEntry; position: () => number; time: () => number; turn: () => [number, number]; selected: boolean; onClick(): void }) {
   const shell = useShell();
-  const model = createMemo(() => CartStage.model(props.game.platform));
   const label = CartStage.label(shell.library, () => props.game);
+  const model = createMemo(() => CartStage.model(props.game.platform, label()));
   const inserted = createMemo<number | undefined>(start =>
     props.selected && shell.state.inserting === props.game.path ? start ?? untrack(props.time) : undefined);
   const pose = createMemo(() => {
@@ -95,9 +95,10 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
   });
   const orbit = createMemo(() => pose().orbit);
   const orientation = createMemo(() => pose().orientation);
-  const transform = createMemo(() => `translate(${(pose().x * shell.state.unit).toFixed(1)}px, ${(pose().y * shell.state.unit).toFixed(1)}px)`);
-  const size = createMemo(() => `${(CartStage.box * shell.state.unit).toFixed(1)}px`);
-  const margin = createMemo(() => `${(-CartStage.box / 2 * shell.state.unit).toFixed(1)}px`);
+  const transform = createMemo(() => `translate(${(pose().x * shell.state.unit).toFixed(1)}px, ${(pose().y * shell.state.unit).toFixed(1)}px) scale(${1 / CartStage.density})`);
+  const pixels = createMemo(() => CartStage.box * shell.state.unit * CartStage.density);
+  const size = createMemo(() => `${pixels().toFixed(1)}px`);
+  const margin = createMemo(() => `${(-pixels() / 2).toFixed(1)}px`);
   const layer = createMemo(() => String(200 - Math.round(pose().depth * 8)));
   return <model-viewer class="sk-cart" src={model().src} {...CartStage.bindings(model(), label(), CartStage.look(props.game.path))} field-of-view="20deg"
     camera-orbit={orbit()} orientation={orientation()} style={{ transform: transform(), "z-index": layer(), width: size(), height: size(), "margin-left": margin(), "margin-top": margin() }} onClick={() => props.onClick()} />;
