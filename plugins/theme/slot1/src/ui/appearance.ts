@@ -39,6 +39,7 @@ export type AppearanceSettings = {
   scale: number;
   speed: number;
   battery: boolean;
+  duplicateFill: boolean;
   hours24: boolean;
   seconds: boolean;
 };
@@ -49,7 +50,7 @@ export type ChromeTones = { surface: string; divider: string; title: string; bod
 /** Socket's appearance tweaks, as the CSS variables and dialog tones they put on Slot1. */
 export class Appearance {
   static readonly defaults: AppearanceSettings = {
-    palette: "Default", pattern: "Dots", gradient: "palette", flip: false, scale: 1, speed: 0, battery: true, hours24: false, seconds: false,
+    palette: "Default", pattern: "Dots", gradient: "palette", flip: false, scale: 1, speed: 0, battery: true, duplicateFill: true, hours24: false, seconds: false,
   };
 
   static readonly variables = [

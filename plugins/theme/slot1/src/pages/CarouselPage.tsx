@@ -157,7 +157,8 @@ export function CarouselPage() {
   const center = createMemo(() => Math.round(position()));
   const radius = createMemo(() => packing() ? 7 : 2);
   const slots = createMemo(() => {
-    const visible = Math.min(count(), 2 * radius() + 1);
+    const capacity = 2 * radius() + 1;
+    const visible = shell.state.appearance.duplicateFill && count() ? capacity : Math.min(count(), capacity);
     return Array.from({ length: visible }, (_, i) => center() + i - Math.floor(visible / 2));
   });
   const move = (step: number) => {
@@ -186,7 +187,7 @@ export function CarouselPage() {
     const unit = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
     if (!drag.axis && Math.max(Math.abs(dx), Math.abs(dy)) < 24 * unit) return;
     drag.axis ??= Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-    if (drag.axis === "y" || count() < 2) return;
+    if (drag.axis === "y" || slots().length < 2) return;
     const next = drag.offset + dx / (unit * (compact() ? 130 : 180));
     setPosition(next);
     if (Math.round(next) !== target()) move(Math.round(next) - target());
