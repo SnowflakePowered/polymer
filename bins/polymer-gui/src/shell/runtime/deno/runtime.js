@@ -9,7 +9,21 @@
   const { storage } = installFileSystem(globalThis.__polymerApi.registerFileSystemHandle, { pick: ops.op_fs_pick, storage: ops.op_fs_storage });
   const { MouseEvent, PointerEvent, WheelEvent, KeyboardEvent, FocusEvent, InputEvent, CompositionEvent, createPointerEvent, dispatch, dispatchNativeEvent } = eventDispatch;
   delete globalThis.__polymerRuntime;
-  const wrappers = new Map();
+  const wrappers = new class extends Map {
+    #cleanup = new FinalizationRegistry(({ id, ref }) => {
+      if (super.get(id) !== ref) return;
+      this.delete(id);
+      ops.op_dom_release_detached(id);
+    });
+
+    get(id) { return super.get(id)?.deref(); }
+
+    set(id, node) {
+      const ref = new WeakRef(node);
+      this.#cleanup.register(node, { id, ref });
+      return super.set(id, ref);
+    }
+  }();
   const pointerCaptures = new Map();
   let documentNode = null;
   const documents = new Map();

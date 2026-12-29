@@ -34,6 +34,7 @@ fn selector_error(error: impl std::fmt::Debug) -> JsErrorBox {
 #[serde(rename_all = "camelCase")]
 pub(super) struct NodeInfo {
     kind: &'static str,
+    parent: f64,
     tag: Option<String>,
     namespace: Option<String>,
 }
@@ -57,6 +58,7 @@ pub(super) fn op_dom_node_info(state: &OpState, node: f64) -> Option<NodeInfo> {
             };
             Some(NodeInfo {
                 kind,
+                parent: node.parent.to_script(shell),
                 tag: element.map(|element| element.name.local.to_string()),
                 namespace: element.map(|element| element.name.ns.to_string()),
             })
@@ -611,6 +613,8 @@ create_ops! {
 }
 
 shell_ops! {
+    fn op_dom_release_detached(node: f64) =>
+        |shell, id| shell.release_detached(id);
     fn op_dom_template_content(node: f64) -> f64 =>
         |shell, id| { let content = shell.template_content(id); content.to_script(shell) };
     fn op_dom_clone(node: f64, deep: bool) -> f64 =>

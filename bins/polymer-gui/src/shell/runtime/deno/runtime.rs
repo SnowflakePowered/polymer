@@ -14,10 +14,10 @@ use super::dom::{
     op_dom_element_by_id, op_dom_element_from_point, op_dom_focus, op_dom_focused,
     op_dom_get_attribute, op_dom_image_size, op_dom_insert_before, op_dom_is_connected,
     op_dom_matches, op_dom_node_info, op_dom_playback, op_dom_query, op_dom_rect, op_dom_relative,
-    op_dom_remove_attribute, op_dom_remove_child, op_dom_replace_children, op_dom_sample,
-    op_dom_scroll_metrics, op_dom_set_attribute, op_dom_set_inner_html, op_dom_set_text,
-    op_dom_style_property, op_dom_take_layout, op_dom_template_content, op_dom_text,
-    op_dom_text_content, op_dom_view_rect,
+    op_dom_release_detached, op_dom_remove_attribute, op_dom_remove_child, op_dom_replace_children,
+    op_dom_sample, op_dom_scroll_metrics, op_dom_set_attribute, op_dom_set_inner_html,
+    op_dom_set_text, op_dom_style_property, op_dom_take_layout, op_dom_template_content,
+    op_dom_text, op_dom_text_content, op_dom_view_rect,
 };
 use super::filesystem::{op_fs_pick, op_fs_storage};
 use super::input::{EventResult, op_event_result, op_navigator_vibrate};
@@ -57,6 +57,7 @@ deno_core::extension!(
     polymer_shell_runtime,
     ops = [
         op_dom_node_info,
+        op_dom_release_detached,
         op_dom_relative,
         op_dom_children,
         op_dom_text,
