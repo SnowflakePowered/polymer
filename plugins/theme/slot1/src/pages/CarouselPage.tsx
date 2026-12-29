@@ -96,12 +96,12 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
   const orbit = createMemo(() => pose().orbit);
   const orientation = createMemo(() => pose().orientation);
   const transform = createMemo(() => `translate(${(pose().x * shell.state.unit).toFixed(1)}px, ${(pose().y * shell.state.unit).toFixed(1)}px) scale(${1 / CartStage.density})`);
-  const pixels = createMemo(() => CartStage.box * shell.state.unit * CartStage.density);
+  const pixels = createMemo(() => pose().box * shell.state.unit * CartStage.density);
   const size = createMemo(() => `${pixels().toFixed(1)}px`);
   const margin = createMemo(() => `${(-pixels() / 2).toFixed(1)}px`);
   const layer = createMemo(() => String(200 - Math.round(Math.abs(props.slot - props.position()) * 10)));
   const opacity = createMemo(() => props.entry === null || label().pending ? 0 : 1);
-  return <model-viewer class="sk-cart" src={model().src} {...CartStage.bindings(model(), label(), CartStage.look(props.game.path))} field-of-view="20deg"
+  return <model-viewer class="sk-cart" src={model().src} {...CartStage.bindings(model(), label(), CartStage.look(props.game.path))} field-of-view={pose().fov}
     camera-orbit={orbit()} orientation={orientation()} style={{ transform: transform(), opacity: opacity(), "z-index": layer(), width: size(), height: size(), "margin-left": margin(), "margin-top": margin() }} />;
 }
 

@@ -50,13 +50,16 @@ const SELECTED_ROTATION: Vector = [-70, 0, 20];
 const SELECTED_SCALE = 1.4;
 const SPACING = 4;
 const BOX = 80;
+const SIDE_BOX = 46;
+const SIDE_HALF_FOV = Math.atan(TAN_HALF_FOV * SIDE_BOX / BOX);
+const SIDE_DISTANCE = Math.sin(SIDE_HALF_FOV) / Math.sin(10 * DEGREES);
 const SIZE = 0.7 * Math.hypot(SELECTED_POSITION[1] - CAMERA[1], CAMERA[2]) / SELECTED_SCALE;
 
 export type CartModel = { src: string; disc: boolean; id: string };
 export type CartLabel = { src?: string; scan?: boolean; ratio?: number; pending?: boolean };
 export type CartLook = { finish?: string; color?: string; foil?: string; name?: string; x?: number; y?: number; zoom?: number; rotation?: number };
 type Bindings = Record<`data-${string}`, string | undefined>;
-export type CartPose = { x: number; y: number; depth: number; orbit: string; orientation: string };
+export type CartPose = { x: number; y: number; box: number; fov: string; orbit: string; orientation: string };
 export type Spacing = { layout: number; selected: number };
 type Ease = (t: number) => number;
 type Segment<T> = [start: number, duration: number, target: T, ease: Ease];
@@ -80,7 +83,6 @@ const sineInOut: Ease = t => (1 - Math.cos(Math.PI * t)) / 2;
  * exported models already include, so their rotations are composed with its inverse.
  */
 export class CartStage {
-  static readonly box = BOX;
   static readonly density = Math.min(window.devicePixelRatio || 1, 2);
 
   static model(platform: string, label: CartLabel): CartModel {
@@ -228,10 +230,12 @@ export class CartStage {
     const side: Vector = [socket * SPACING, 0, Math.abs(socket) * SPACING * 0.5 + 0.3];
     const compact = spacing?.layout ?? 0;
     const [packed, k] = compact ? CartStage.packedSide(socket, weight) : [side, 1] as const;
-    const sideRotation = CartStage.mix([-90, socket * -10, 0], SELECTED_ROTATION, compact);
-    let position = CartStage.mix(CartStage.mix(side, packed, compact), SELECTED_POSITION, weight);
+    const outer = Math.abs(socket) > 2.5 && compact > 0;
+    const edge = outer && compact < 1 ? CartStage.packedSide(socket + Math.sign(socket), 0)[0] : side;
+    const sideRotation = CartStage.mix([-90, socket * -10, 0], SELECTED_ROTATION, outer ? 1 : compact);
+    let position = CartStage.mix(CartStage.mix(edge, packed, compact), SELECTED_POSITION, weight);
     let rotation = CartStage.mix(sideRotation, SELECTED_ROTATION, weight);
-    const sideScale = 1 + (0.8 * k - 1) * compact;
+    const sideScale = 1 + (0.8 * k - 1) * (outer ? 1 : compact);
     const selectedScale = SELECTED_SCALE + (0.8 * 1.3 - SELECTED_SCALE) * (spacing?.selected ?? 0);
     const scale = sideScale + (selectedScale - sideScale) * weight;
     if (entry < 0.6) {
@@ -247,7 +251,7 @@ export class CartStage {
       position[1] += Math.sin(time * 2.5) * 0.08 * weight;
       rotation = rotation.map((angle, axis) => angle + (wobble[axis] - SELECTED_ROTATION[axis]) * weight) as Vector;
     }
-    return CartStage.place(position, rotation, scale, 0, turn);
+    return CartStage.place(position, rotation, scale, 0, turn, weight === 0);
   }
 
   private static packedSide(socket: number, weight: number): [Vector, number] {
@@ -311,7 +315,7 @@ export class CartStage {
     return SELECTED_ROTATION.map((angle, axis) => angle + wobble[axis]) as Vector;
   }
 
-  private static place(position: Vector, rotation: Vector, scale: number, spin = 0, turn: [number, number] = [0, 0]): CartPose {
+  private static place(position: Vector, rotation: Vector, scale: number, spin = 0, turn: [number, number] = [0, 0], side = false): CartPose {
     const toCart = position.map((value, axis) => value - CAMERA[axis]) as Vector;
     const distance = Math.hypot(...toCart);
     const theta = Math.atan2(-toCart[0], -toCart[2]) / DEGREES;
@@ -320,8 +324,9 @@ export class CartStage {
     return {
       x: -50 * toCart[0] / (toCart[2] * TAN_HALF_FOV),
       y: -50 * toCart[1] / (toCart[2] * TAN_HALF_FOV),
-      depth: distance,
-      orbit: `${theta.toFixed(2)}deg ${phi.toFixed(2)}deg ${(100 * BOX / diameter).toFixed(1)}%`,
+      box: side ? SIDE_BOX : BOX,
+      fov: side ? `${2 * SIDE_HALF_FOV}rad` : "20deg",
+      orbit: `${theta.toFixed(2)}deg ${phi.toFixed(2)}deg ${(100 * BOX * (side ? SIDE_DISTANCE : 1) / diameter).toFixed(1)}%`,
       orientation: CartStage.orientation(rotation, spin, turn),
     };
   }
