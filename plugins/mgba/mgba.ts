@@ -102,7 +102,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{ qt: { videoSync: boole
         argv: [gamePath],
         isolate: true,
         hooks: { graphics: ["opengl"], input: ["sdl3"] },
-        surfaces: [{ index: 0, pattern: "mGBA", }],
+        surfaces: [{ index: 0, resolution: [240, 160], pattern: "mGBA", }],
     };
 };
 

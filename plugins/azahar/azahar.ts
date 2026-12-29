@@ -271,7 +271,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
                 },
             },
             hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, input: androidInput, channel }] },
-            surfaces: [{ index: 0 }, { index: 1 }],
+            surfaces: [{ index: 0, resolution: [400, 240] }, { index: 1, resolution: [320, 240] }],
             quickResume,
         };
     }
@@ -305,7 +305,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
             ["TMP", fs.path("/User/Temp")]],
         isolate: true,
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl2"], scripts: [qtDialogs, { script: actionHooks, channel }] },
-        surfaces: [{ index: 0, pattern: "^Azahar [^|]*\\| [^|]*$" }, { index: 1, pattern: "\\| Secondary Window$" }],
+        surfaces: [{ index: 0, resolution: [400, 240], pattern: "^Azahar [^|]*\\| [^|]*$" }, { index: 1, resolution: [320, 240], pattern: "\\| Secondary Window$" }],
         quickResume,
     };
 };

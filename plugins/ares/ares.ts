@@ -135,7 +135,7 @@ export const onLaunch = async (args: LaunchArgs) => {
             ["TMP", fs.path("/User/Temp")]],
         isolate: true,
         hooks: { graphics: [isMacos ? "metal" : "opengl"], input: ["sdl3"] },
-        surfaces: [isMacos || isLinux ? { index: 0 } : { index: 0, pattern: "ares" }],
+        surfaces: [{ index: 0, resolution: system.resolution, pattern: isMacos || isLinux ? undefined : "ares" }],
     };
 };
 

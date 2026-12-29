@@ -38,7 +38,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs) => {
             ["TMP", fs.path("/User/Temp")]],
         isolate: true,
         hooks: { graphics: ["d3d11"], input: ["xinput"] },
-        surfaces: [{ index: 0, pattern: "Felix" }],
+        surfaces: [{ index: 0, resolution: [160, 102], pattern: "Felix" }],
     };
 };
 

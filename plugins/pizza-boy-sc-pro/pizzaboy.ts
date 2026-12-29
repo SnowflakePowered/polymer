@@ -90,7 +90,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
         command,
         intent: { activity: "it.dbtecno.pizzaboyscpro.MainActivity", extras: { rom_uri: `content://gg.polymer.frontend.documents/document/${encodeURIComponent(game)}` } },
         hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
-        surfaces: [{ index: 0 }],
+        surfaces: [{ index: 0, resolution: args.console === "SEGA_GG" ? [160, 144] : args.console === "SEGA_SMS" ? [256, 192] : [320, 224] }],
         quickResume,
     };
 };

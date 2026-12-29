@@ -81,7 +81,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
             data: `content://gg.polymer.frontend.documents/document/${encodeURIComponent(game)}`,
         },
         hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
-        surfaces: [{ index: 0 }],
+        surfaces: [{ index: 0, resolution: args.console === "NINTENDO_GBA" ? [240, 160] : [160, 144] }],
     };
 };
 

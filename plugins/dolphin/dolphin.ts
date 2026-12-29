@@ -615,7 +615,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
             },
             hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, input: androidInput, channel }] },
             controllerTopology,
-            surfaces: [{ index: 0, pattern: "Dolphin" }],
+            surfaces: [{ index: 0, resolution: [640, 528], pattern: "Dolphin" }],
             quickResume,
         };
     }
@@ -645,6 +645,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
         surfaces: [
             {
                 index: 0,
+                resolution: [640, 528],
                 pattern: "Dolphin",
             },
         ],

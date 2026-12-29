@@ -240,7 +240,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
         command: fs.path("/ARMSX2.apk"),
         intent: { activity: "com.armsx2.Main", extras: { path: game } },
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, input: androidInput, channel }] },
-        surfaces: [{ index: 0 }],
+        surfaces: [{ index: 0, resolution: [640, 448] }],
         quickResume,
     };
 };

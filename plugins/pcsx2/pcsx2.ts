@@ -359,7 +359,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: [qtDialogs, { script: actionHooks, channel: script }] },
         
         surfaces: [
-            { index: 0 },
+            { index: 0, resolution: [640, 448] },
         ],
         quickResume,
     };
