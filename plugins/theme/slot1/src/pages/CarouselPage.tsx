@@ -119,7 +119,7 @@ function PlatformModels() {
   </div>;
 }
 
-function Cart(props: { slot: number; game: LibraryEntry; position: () => number; spacing: Spacing; entry: number | null; time: () => number; turn: () => [number, number]; selected: boolean }) {
+function Cart(props: { slot: number; game: LibraryEntry; position: () => number; spacing: Spacing; entry: number | null; parked: boolean; time: () => number; turn: () => [number, number]; selected: boolean }) {
   const shell = useShell();
   const label = CartStage.label(shell.library, () => props.game);
   const model = createMemo(() => CartStage.model(props.game.platform, label()));
@@ -129,6 +129,7 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
     const start = inserted();
     if (start !== undefined && shell.download()) return CartStage.downloading(props.game.platform, props.time());
     if (start !== undefined) return CartStage.inserting(props.game.platform, start, props.time() - start);
+    if (props.parked) return CartStage.pose(props.slot - props.position(), 0, undefined, { layout: 1, selected: 1 });
     return CartStage.pose(props.slot - props.position(), props.selected ? props.time() : 0, props.selected ? props.turn() : undefined, props.spacing, props.entry ?? 0);
   });
   const orbit = createMemo(() => pose().orbit);
@@ -138,7 +139,7 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
   const size = createMemo(() => `${pixels().toFixed(1)}px`);
   const margin = createMemo(() => `${(-pixels() / 2).toFixed(1)}px`);
   const layer = createMemo(() => String(200 - Math.round(Math.abs(props.slot - props.position()) * 10)));
-  const opacity = createMemo(() => props.entry === null || label().pending ? 0 : 1);
+  const opacity = createMemo(() => props.parked || props.entry === null || label().pending ? 0 : 1);
   return <model-viewer class="sk-cart" src={model().src} {...CartStage.bindings(model(), label(), CartStage.look(props.game.path))} field-of-view={pose().fov}
     camera-orbit={orbit()} orientation={orientation()} style={{ transform: transform(), opacity: opacity(), "z-index": layer(), width: size(), height: size(), "margin-left": margin(), "margin-top": margin() }} />;
 }
@@ -229,7 +230,8 @@ export function CarouselPage() {
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   });
-  const radius = createMemo(() => compact() ? Math.min(7, Math.floor((aspect() * 50 + 20) / 17.9 - 0.2)) : 2);
+  const ready = createMemo(() => entry() === 0.6);
+  const radius = createMemo(() => compact() || ready() ? Math.min(7, Math.floor((aspect() * 50 + 20) / 17.9 - 0.2)) : 2);
   const slots = createMemo(() => {
     const capacity = 2 * radius() + 1;
     const visible = shell.state.appearance.duplicateFill && count() ? capacity : Math.min(count(), capacity);
@@ -308,7 +310,8 @@ export function CarouselPage() {
       event.currentTarget.setPointerCapture(event.pointerId);
     }} onPointerMove={slide} onPointerUp={release} onPointerCancel={() => { drag = undefined; }}>
       <For each={slots()}>{slot => <Show when={games()[wrap(slot, count())]}>{game =>
-        <Cart slot={slot} game={game()} position={position} spacing={packing()} entry={entry()} time={time} turn={turn} selected={slot === target()} />
+        <Cart slot={slot} game={game()} position={position} spacing={packing()} entry={entry()} parked={!compact() && Math.abs(slot - center()) > 2}
+          time={time} turn={turn} selected={slot === target()} />
       }</Show>}</For>
     </div>
     <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : shell.state.games.length ? "Manage hidden games in Settings → Library." : "Add a library folder in Settings to begin!"}</p>}>{game =>
