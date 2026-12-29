@@ -1,6 +1,6 @@
 use super::*;
 use actix::{Handler, Message};
-use polymer_pluginhost::controller::{ControllerActor, ControllerSession};
+use polymer_pluginhost::controller::{ControllerActor, ControllerSession, SurfaceResolution};
 
 impl GameHost {
     fn open_session(&self) -> Result<(&ActivePresentation, &ControllerSession), String> {
@@ -51,6 +51,14 @@ impl GameHost {
         timeout: std::time::Duration,
     ) -> Result<Option<PendingReply<PauseResume>>, String> {
         Ok(self.send_optional(PauseResume { state, timeout }))
+    }
+
+    pub fn surface_resolution(
+        &self,
+        index: u32,
+    ) -> Result<PendingReply<SurfaceResolution>, String> {
+        let (_, session) = self.open_session()?;
+        Ok(Box::pin(session.send(SurfaceResolution(index))))
     }
 
     pub fn change_disc(&self, index: u32) -> Result<PendingReply<DiscChange>, String> {

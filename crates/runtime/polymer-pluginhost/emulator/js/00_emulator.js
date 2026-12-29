@@ -92,12 +92,19 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
   const stateResume = typeof onStateResume === "function";
   const quit = typeof onQuit === "function";
   const saveCheckpoint = typeof onSaveCheckpoint === "function";
+  const resolutions = new Map();
+  const surfaces = result?.surfaces?.map(surface => {
+    if (typeof surface.resolution !== "function") return surface;
+    resolutions.set(surface.index, surface.resolution);
+    return { ...surface, resolution: undefined, dynamicResolution: true };
+  });
 
   if (controllerChanges || pauseResume || stateSave || stateResume || quit || discChanges
-    || saveCheckpoint) {
+    || saveCheckpoint || resolutions.size) {
     Object.defineProperty(globalThis, "__polymerActiveEmulator", {
       value: Object.freeze({
         actions,
+        resolutions,
         controllerReceiver,
         onControllerChanged,
         pauseReceiver,
@@ -137,7 +144,8 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
     return `(${script})(Hook, ${channel === undefined ? "undefined" : `Hook.channel(${channel})`}, ${JSON.stringify(kwargs)});`;
   });
   return {
-    result: result?.hooks ? { ...result, hooks: { ...result.hooks, scripts } } : result,
+    result: result?.hooks ? { ...result, surfaces, hooks: { ...result.hooks, scripts } } : result,
+    dynamicResolution: resolutions.size > 0,
     configuration,
     controllerChanges,
     pauseResume,
@@ -167,6 +175,15 @@ async function controllerChanged(inputTopology, previousTopology) {
     : undefined;
   __polymerFilesystem.refreshConfigurations();
   return result?.controllerTopology ?? inputTopology;
+}
+
+async function surfaceResolution(index) {
+  const size = await globalThis.__polymerActiveEmulator?.resolutions.get(index)?.();
+  if (size == null) return null;
+  if (!Array.isArray(size) || size.length !== 2 || !size.every(n => Number.isInteger(n) && n > 0 && n <= 4096)) {
+    throw new RangeError("Expected a surface resolution of [width, height] in 1..4096");
+  }
+  return [...size];
 }
 
 async function pauseResume(pauseState) {
@@ -251,6 +268,7 @@ Object.defineProperty(globalThis, "__polymerEmulator", {
     EmulatorNotInstalledError,
     launch,
     controllerChanged,
+    surfaceResolution,
     pauseResume,
     stateAction,
     discChange,

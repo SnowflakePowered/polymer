@@ -217,6 +217,11 @@ pub trait PolymerHost: Send + Sync {
         pause: bool,
         timeout: Duration,
     ) -> ApiFuture<Result<(), String>>;
+    fn emulator_surface_resolution(
+        &self,
+        token: InstanceToken,
+        index: u32,
+    ) -> ApiFuture<Result<Option<[u32; 2]>, String>>;
     fn emulator_change_disc(
         &self,
         token: InstanceToken,
@@ -452,6 +457,10 @@ host_ops! {
     #[op2(fast)]
     fn op_emulator_input(token: u32, active: bool) = emulator_input(InstanceToken(token), active);
     #[op2]
+    #[serde]
+    async fn op_emulator_surface_resolution(token: u32, index: u32) -> [Option<[u32; 2]>] =
+        emulator_surface_resolution(InstanceToken(token), index);
+    #[op2]
     async fn op_emulator_change_disc(token: u32, index: u32) -> [()] =
         emulator_change_disc(InstanceToken(token), index);
     #[op2]
@@ -628,6 +637,7 @@ deno_core::extension!(
         op_emulator_text_input,
         op_emulator_input,
         op_emulator_pause_state,
+        op_emulator_surface_resolution,
         op_emulator_change_disc,
         op_emulator_state_action,
         op_input_configure,

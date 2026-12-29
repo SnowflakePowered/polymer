@@ -2,6 +2,10 @@ use actix::Message;
 use std::time::Duration;
 
 #[derive(Message)]
+#[rtype(result = "Result<Option<[u32; 2]>, String>")]
+pub struct SurfaceResolution(pub u32);
+
+#[derive(Message)]
 #[rtype(result = "Result<bool, String>")]
 pub struct SaveCheckpoint {
     pub request: SaveCheckpointRequest,

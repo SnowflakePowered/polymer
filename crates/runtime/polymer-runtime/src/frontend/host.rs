@@ -809,6 +809,18 @@ impl PolymerHost for FrontendServices {
         );
     }
 
+    fn emulator_surface_resolution(
+        &self,
+        token: InstanceToken,
+        index: u32,
+    ) -> ApiFuture<Result<Option<[u32; 2]>, String>> {
+        self.commands.request(
+            |recipients| &recipients.emulator.surface_resolution,
+            emulator::SurfaceResolution { token, index },
+            "emulator host is unavailable",
+        )
+    }
+
     fn emulator_change_disc(
         &self,
         token: InstanceToken,

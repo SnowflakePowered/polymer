@@ -1,6 +1,19 @@
 use super::{GuiState, StateActor};
 use actix::{AtomicResponse, Context, Handler, WrapFuture};
-use polymer_runtime::frontend::emulator::{ChangeDisc, Close, StateAction};
+use polymer_runtime::frontend::emulator::{ChangeDisc, Close, StateAction, SurfaceResolution};
+
+impl Handler<SurfaceResolution> for StateActor {
+    type Result = actix::ResponseFuture<Result<Option<[u32; 2]>, String>>;
+    fn handle(&mut self, message: SurfaceResolution, _: &mut Context<Self>) -> Self::Result {
+        let response = self.state.with_active(message.token, |state| {
+            state.game_host.surface_resolution(message.index)
+        });
+        Box::pin(async move {
+            GuiState::await_reply(response?, "emulator plugin session during resolution query")
+                .await
+        })
+    }
+}
 
 impl Handler<ChangeDisc> for StateActor {
     type Result = AtomicResponse<Self, Result<(), String>>;

@@ -227,6 +227,8 @@ export type InputSourceSelector = import("@polymer-fe/types").InputSourceSelecto
 export type ControllerDevice = import("@polymer-fe/types").ControllerDevice;
 export type ControllerMapping = import("@polymer-fe/types").ControllerMapping;
 export type ControllerTopology = import("@polymer-fe/types").ControllerTopology;
+export type Resolution = import("@polymer-fe/types").Resolution;
+export type EmulatorSurface = import("@polymer-fe/types").EmulatorSurface;
 export type GraphicsHook = import("@polymer-fe/types").GraphicsHook;
 export type InputHook = import("@polymer-fe/types").InputHook;
 
