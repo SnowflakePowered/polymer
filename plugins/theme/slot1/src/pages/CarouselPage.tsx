@@ -83,6 +83,24 @@ function PlatformSelect() {
 
 function PlatformModels() {
   const shell = useShell();
+  createEffect(() => shell.state.platform, platform => {
+    if (!platform) return;
+    const timer = setTimeout(() => {
+      const { platforms, selected, search } = shell.state;
+      const index = platforms.indexOf(platform);
+      if (index < 0 || search) return;
+      for (const offset of [-1, 1]) {
+        const id = platforms[wrap(index + offset, platforms.length)];
+        if (id === platform || id === "Favorites") continue;
+        void window.Polymer.library.games.list({ platforms: [id], sort: "title", offset: selected[id] ?? 0, limit: 1, metadataKeys: [] })
+          .then(({ games }) => {
+            const path = games[0]?.launchables[0]?.uri;
+            if (path) return shell.library.showcase(path);
+          }).catch(() => {});
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  });
   const models = createMemo(() => {
     const { platforms, platform } = shell.state;
     const index = platforms.indexOf(platform ?? "");
