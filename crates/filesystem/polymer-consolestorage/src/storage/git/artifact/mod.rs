@@ -38,7 +38,10 @@ impl<'r> ArtifactRepository<'r> {
             .map_err(|error| Error::git("read artifact tree", error))
     }
 
-    fn trees(&self, root: &gix::Tree<'r>) -> Result<Vec<(String, ArtifactTree<'r>)>, Error> {
+    pub(super) fn trees(
+        &self,
+        root: &gix::Tree<'r>,
+    ) -> Result<Vec<(String, ArtifactTree<'r>)>, Error> {
         let Some(artifacts) = root
             .lookup_entry_by_path("meta/artifacts")
             .map_err(|error| Error::git("lookup artifacts", error))?

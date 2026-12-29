@@ -34,6 +34,30 @@ impl ComponentHistory<'_> {
         &self,
     ) -> Result<Vec<(ArtifactComponent, ArtifactSummary)>, Error> {
         self.recover()?;
+        let reference = self.storage.ref_name();
+        let root = GitVolumeStorage::root_tree(self.repo, GitOps::tip(self.repo, &reference)?)?;
+        let repository = ArtifactRepository::new(self.repo, &reference);
+        let mut components = BTreeMap::new();
+        for (name, tip) in self.heads()? {
+            let tree = GitVolumeStorage::root_tree(self.repo, Some(tip))?;
+            let component = self.read_metadata::<ArtifactComponent>(&tree, "meta/component")?;
+            self.check_selection(&root, &name, tip, &component)?;
+            if self.composer()?.includes_ancestors(&component) {
+                return self.historical_components();
+            }
+            let artifacts = repository.trees(&tree)?;
+            let [(_, artifact)] = artifacts.as_slice() else {
+                return Err(Error::HistoryConflict(
+                    "component revision must contain one artifact".into(),
+                ));
+            };
+            let summary = artifact.summary()?;
+            components.insert(summary.id.clone(), (component, summary));
+        }
+        Ok(components.into_values().collect())
+    }
+
+    fn historical_components(&self) -> Result<Vec<(ArtifactComponent, ArtifactSummary)>, Error> {
         let contributions = self.contributions(&self.states()?)?;
         Ok(contributions
             .into_iter()

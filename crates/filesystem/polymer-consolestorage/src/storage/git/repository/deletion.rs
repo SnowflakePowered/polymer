@@ -13,6 +13,7 @@ impl StorageKind {
 impl PlatformRepository {
     pub fn delete(&self, kind: StorageKind, id: Uuid) -> Result<(), Error> {
         let _guard = self.0.operation.lock();
+        *self.volume(kind, id).inner.cache_ready.lock() = false;
         let repo = self.0.repository.to_thread_local();
         let marker = kind.deletion_ref(id);
         if GitOps::tip(&repo, &marker)?.is_none() {
