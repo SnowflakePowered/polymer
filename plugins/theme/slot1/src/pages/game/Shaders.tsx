@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { platformName, useShell } from "../../app/shell";
@@ -6,6 +6,7 @@ import { ActionButton, Dialog, Row } from "../../ui/controls";
 import { Keyboard } from "./Keyboard";
 
 type Selection = { category: string } | { query: string };
+const PAGE_SIZE = 30;
 
 export function Shaders() {
   const shell = useShell();
@@ -43,18 +44,21 @@ export function Shaders() {
       onFinish={(result, text) => { setTyping(false); if (result === "submit" && text.trim()) select({ query: text.trim() }); }} /></Show>
     <Show when={selection()} keyed>{choice => {
       const back = () => select(undefined);
-      const [limit, setLimit] = createSignal(30);
+      const [limit, setLimit] = createSignal(PAGE_SIZE);
       const [results] = createResource(() => "query" in choice
         ? PlatformShaders.search(choice.query, 0xffffffff)
         : library().filter(entry => entry.category.split("/")[0] === choice.category), { initialValue: [] });
-      return <Dialog open title={busy() ? "Applying…" : "query" in choice ? choice.query : choice.category || "Other"} onClose={back}
+      createEffect(() => results().length && limit(), count => {
+        if (count) requestAnimationFrame(() => document.querySelectorAll<HTMLElement>(".sk-shader-results .sk-row")[count - PAGE_SIZE]?.focus());
+      });
+      return <Dialog open class="sk-shader-results" title={busy() ? "Applying…" : "query" in choice ? choice.query : choice.category || "Other"} onClose={back}
         buttons={<ActionButton action="back" label="Back" focusable onClick={back} />}>
         <Show when={!results().length}><p>{results.loading ? "Searching…" : results.error?.message ?? "No matching shaders."}</p></Show>
         <For each={results().slice(0, limit())}>{entry =>
           <Row caption={entry.category} label={entry.name} icon={entry.relativePath === shader().preset ? "palette" : undefined}
             onActivate={() => void update(() => shell.shaders.apply(entry))} />
         }</For>
-        <Show when={results().length > limit()}><ActionButton label="Show more" focusable onClick={() => setLimit(limit() + 30)} /></Show>
+        <Show when={results().length > limit()}><ActionButton label="Show more" focusable onClick={() => setLimit(limit() + PAGE_SIZE)} /></Show>
       </Dialog>;
     }}</Show>
   </>;
