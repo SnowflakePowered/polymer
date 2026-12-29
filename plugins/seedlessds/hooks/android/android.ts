@@ -23,6 +23,7 @@ export function android(hook: HookApi, channel: HookChannel | undefined, { input
         const stacked = height >= width || height >= STACKED_HEIGHT * java.field(metrics, "density", "F");
         const screen = Math.min(stacked ? width : width / 2, (stacked ? height / 2 : height) * 4 / 3);
         return {
+            stacked,
             x: stacked ? (width - screen) / 2 / width : 0.5,
             y: stacked ? screen * 0.75 / height : (height - screen * 0.75) / 2 / height,
             width: screen / width,
@@ -48,6 +49,7 @@ export function android(hook: HookApi, channel: HookChannel | undefined, { input
     }, input);
 
     channel?.handle((request) => {
+        if (request[0] === 0) return new Uint8Array([measure().stacked ? 1 : 0]);
         const { paused, save, saved, load } = JSON.parse(String.fromCharCode(...request));
         let done = true;
         if (save !== undefined) done = java.call(NATIVE, "stateSave", "(IZ)Z", save, false);

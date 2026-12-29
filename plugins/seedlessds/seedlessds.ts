@@ -33,6 +33,12 @@ class SeedlessDs {
         return (await script.request(new TextEncoder().encode(JSON.stringify(message))))[0] === 1;
     }
 
+    static async resolution() {
+        if (!script) return undefined;
+        const [stacked] = await script.request(new Uint8Array([0]));
+        return stacked ? [256, 384] as const : [512, 192] as const;
+    }
+
     static slot(slot: number): number {
         if (!Number.isInteger(slot) || slot < 0 || slot >= QUICK_RESUME_SLOT) {
             throw new RangeError(`SeedlessDS save-state slot ${slot} is outside the supported range`);
@@ -138,7 +144,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
             extras: { rom_path: game, load_slot: quickResume ? RESUME_SLOT : -1 },
         },
         hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
-        surfaces: [{ index: 0 }],
+        surfaces: [{ index: 0, resolution: SeedlessDs.resolution }],
         quickResume,
     };
 };
