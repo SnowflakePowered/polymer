@@ -78,6 +78,8 @@ pub use polymer_protocol::{GraphicsHook, Hooks, InputHook};
 #[serde(rename_all = "camelCase")]
 pub struct TrackedSurface {
     pub index: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<[u32; 2]>,
     #[serde(default)]
     pub rotation: i32,
     #[serde(default)]

@@ -6,6 +6,7 @@ import type { LibraryLaunchable } from "./library";
 
 export type TrackedSurface = {
   index: number;
+  resolution?: Resolution;
   rotation: number;
   selector?: string;
   attach: HTMLTrackedSurfaceElement;
@@ -13,6 +14,7 @@ export type TrackedSurface = {
 
 export type EmulatorSurface = {
   index: number;
+  resolution?: Resolution;
   pattern?: string;
   rotation?: number;
 };
