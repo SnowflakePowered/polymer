@@ -129,18 +129,19 @@ function Cart(props: { slot: number; game: LibraryEntry; position: () => number;
     const start = inserted();
     if (start !== undefined && shell.download()) return CartStage.downloading(props.game.platform, props.time());
     if (start !== undefined) return CartStage.inserting(props.game.platform, start, props.time() - start);
-    if (props.parked) return CartStage.pose(props.slot - props.position(), 0, undefined, { layout: 1, selected: 1 });
-    return CartStage.pose(props.slot - props.position(), props.selected ? props.time() : 0, props.selected ? props.turn() : undefined, props.spacing, props.entry ?? 0);
+    const offset = props.slot - props.position();
+    if (props.parked) return CartStage.pose(offset, 0, undefined, { layout: 1, selected: 1 });
+    return CartStage.pose(offset, Math.abs(offset) < 0.5 ? props.time() : 0, props.selected ? props.turn() : undefined, props.spacing, props.entry ?? 0);
   });
   const orbit = createMemo(() => pose().orbit);
   const orientation = createMemo(() => pose().orientation);
-  const transform = createMemo(() => `translate(${(pose().x * shell.state.unit).toFixed(1)}px, ${(pose().y * shell.state.unit).toFixed(1)}px) scale(${1 / CartStage.density})`);
-  const pixels = createMemo(() => pose().box * shell.state.unit * CartStage.density);
+  const transform = createMemo(() => `translate(${(pose().x * shell.state.unit).toFixed(1)}px, ${(pose().y * shell.state.unit).toFixed(1)}px) scale(${(pose().zoom / CartStage.density).toFixed(5)})`);
+  const pixels = createMemo(() => CartStage.box * shell.state.unit * CartStage.density);
   const size = createMemo(() => `${pixels().toFixed(1)}px`);
   const margin = createMemo(() => `${(-pixels() / 2).toFixed(1)}px`);
   const layer = createMemo(() => String(200 - Math.round(Math.abs(props.slot - props.position()) * 10)));
   const opacity = createMemo(() => props.parked || props.entry === null || label().pending ? 0 : 1);
-  return <model-viewer class="sk-cart" src={model().src} {...CartStage.bindings(model(), label(), CartStage.look(props.game.path))} field-of-view={pose().fov}
+  return <model-viewer class="sk-cart" src={model().src} {...CartStage.bindings(model(), label(), CartStage.look(props.game.path))} field-of-view="20deg"
     camera-orbit={orbit()} orientation={orientation()} style={{ transform: transform(), opacity: opacity(), "z-index": layer(), width: size(), height: size(), "margin-left": margin(), "margin-top": margin() }} />;
 }
 
@@ -232,11 +233,16 @@ export function CarouselPage() {
   });
   const ready = createMemo(() => entry() === 0.6);
   const radius = createMemo(() => compact() || ready() ? Math.min(7, Math.floor((aspect() * 50 + 20) / 17.9 - 0.2)) : 2);
-  const slots = createMemo(() => {
+  const pool = createMemo(() => {
     const capacity = 2 * radius() + 1;
     const visible = shell.state.appearance.duplicateFill && count() ? capacity : Math.min(count(), capacity);
-    return Array.from({ length: visible }, (_, i) => center() + i - Math.floor(visible / 2));
+    return Array.from({ length: visible }, (_, i) => i);
   });
+  const slot = (index: number) => {
+    const length = pool().length;
+    const first = center() - Math.floor(length / 2);
+    return first + wrap(index - first, length);
+  };
   const move = (step: number) => {
     if (!count()) return;
     setEntered(-1);
@@ -264,7 +270,7 @@ export function CarouselPage() {
     const unit = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
     if (!drag.axis && Math.max(Math.abs(dx), Math.abs(dy)) < 24 * unit) return;
     drag.axis ??= Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-    if (drag.axis === "y" || slots().length < 2) return;
+    if (drag.axis === "y" || pool().length < 2) return;
     setEntered(-1);
     const next = drag.offset + dx / (unit * (compact() ? 130 : 180));
     setPosition(next);
@@ -277,7 +283,7 @@ export function CarouselPage() {
     if (axis === "y" && Math.abs(y - event.clientY) > 0.08 * window.innerHeight) setCompact(y > event.clientY);
     if (axis || !count()) return;
     const dx = (x - window.innerWidth / 2) / shell.state.unit;
-    const nearest = slots().reduce((best, slot) => {
+    const nearest = pool().map(slot).reduce((best, slot) => {
       const distance = (i: number) => Math.abs(CartStage.pose(i - position(), 0, undefined, packing()).x - dx);
       return distance(slot) < distance(best) ? slot : best;
     });
@@ -309,10 +315,14 @@ export function CarouselPage() {
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: target() };
       event.currentTarget.setPointerCapture(event.pointerId);
     }} onPointerMove={slide} onPointerUp={release} onPointerCancel={() => { drag = undefined; }}>
-      <For each={slots()}>{slot => <Show when={games()[wrap(slot, count())]}>{game =>
-        <Cart slot={slot} game={game()} position={position} spacing={packing()} entry={entry()} parked={!compact() && Math.abs(slot - center()) > 2}
-          time={time} turn={turn} selected={slot === target()} />
-      }</Show>}</For>
+      <For each={pool()}>{index => {
+        const current = createMemo(() => slot(index));
+        const game = createMemo(() => games()[wrap(current(), count())]);
+        return <Show when={game()}>{item =>
+          <Cart slot={current()} game={item()} position={position} spacing={packing()} entry={entry()} parked={!compact() && Math.abs(current() - center()) > 2}
+            time={time} turn={turn} selected={current() === target()} />
+        }</Show>;
+      }}</For>
     </div>
     <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : shell.state.games.length ? "Manage hidden games in Settings → Library." : "Add a library folder in Settings to begin!"}</p>}>{game =>
       <div class="sk-focus">
