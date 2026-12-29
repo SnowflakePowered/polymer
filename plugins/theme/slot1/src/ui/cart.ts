@@ -251,7 +251,7 @@ export class CartStage {
       position[1] += Math.sin(time * 2.5) * 0.08 * weight;
       rotation = rotation.map((angle, axis) => angle + (wobble[axis] - SELECTED_ROTATION[axis]) * weight) as Vector;
     }
-    return CartStage.place(position, rotation, scale, 0, turn, weight === 0);
+    return CartStage.place(position, rotation, scale, 0, turn, weight === 0, outer && entry >= 0.6 ? packed : position);
   }
 
   private static packedSide(socket: number, weight: number): [Vector, number] {
@@ -315,15 +315,15 @@ export class CartStage {
     return SELECTED_ROTATION.map((angle, axis) => angle + wobble[axis]) as Vector;
   }
 
-  private static place(position: Vector, rotation: Vector, scale: number, spin = 0, turn: [number, number] = [0, 0], side = false): CartPose {
-    const toCart = position.map((value, axis) => value - CAMERA[axis]) as Vector;
+  private static place(position: Vector, rotation: Vector, scale: number, spin = 0, turn: [number, number] = [0, 0], side = false, cameraTarget = position): CartPose {
+    const toCart = cameraTarget.map((value, axis) => value - CAMERA[axis]) as Vector;
     const distance = Math.hypot(...toCart);
     const theta = Math.atan2(-toCart[0], -toCart[2]) / DEGREES;
     const phi = Math.acos(-toCart[1] / distance) / DEGREES;
     const diameter = 100 * SIZE * scale / distance;
     return {
-      x: -50 * toCart[0] / (toCart[2] * TAN_HALF_FOV),
-      y: -50 * toCart[1] / (toCart[2] * TAN_HALF_FOV),
+      x: -50 * (position[0] - CAMERA[0]) / ((position[2] - CAMERA[2]) * TAN_HALF_FOV),
+      y: -50 * (position[1] - CAMERA[1]) / ((position[2] - CAMERA[2]) * TAN_HALF_FOV),
       box: side ? SIDE_BOX : BOX,
       fov: side ? `${2 * SIDE_HALF_FOV}rad` : "20deg",
       orbit: `${theta.toFixed(2)}deg ${phi.toFixed(2)}deg ${(100 * BOX * (side ? SIDE_DISTANCE : 1) / diameter).toFixed(1)}%`,
