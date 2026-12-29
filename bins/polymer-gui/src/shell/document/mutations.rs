@@ -225,6 +225,16 @@ impl ShellDocument {
         self.mark_structure_changed();
     }
 
+    pub(crate) fn release_detached(&mut self, id: NodeId) {
+        let document = self.document.as_mut();
+        let Some(node) = document.get_node(id) else {
+            return;
+        };
+        if node.parent.is_none() && !matches!(node.data, NodeData::Document(_)) {
+            document.mutate().remove_and_drop_node(id);
+        }
+    }
+
     pub(crate) fn remove_child(&mut self, parent: NodeId, child: NodeId) {
         self.detach_media(child);
         if self

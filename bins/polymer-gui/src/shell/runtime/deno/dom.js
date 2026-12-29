@@ -12,7 +12,8 @@
     const info = ops.op_dom_node_info(id);
     if (!info) return null;
     const node = makeNode(id, info);
-    wrappers.set(id, node);
+    if (!(node instanceof DocumentFragment)) wrappers.set(id, node);
+    if (info.parent) Node.link(node, nodeFor(info.parent));
     if (node instanceof HTMLTrackedSurfaceElement) registerPolymerSurface(node, id);
     return node;
   }
@@ -51,6 +52,16 @@
   }
 
   class Node extends EventTarget {
+    #owner = null;
+    #children;
+
+    static link(node, owner) {
+      if (node.#owner === owner) return;
+      node.#owner?.#children.delete(node);
+      node.#owner = owner;
+      if (owner) (owner.#children ??= new Set()).add(node);
+    }
+
     constructor(id) {
       super();
       this.__id = id;
@@ -121,6 +132,7 @@
       }
       adoptInto(this, child);
       ops.op_dom_append_child(this.__id, child.__id);
+      Node.link(child, this);
       notifyMutation(this, { type: "childList", addedNodes: [child], removedNodes: [] });
       return child;
     }
@@ -138,6 +150,7 @@
       }
       adoptInto(this, child);
       ops.op_dom_insert_before(this.__id, child.__id, before.__id);
+      Node.link(child, this);
       notifyMutation(this, { type: "childList", addedNodes: [child], removedNodes: [] });
       return child;
     }
@@ -147,6 +160,7 @@
         throw new DOMException("The node is not a child", "NotFoundError");
       }
       ops.op_dom_remove_child(this.__id, child.__id);
+      Node.link(child, null);
       notifyMutation(this, { type: "childList", addedNodes: [], removedNodes: [child] });
       return child;
     }
@@ -157,6 +171,8 @@
       const removed = this.childNodes.filter(child => !nodes.includes(child));
       for (const node of nodes) adoptInto(this, node);
       ops.op_dom_replace_children(this.__id, nodes.map(node => node.__id));
+      for (const child of removed) Node.link(child, null);
+      for (const child of nodes) Node.link(child, this);
       notifyMutation(this, { type: "childList", addedNodes: nodes, removedNodes: removed });
     }
 
@@ -234,7 +250,7 @@
   class DocumentFragment extends Node {
     constructor(id = ops.op_dom_create_fragment(0)) {
       super(id);
-      if (!wrappers.has(id)) wrappers.set(id, this);
+      wrappers.set(id, this);
     }
     get nodeType() { return 11; }
     get nodeName() { return "#document-fragment"; }
@@ -640,8 +656,11 @@
     }
 
     set innerHTML(value) {
+      const removedNodes = this.childNodes;
+      if (removedNodes.length) ops.op_dom_replace_children(this.__id, []);
+      for (const child of removedNodes) Node.link(child, null);
       ops.op_dom_set_inner_html(this.__id, String(value ?? ""));
-      notifyMutation(this, { type: "childList", addedNodes: this.childNodes, removedNodes: [] });
+      notifyMutation(this, { type: "childList", addedNodes: this.childNodes, removedNodes });
     }
   }
 
@@ -680,9 +699,17 @@
   class HTMLHeadElement extends HTMLElement {}
   class HTMLBodyElement extends HTMLElement {}
   class HTMLTemplateElement extends HTMLElement {
-    get content() { return nodeFor(ops.op_dom_template_content(this.__id)); }
+    get content() {
+      const content = nodeFor(ops.op_dom_template_content(this.__id));
+      if (content) Node.link(content, this);
+      return content;
+    }
     get innerHTML() { return this.content.textContent; }
-    set innerHTML(value) { ops.op_dom_set_inner_html(this.content.__id, String(value ?? "")); }
+    set innerHTML(value) {
+      const content = this.content;
+      content.replaceChildren();
+      ops.op_dom_set_inner_html(content.__id, String(value ?? ""));
+    }
   }
   class CharacterData extends Node {
     get data() {
