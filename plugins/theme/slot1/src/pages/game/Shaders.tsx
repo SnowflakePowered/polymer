@@ -19,9 +19,9 @@ export function Shaders() {
   const [typing, setTyping] = createSignal(false);
   const [sizing, setSizing] = createSignal<"list" | "custom">();
   const sizeLabel = (size: PlatformShader["inputSize"]) => {
-    if (size === "capture") return "Captured frame";
+    if (size === "capture") return "Native";
     if (size) return size.join(" × ");
-    return `Auto · ${shell.shaders.automaticInputSize()?.join(" × ") ?? "Captured frame"}`;
+    return `Auto · ${shell.shaders.automaticInputSize()?.join(" × ") ?? "Native"}`;
   };
   const setSize = (size: PlatformShader["inputSize"]) => {
     setSizing(undefined);
