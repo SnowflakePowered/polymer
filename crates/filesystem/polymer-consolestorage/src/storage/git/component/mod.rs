@@ -46,13 +46,13 @@ impl<'a> ComponentHistory<'a> {
         )
     }
 
-    fn states(&self) -> Result<Vec<ComponentState>, Error> {
+    fn heads(&self) -> Result<Vec<(String, gix::ObjectId)>, Error> {
         let prefix = self.prefix();
         let references = self
             .repo
             .references()
             .map_err(|error| Error::git("list component references", error))?;
-        let mut states = Vec::new();
+        let mut heads = Vec::new();
         for reference in references
             .all()
             .map_err(|error| Error::git("list component references", error))?
@@ -67,14 +67,17 @@ impl<'a> ComponentHistory<'a> {
                 .try_id()
                 .ok_or_else(|| Error::HistoryConflict("symbolic component reference".into()))?
                 .detach();
-            let state = self.state(name.clone(), tip)?;
-            if name != format!("{prefix}{}", TreeKey::new(&state.revision.component.id)) {
-                return Err(Error::HistoryConflict(
-                    "component reference does not match its root".into(),
-                ));
-            }
-            states.push(state);
+            heads.push((name, tip));
         }
+        Ok(heads)
+    }
+
+    fn states(&self) -> Result<Vec<ComponentState>, Error> {
+        let states = self
+            .heads()?
+            .into_iter()
+            .map(|(name, tip)| self.state(name, tip))
+            .collect::<Result<Vec<_>, _>>()?;
         let reference = self.storage.ref_name();
         let installed = ArtifactRepository::new(self.repo, &reference).records()?;
         let installed = installed
@@ -97,25 +100,38 @@ impl<'a> ComponentHistory<'a> {
         }
         let root = GitVolumeStorage::root_tree(self.repo, GitOps::tip(self.repo, &reference)?)?;
         for state in &states {
-            let path = format!(
-                "meta/resources/components/{}/head",
-                TreeKey::new(&state.revision.component.id)
-            );
-            let entry = root
-                .lookup_entry_by_path(&path)
-                .map_err(|error| Error::git("read component selection", error))?
-                .ok_or_else(|| Error::HistoryConflict("NAND has no component selection".into()))?;
-            let blob = self
-                .repo
-                .find_blob(entry.oid())
-                .map_err(|error| Error::git("read component selection", error))?;
-            if blob.data != state.tip.to_string().as_bytes() {
-                return Err(Error::HistoryConflict(
-                    "NAND component selection differs from its history".into(),
-                ));
-            }
+            self.check_selection(
+                &root,
+                &state.reference,
+                state.tip,
+                &state.revision.component,
+            )?;
         }
         Ok(states)
+    }
+
+    fn check_selection(
+        &self,
+        root: &gix::Tree<'_>,
+        name: &str,
+        tip: gix::ObjectId,
+        component: &ArtifactComponent,
+    ) -> Result<(), Error> {
+        let key = TreeKey::new(&component.id);
+        if name != format!("{}{key}", self.prefix()) {
+            return Err(Error::HistoryConflict(
+                "component reference does not match its root".into(),
+            ));
+        }
+        let path = format!("meta/resources/components/{key}/head");
+        let selected = GitOps::read_blob(root, &path, "read component selection")?
+            .ok_or_else(|| Error::HistoryConflict("NAND has no component selection".into()))?;
+        if selected != tip.to_string().as_bytes() {
+            return Err(Error::HistoryConflict(
+                "NAND component selection differs from its history".into(),
+            ));
+        }
+        Ok(())
     }
 
     fn clean_tip(&self) -> Result<gix::ObjectId, Error> {

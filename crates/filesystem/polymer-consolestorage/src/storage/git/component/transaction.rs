@@ -69,8 +69,8 @@ impl ComponentHistory<'_> {
             [old_tip, new_tip],
             "write component transaction commit",
         )?;
-        self.update_reference(&self.journal_ref(), None, Some(journal))?;
         *self.storage.inner.cache_ready.lock() = false;
+        self.update_reference(&self.journal_ref(), None, Some(journal))?;
         self.recover()
     }
 
@@ -131,7 +131,9 @@ impl ComponentHistory<'_> {
         *self.storage.inner.cache_ready.lock() = false;
         self.storage
             .refresh_checkout_locked(self.repo, Some(target))?;
-        self.update_reference(&name, Some(journal), None)
+        self.update_reference(&name, Some(journal), None)?;
+        *self.storage.inner.cache_ready.lock() = true;
+        Ok(())
     }
 
     fn recover_reference(&self, change: &ReferenceChange) -> Result<(), Error> {

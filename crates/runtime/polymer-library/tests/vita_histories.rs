@@ -218,6 +218,15 @@ async fn patch_revisions_restore_without_changing_base_or_dlc() {
     let history = registry.history(patch.id()).await.unwrap();
     assert_eq!(history.len(), 2);
     assert_eq!(history[0].artifact.version.as_deref(), Some("01.02"));
+    let game = polymer_consolestorage::savegame::Package::new(None, Some("PCSE00001".into()));
+    let addons = fixture.nand.addons(&game, &[]).await.unwrap();
+    assert_eq!(addons.len(), 2);
+    assert!(addons.iter().any(|entry| entry.id == addon.id()));
+    assert!(
+        addons
+            .iter()
+            .any(|entry| entry.id == patch.id() && entry.version.as_deref() == Some("01.02"))
+    );
     assert_eq!(registry.history(addon.id()).await.unwrap().len(), 1);
     assert_eq!(registry.history(base.id()).await.unwrap().len(), 1);
     registry
@@ -225,6 +234,12 @@ async fn patch_revisions_restore_without_changing_base_or_dlc() {
         .await
         .unwrap();
     assert_eq!(fixture.read("ux0/patch/PCSE00001/eboot.bin"), b"patch one");
+    let restored = fixture.nand.addons(&game, &[]).await.unwrap();
+    assert!(
+        restored
+            .iter()
+            .any(|entry| entry.id == patch.id() && entry.version.as_deref() == Some("01.01"))
+    );
     assert_eq!(
         fixture.read("ux0/patch/PCSE00001/obsolete.bin"),
         b"obsolete"

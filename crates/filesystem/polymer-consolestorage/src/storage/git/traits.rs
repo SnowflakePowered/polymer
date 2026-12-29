@@ -302,6 +302,7 @@ impl VolumeStorage for GitVolumeStorage {
         let mut state = self.inner.working.write();
         let tip = GitOps::tip(&repo, &self.ref_name())?.ok_or(Error::UnclaimedNand)?;
         self.refresh_checkout_locked(&repo, Some(tip))?;
+        *self.inner.cache_ready.lock() = true;
         *state = WorkingState::default();
         Ok(())
     }

@@ -274,7 +274,6 @@ impl GitVolumeStorage {
         let index = self.target_index(repo, &root)?;
         self.checkout_target(repo, &root, &index)?;
         self.write_index(index, &BTreeSet::new())?;
-        *self.inner.cache_ready.lock() = true;
         Ok(())
     }
 
@@ -441,16 +440,19 @@ impl GitVolumeStorage {
     }
 
     pub(super) fn ensure_checkout(&self) -> Result<(), Error> {
-        self.recover_components()?;
-        if *self.inner.cache_ready.lock() {
+        let components = self.has_component_histories();
+        if !components && *self.inner.cache_ready.lock() {
             return Ok(());
         }
         let _guard = self.inner.platform.0.operation.lock();
-        let mut ready = self.inner.cache_ready.lock();
-        if *ready {
+        if *self.inner.cache_ready.lock() {
             return Ok(());
         }
         let repo = self.inner.platform.repository().to_thread_local();
+        if components {
+            component::ComponentHistory::new(self, &repo).recover()?;
+        }
+        let mut ready = self.inner.cache_ready.lock();
         let tip = GitOps::tip(&repo, &self.ref_name())?;
         // Existing NAND checkouts are inspected by native installation checks and repaired only
         // through recover(). Opening one must never erase an interrupted write.
