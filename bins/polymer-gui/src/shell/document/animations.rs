@@ -58,9 +58,14 @@ impl Animations {
             .remaining
             .and_then(|ms| Duration::try_from_secs_f64(ms / 1000.).ok())
             .and_then(|time| start.checked_add(time));
-        let motion = playback
-            .motion
-            .filter(|_| cfg!(any(windows, target_os = "macos", target_os = "linux")));
+        let motion = playback.motion.filter(|_| {
+            cfg!(any(
+                windows,
+                target_os = "macos",
+                target_os = "linux",
+                target_os = "android"
+            ))
+        });
         let native = motion.is_some();
         self.0.insert(
             id,
@@ -103,6 +108,7 @@ impl Animations {
                     !frame.composition_groups.iter().any(|group| {
                         group.id == (TRANSFORM_GROUP | item.node.as_u64())
                             && group.blend == peniko::Mix::Normal
+                            && (!cfg!(target_os = "android") || group.projection.is_none())
                     })
                 })
             {

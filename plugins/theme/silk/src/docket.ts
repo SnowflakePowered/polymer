@@ -38,11 +38,12 @@ export class Docket {
     const size = list ? this.list : this.tile;
     const x = list ? this.column + (this.tile - size) / 2 : this.column + distance * (size + this.gap);
     const y = list ? this.listTop + distance * (size + this.listGap) : this.top;
+    button.style.visibility = list && (distance <= -1 || distance >= this.visible) ? "hidden" : "visible";
     button.style.setProperty("--cell", size + "px");
     button.style.setProperty("--inset", "0px");
     button.style.setProperty("--label", size * 0.12 + "px");
-    const scale = list || distance ? 1 : this.scale;
-    button.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
+    const scale = list ? 1 : 1 + (this.scale - 1) * Math.max(0, 1 - Math.abs(distance));
+    button.style.transform = "translateX(" + x + "px) translateY(" + y + "px) scale(" + scale + ")";
     return [x + size / 2, y + size / 2, size * scale / 2, 0];
   }
 }

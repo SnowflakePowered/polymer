@@ -9,6 +9,11 @@ export type OrderHost = Readonly<{
   failed(title: string, error: unknown): void;
 }>;
 
+export type OrderPage = MenuPage & {
+  readonly players: ReturnType<ControllerOrder["controllerAt"]>[];
+  readonly status: string;
+};
+
 export class OrderMenu {
   private order: ControllerOrder;
   private error = "";
@@ -25,10 +30,14 @@ export class OrderMenu {
   private readonly changed = () => this.host.refresh();
   private readonly failed = (event: Event) => this.fail((event as CustomEvent<unknown>).detail);
 
+  private get status() {
+    return this.error || (!this.order.session ? "Preparing controllers…" : this.order.discovering ? "Searching for controllers…" : "");
+  }
+
   private get text() {
     const { order } = this;
     const players = order.slots.map((index, position) => `Player ${position + 1}: ${order.controllerAt(index)?.name ?? "waiting"}`);
-    const status = this.error || (!order.session ? "Preparing controllers…" : order.discovering ? "Searching for controllers…" : "");
+    const status = this.status;
     return ["Press a button on each controller in the order players should join. Press any key to join with the keyboard.", "", ...players, ...status ? ["", status] : []].join("\n");
   }
 
@@ -51,13 +60,15 @@ export class OrderMenu {
     void this.order.commit().catch(error => this.host.failed("Controller order", error)).finally(() => this.order.dispose());
   }
 
-  page(): MenuPage {
+  page(): OrderPage {
     const menu = this;
     this.order.addEventListener("change", this.changed);
     this.order.addEventListener("error", this.failed);
     void this.order.start().catch(this.fail);
     return {
       title: "Controller order",
+      get players() { return menu.order.slots.map(index => menu.order.controllerAt(index)); },
+      get status() { return menu.status; },
       get text() { return menu.text; },
       get entries() { return menu.entries; },
       closed: () => menu.finish(),

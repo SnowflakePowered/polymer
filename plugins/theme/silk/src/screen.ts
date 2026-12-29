@@ -1,4 +1,5 @@
 import type { MenuCue, ShellScreen } from "@polymer-fe/theme-shell/menu";
+import type { Preferences } from "./preferences";
 import type { Cocoon } from "./theme";
 
 const effects = import.meta.glob<string>("./sounds/*.ogg", { eager: true, import: "default", query: "?url&no-inline" });
@@ -9,7 +10,7 @@ const cues: Record<MenuCue, string> = {
   delete: "flutterkey_delete", submit: "flutterkey_enter",
 };
 const fallback: Record<string, string> = {
-  folder_close: "back", launch: "game_launch", error: "notification",
+  folder_close: "back", log_scroll_tick: "navigate", launch: "game_launch", error: "notification",
 };
 const formats = ["ogg", "wav", "mp3", "m4a", "flac"];
 
@@ -23,11 +24,19 @@ export class Screen implements ShellScreen {
   private tracks: string[] = [];
   private track = 0;
   private suspended = false;
+  private focused = true;
   private musicLevel = 0;
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, private preferences: Preferences) {
     this.host.hidden = true;
     parent.append(this.host);
+    const onFocus = (event: Event) => {
+      if (event.target !== window) return;
+      this.focused = event.type === "focus";
+      this.background(this.suspended, this.musicLevel);
+    };
+    window.addEventListener("blur", onFocus);
+    window.addEventListener("focus", onFocus);
   }
 
   get width() { return window.innerWidth; }
@@ -60,7 +69,7 @@ export class Screen implements ShellScreen {
     const music = this.music;
     if (!music) return;
     music.volume = level * (this.theme?.number("music_volume", 1) ?? 1);
-    if (suspended || !music.volume) music.pause();
+    if (!this.focused || suspended || !music.volume) music.pause();
     else if (music.paused) void music.play().catch(error => console.warn("silk: music", error));
   }
 
@@ -86,18 +95,18 @@ export class Screen implements ShellScreen {
       this.host.append(music);
       this.background(this.suspended, this.musicLevel);
     }
-    for (const name of ["navigate", "select", "back", "folder_open"]) this.pool(name);
+    for (const name of ["navigate", "select", "back", "folder_open", "log_scroll_tick", "open_edit"]) this.pool(name);
   }
 
   private pool(name: string) {
     const key = fallback[name] ?? name;
     const url = this.theme?.asset("sounds/" + name, formats)
       ?? (key !== name ? this.theme?.asset("sounds/" + key, formats) : undefined)
-      ?? effects["./sounds/" + key + ".ogg"];
+      ?? effects["./sounds/" + name + ".ogg"] ?? effects["./sounds/" + key + ".ogg"];
     if (!url) return;
     const existing = this.voices.get(url);
     if (existing) return existing;
-    const group = Array.from({ length: name === "navigate" || name === "flutterkey_key" ? 3 : 1 }, () => {
+    const group = Array.from({ length: ["navigate", "log_scroll_tick", "flutterkey_key", "silk_carousel_move"].includes(name) ? 3 : 1 }, () => {
       const audio = document.createElement("audio");
       audio.preload = "auto";
       audio.setAttribute("src", url);
@@ -114,6 +123,10 @@ export class Screen implements ShellScreen {
   }
 
   play(name: string) {
+    if (this.focused && this.preferences.navigationHaptics &&
+        ["navigate", "log_scroll_tick", "page_change", "silk_carousel_move", "increase", "decrease", "enable", "disable"].includes(name)) {
+      navigator.vibrate?.(10);
+    }
     if (!this.pending) queueMicrotask(() => {
       const cue = this.pending!;
       this.pending = undefined;

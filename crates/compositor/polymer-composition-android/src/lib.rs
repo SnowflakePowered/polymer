@@ -2,6 +2,7 @@
 //! surface, and guest screens are surface-control children of its window.
 //! While a session runs, that window is the one embedded in the guest's.
 #![cfg(target_os = "android")]
+mod animation;
 mod backdrop;
 mod batch;
 mod damage;
@@ -11,6 +12,7 @@ mod raster;
 mod shading;
 mod surfaces;
 mod video;
+use animation::Frame;
 use jni::{JNIEnv, objects::JObject};
 use ndk::native_window::NativeWindow;
 use overlay::Overlay;
@@ -26,7 +28,7 @@ use std::{
     error::Error,
     rc::Rc,
     sync::{Condvar, Mutex, MutexGuard},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use surfaces::Surfaces;
 use winit::{
@@ -95,8 +97,8 @@ pub struct AndroidCompositor {
     output: Option<NativeWindow>,
     shell_shown: bool,
     window: Window,
-    pending: Option<CompositionScene>,
-    shown: Option<CompositionScene>,
+    pending: Option<Frame>,
+    shown: Option<Frame>,
     overlay: Option<Overlay>,
     overlay_style: OverlayStyle,
     recorder: RecorderHandle,
@@ -195,9 +197,9 @@ impl AndroidCompositor {
         // SAFETY: the presenter is suspended before its output is replaced.
         unsafe { self.presenter.resume(output)? };
         self.surfaces.resume(output)?;
-        if let Some(scene) = &self.shown {
+        if let Some(frame) = &self.shown {
             self.presenter
-                .present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
+                .present(&frame.scene, self.surfaces.layers(), self.overlay.as_ref())?;
         }
         self.window.request_redraw();
         Ok(())
@@ -294,9 +296,9 @@ impl Compositor for AndroidCompositor {
         if overlay.idle() {
             self.overlay = None;
         }
-        if let Some(scene) = &self.shown {
+        if let Some(frame) = &self.shown {
             self.presenter
-                .present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
+                .present(&frame.scene, self.surfaces.layers(), self.overlay.as_ref())?;
         }
         Ok(true)
     }
@@ -336,22 +338,42 @@ impl Compositor for AndroidCompositor {
         attributes
     }
     fn submit_scene(&mut self, scene: CompositionScene) -> Option<u64> {
-        self.window.request_redraw();
-        self.pending.replace(scene).map(|scene| scene.revision)
+        self.pending
+            .replace(scene.into())
+            .map(|frame| frame.scene.revision)
     }
     fn publish_scene(&mut self) -> Result<Option<u64>, String> {
-        let Some(scene) = self.pending.take() else {
+        if !self.scene_pending() {
+            return Ok(None);
+        }
+        let Some(frame) = self.pending.as_mut().or(self.shown.as_mut()) else {
             return Ok(None);
         };
-        self.presenter
-            .present(&scene, self.surfaces.layers(), self.overlay.as_ref())
-            .map_err(|error| error.to_string())?;
-        let revision = scene.revision;
-        self.shown = Some(scene);
+        frame.sample();
+        if !self
+            .presenter
+            .present(&frame.scene, self.surfaces.layers(), self.overlay.as_ref())
+            .map_err(|error| error.to_string())?
+        {
+            frame.next = Some(Instant::now() + Duration::from_millis(16));
+            return Ok(None);
+        }
+        let Some(frame) = self.pending.take() else {
+            return Ok(None);
+        };
+        let revision = frame.scene.revision;
+        self.shown = Some(frame);
         Ok(Some(revision))
+    }
+    fn next_scene_frame(&self) -> Option<Instant> {
+        self.output.as_ref()?;
+        self.shown.as_ref()?.next
     }
     fn scene_pending(&self) -> bool {
         self.pending.is_some()
+            || self
+                .next_scene_frame()
+                .is_some_and(|due| due <= Instant::now())
     }
     fn reconcile(
         &mut self,
@@ -362,9 +384,9 @@ impl Compositor for AndroidCompositor {
             return Ok(false);
         }
         self.surfaces.place(surfaces);
-        if let Some(scene) = &self.shown {
+        if let Some(frame) = &self.shown {
             self.presenter
-                .present(scene, self.surfaces.layers(), self.overlay.as_ref())?;
+                .present(&frame.scene, self.surfaces.layers(), self.overlay.as_ref())?;
         }
         Ok(true)
     }

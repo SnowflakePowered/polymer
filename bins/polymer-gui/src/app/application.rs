@@ -483,6 +483,9 @@ impl ShellApplication {
                 state.draw_pending_chrome();
                 schedule(now + PENDING_SURFACE_RETRY);
             }
+            if let Some(due) = state.compositor.borrow().next_scene_frame() {
+                schedule(due);
+            }
             state.deliver_native_controls();
             let entered = state.profile.enter();
             state.publish_input_state();

@@ -15,7 +15,7 @@ type Theme = ResourceUpdate<{ id: string; category?: string; packs: Pack[] }>;
 
 class SilkPod {
   static readonly api = "https://silk-pod-api.smokingteargas.workers.dev";
-  static readonly categories = new Set(["smart_folders", "icon_overlays", "sounds"]);
+  static readonly categories = new Set(["smart_folders", "icon_overlays", "sounds", "music"]);
   static readonly slug = /^[a-z0-9_-]{1,173}$/;
 
   static async local(id: string, directory: PluginCacheDirectory) {
@@ -44,12 +44,13 @@ class SilkPod {
 
   private static listing(item: Listing, dependencies: Asset[], category?: string, rank?: number) {
     const updated = [item, ...dependencies].map(row => row.dateUpdated).filter(Boolean).sort().at(-1);
+    const music = dependencies.filter(pack => pack.category === "music").map(pack => pack.version || "1.0");
     const endpoint = this.api + (category ? "/assets/" : "/themes/") + item.id;
     const images = item.previewImage ? [endpoint + "/preview"] : [];
     for (let i = 1; i <= Math.min(16, item.galleryCount ?? 0); i++) images.push(endpoint + "/gallery/" + i);
     return {
       kind: "resource", id: (category ? "asset-" : "cocoon-") + item.id, label: item.name.trim(), category: "Cocoon",
-      version: [item.version, updated].filter(Boolean).join(" · ") || "1.0",
+      version: [item.version, updated, music.length && "Music " + music.join(", ")].filter(Boolean).join(" · ") || "1.0",
       authors: typeof item.author === "string" ? [item.author] : [],
       description: typeof item.description === "string" ? item.description : undefined,
       homepage: "https://cocoon-shell.com/themes/?type=" + (category ? "asset" : "theme") + "&id=" + item.id,
@@ -98,7 +99,18 @@ class SilkPod {
       const parts = category ? [kind, category, id, category] : [kind, id];
       let root = await this.folder(caches.downloads, scratch.name);
       for (const part of parts) root = await this.folder(root, part);
-      await this.copy(root, scratch.directory(parts.join("/")), category ? directory.directory(category) : directory);
+      const source = scratch.directory(parts.join("/"));
+      if (category === "music") {
+        const target = directory.directory("music").directory(id);
+        await this.copy(root, source, target);
+        const pack = scratch.directory(parts.slice(0, -1).join("/"));
+        const metadata = await pack.open("metadata.json", { read: false }).text().then(JSON.parse).catch(() => null);
+        if (metadata?.settings) {
+          const writer = target.open(".silk-music.json", { read: false, write: true }).writable!.getWriter();
+          await writer.write(JSON.stringify({ settings: metadata.settings }));
+          await writer.close();
+        }
+      } else await this.copy(root, source, category ? directory.directory(category) : directory);
     } finally {
       await scratch.delete();
     }

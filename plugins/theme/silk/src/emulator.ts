@@ -1,11 +1,10 @@
 import type { ConfigurationLayoutOption, EmulatorConfiguration, PackageConfiguration } from "@polymer-fe/frontend";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
-import type { MenuEntry, MenuPage } from "@polymer-fe/theme-shell/menu";
-import type { EditorActions } from "./editor";
+import type { MenuEntry } from "@polymer-fe/theme-shell/menu";
+import type { EditPage, EditorActions } from "./editor";
 import type { Tile } from "./library";
 import { Settings } from "./settings";
 
-type Popup = MenuPage & { tile: Tile; emulator: true };
 type Value = ConfigurationLayoutOption["default"];
 
 export class EmulatorSettings {
@@ -30,9 +29,9 @@ export class EmulatorSettings {
     });
   }
 
-  page(): Popup {
+  page(): EditPage {
     const settings = this;
-    return { tile: this.tile, emulator: true, title: "Emulator settings",
+    return { modal: true, title: "Emulator settings",
       get entries() { return settings.entries(); },
       closed: () => { this.closed = true; } };
   }
@@ -52,8 +51,8 @@ export class EmulatorSettings {
       const options = () => current.configuration?.groups.find(row => row.key === group.key)?.options ?? [];
       if (!group.options.length) continue;
       const field = (option: ConfigurationLayoutOption) => this.field(current, group.key, option);
-      entries.push({ kind: "submenu", label: group.title, open: (): Popup => ({
-        title: group.title, tile: this.tile, emulator: true,
+      entries.push({ kind: "submenu", label: group.title, open: (): EditPage => ({
+        title: group.title, modal: true,
         get entries() { return options().map(field); },
       }) });
     }

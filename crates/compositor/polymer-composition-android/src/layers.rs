@@ -12,7 +12,7 @@ use polymer_composition::{
     ShellRasterChunk, VideoImages, window_of,
 };
 use std::collections::HashMap;
-use vello::wgpu::{self, util::DeviceExt};
+use vello::wgpu;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -69,12 +69,14 @@ pub(crate) struct Direct {
 
 /// Where a composited texture comes from: a plane, a rasterized group, or a banner's
 /// texture with the part of its space it fills and the mapping to its coordinates.
+#[derive(PartialEq)]
 pub(crate) enum Source {
     Plane(usize),
     Group(Key),
     Banner(wgpu::BindGroup, Rect, Affine),
 }
 
+#[derive(PartialEq)]
 pub(crate) struct Quad {
     pub(crate) source: Source,
     pub(crate) transform: Affine,
@@ -141,6 +143,7 @@ pub(crate) enum Slot {
 }
 
 pub(crate) struct Layers {
+    vertices: Option<wgpu::Buffer>,
     pipeline: wgpu::RenderPipeline,
     screen: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
@@ -171,9 +174,22 @@ fn texel(at: vec2i, straight: f32) -> vec4f {
         let color = textureLoad(image, vec2i(shaded.position.xy), 0);
         return vec4f(color.rgb * color.a, color.a) * shaded.opacity;
     }
-    let at = shaded.uv * vec2f(textureDimensions(image)) - 0.5;
+    let pixel = shaded.uv * vec2f(textureDimensions(image));
+    if shaded.sampling == 3. {
+        let color = textureLoad(image, vec2i(pixel), 0);
+        return vec4f(color.rgb * color.a, color.a) * shaded.opacity;
+    }
+    let at = pixel - 0.5;
     let base = vec2i(floor(at));
     let weight = fract(at);
+    if shaded.sampling == 4. {
+        let start = vec2i(i32(pixel.x), base.y);
+        return mix(texel(start, 1.), texel(start + vec2i(0, 1), 1.), weight.y) * shaded.opacity;
+    }
+    if shaded.sampling == 5. {
+        let start = vec2i(base.x, i32(pixel.y));
+        return mix(texel(start, 1.), texel(start + vec2i(1, 0), 1.), weight.x) * shaded.opacity;
+    }
     let straight = shaded.sampling;
     let top = mix(texel(base, straight), texel(base + vec2i(1, 0), straight), weight.x);
     let bottom = mix(texel(base + vec2i(0, 1), straight), texel(base + vec2i(1, 1), straight), weight.x);
@@ -250,6 +266,7 @@ impl Layers {
             operation: wgpu::BlendOperation::Add,
         };
         Self {
+            vertices: None,
             pipeline: pipeline(over),
             screen: pipeline(screen),
             layout,
@@ -413,8 +430,9 @@ impl Layers {
     /// Draws each of `quads`, a source, the transform from its space to the frame's and its
     /// opacity, over a clear `view` of `size`, in order.
     pub(crate) fn composite(
-        &self,
+        &mut self,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         view: &wgpu::TextureView,
         (width, height): (u32, u32),
@@ -449,7 +467,18 @@ impl Layers {
                         let size = target.texture.size();
                         let region =
                             Rect::new(0., 0., f64::from(size.width), f64::from(size.height));
-                        (&target.bind, region, Self::unit(region), 1.)
+                        let sampling = match (quad.projection, quad.transform.as_coeffs()) {
+                            (None, [1., 0., 0., 1., x, y]) => {
+                                match (x.fract() == 0., y.fract() == 0.) {
+                                    (true, true) => 3.,
+                                    (true, false) => 4.,
+                                    (false, true) => 5.,
+                                    _ => 1.,
+                                }
+                            }
+                            _ => 1.,
+                        };
+                        (&target.bind, region, Self::unit(region), sampling)
                     }
                     Source::Banner(bind, shape, uv) => (bind, *shape, *uv, 0.),
                 };
@@ -497,11 +526,21 @@ impl Layers {
                 [0, 1, 2, 0, 2, 3].map(|corner| corners[corner])
             })
             .collect::<Vec<_>>();
-        let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("polymer layer"),
-            contents: bytemuck::cast_slice(&vertices),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
+        let bytes = bytemuck::cast_slice(&vertices);
+        let size = bytes.len() as u64;
+        if size > 0
+            && self
+                .vertices
+                .as_ref()
+                .is_none_or(|buffer| buffer.size() < size)
+        {
+            self.vertices = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("polymer layer"),
+                size: size.next_power_of_two(),
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("polymer layer"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -521,7 +560,9 @@ impl Layers {
         if drawn.is_empty() {
             return;
         }
-        pass.set_vertex_buffer(0, buffer.slice(..));
+        let Some(buffer) = &self.vertices else { return };
+        queue.write_buffer(buffer, 0, bytes);
+        pass.set_vertex_buffer(0, buffer.slice(..size));
         for (index, (bind, quad, .., clip)) in drawn.iter().enumerate() {
             pass.set_scissor_rect(
                 clip.x0 as u32,

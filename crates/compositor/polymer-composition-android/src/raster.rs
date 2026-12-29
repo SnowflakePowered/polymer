@@ -14,7 +14,7 @@ use polymer_composition::{
     CompositionScene, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer, window_of,
 };
 use polymer_mipmap::MipTextures;
-use std::{cell::RefCell, error::Error, ops::ControlFlow};
+use std::{error::Error, ops::ControlFlow};
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, wgpu};
 use winit::raw_window_handle::{AndroidDisplayHandle, HasWindowHandle, RawDisplayHandle};
 
@@ -110,6 +110,7 @@ pub(crate) struct Presenter {
     damage: Damage,
     layers: Layers,
     batch: RasterBatch,
+    last_quads: Option<Vec<Quad>>,
     /// The shell as last drawn, and the texture its damaged region is redrawn in.
     target: Option<[(wgpu::Texture, wgpu::TextureView); 2]>,
 }
@@ -121,10 +122,13 @@ struct Painting<'a> {
     backdrops: &'a Backdrops,
     /// The group to stop short of, leaving out it and everything painted after it.
     stop: Option<u64>,
-    /// What was painted, recorded when stopping short of a group.
-    beneath: RefCell<Vec<Beneath>>,
     /// The part of the scene painted; content wholly outside it is left out.
     region: kurbo::Rect,
+}
+
+enum Pass<'a> {
+    Record(&'a mut Vec<Beneath>),
+    Draw(VelloScenePainter<'static, 'a>),
 }
 
 impl Presenter {
@@ -176,6 +180,7 @@ impl Presenter {
             damage: Damage::default(),
             layers,
             batch: RasterBatch::default(),
+            last_quads: None,
             target: None,
         })
     }
@@ -200,6 +205,7 @@ impl Presenter {
     /// Releases the surface before its native window is destroyed.
     pub(crate) fn suspend(&mut self) {
         self.surface = None;
+        self.last_quads = None;
     }
 
     /// # Safety
@@ -227,25 +233,17 @@ impl Presenter {
         scene: &CompositionScene,
         surfaces: &[SurfaceLayer],
         overlay: Option<&Overlay>,
-    ) -> Result<(), Box<dyn Error>> {
+    ) -> Result<bool, Box<dyn Error>> {
         let Some(surface) = &self.surface else {
-            return Ok(());
+            return Ok(true);
         };
         let (width, height) = (scene.width.max(1), scene.height.max(1));
         if (self.config.width, self.config.height) != (width, height) {
+            self.last_quads = None;
             self.config.width = width;
             self.config.height = height;
             surface.configure(&self.gpu.device, &self.config);
         }
-        let frame = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                surface.configure(&self.gpu.device, &self.config);
-                return Ok(());
-            }
-            _ => return Ok(()),
-        };
         if self
             .target
             .as_ref()
@@ -276,7 +274,7 @@ impl Presenter {
             self.damage.invalidate();
         }
         let Some([(texture, target), (scratch, view)]) = self.target.clone() else {
-            return Ok(());
+            return Ok(true);
         };
         let viewport = kurbo::Rect::new(0., 0., f64::from(width), f64::from(height));
         self.gpu
@@ -296,33 +294,42 @@ impl Presenter {
         self.backdrops.retain(&mut self.gpu.renderer, &groups);
         let mut reblurred = Vec::new();
         for (_, group, blur) in blurred {
+            let mut beneath = vec![
+                Beneath::Viewport(width, height),
+                Beneath::Mips(scene.mip_generation),
+                Beneath::Blur(blur.deviation),
+            ];
+            Painting {
+                scene,
+                surfaces,
+                backdrops: &self.backdrops,
+                stop: Some(group),
+                region: viewport,
+            }
+            .visit(&mut Pass::Record(&mut beneath));
+            if self
+                .backdrops
+                .cached(group, &beneath, &self.gpu.banners, &self.gpu.videos)
+            {
+                continue;
+            }
             let backdrop = self.backdrops.target(
                 &self.gpu.device,
                 &mut self.gpu.renderer,
                 group,
                 (width, height),
             );
-            if !self.render(scene, surfaces, Some(group), &backdrop, viewport, REDUCTION)? {
-                continue;
-            }
-            reblurred.extend(
-                scene
-                    .composition_groups
-                    .iter()
-                    .find(|shown| shown.id == group),
-            );
+            self.render(scene, surfaces, Some(group), &backdrop, viewport, REDUCTION)?;
+            reblurred.push(group);
             self.backdrops.blur(
                 &self.gpu.device,
                 &self.gpu.queue,
                 &mut self.gpu.renderer,
                 group,
                 blur.deviation,
+                beneath,
             );
         }
-        let reblurred = reblurred
-            .iter()
-            .map(|group| group.bounds)
-            .collect::<Vec<_>>();
         let quads = match surfaces.is_empty().then(|| Layers::steps(scene)).flatten() {
             Some(steps) => Some(self.layer(steps, &reblurred)?),
             None => None,
@@ -335,7 +342,7 @@ impl Presenter {
             }
             None => self
                 .damage
-                .update(scene, surfaces, reblurred, |image| {
+                .update(scene, surfaces, &reblurred, |image| {
                     banners.is_animated(image) || self.gpu.videos.updated(image)
                 })
                 .into_iter()
@@ -348,6 +355,28 @@ impl Presenter {
         for image in released.into_iter().chain(self.gpu.mips.release_stale()) {
             self.gpu.renderer.override_image(&image, None);
         }
+        if overlay.is_none() && quads.is_some() && self.last_quads == quads {
+            return Ok(true);
+        }
+        self.last_quads = None;
+        let Some(surface) = &self.surface else {
+            return Ok(true);
+        };
+        let frame = match surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            status => {
+                self.damage.invalidate();
+                match status {
+                    wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                        surface.configure(&self.gpu.device, &self.config);
+                        return Ok(false);
+                    }
+                    wgpu::CurrentSurfaceTexture::Timeout => return Ok(false),
+                    _ => return Ok(true),
+                }
+            }
+        };
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         if let Some(region) = damage {
             encoder.copy_texture_to_texture(
@@ -371,6 +400,7 @@ impl Presenter {
         match &quads {
             Some(quads) => self.layers.composite(
                 &self.gpu.device,
+                &self.gpu.queue,
                 &mut encoder,
                 &view,
                 (width, height),
@@ -392,11 +422,18 @@ impl Presenter {
         }
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
-        Ok(())
+        if overlay.is_none() {
+            self.last_quads = quads.filter(|items| {
+                !items
+                    .iter()
+                    .any(|quad| matches!(quad.source, Source::Banner(..)))
+            });
+        }
+        Ok(true)
     }
 
     /// Renders the `region` of `scene` into `target`, `reduction` times smaller and short
-    /// of the group `stop` when given, unless what lies beneath `stop` is unchanged.
+    /// of the group `stop` when given.
     fn render(
         &mut self,
         scene: &CompositionScene,
@@ -405,24 +442,15 @@ impl Presenter {
         target: &wgpu::TextureView,
         region: kurbo::Rect,
         reduction: u32,
-    ) -> Result<bool, Box<dyn Error>> {
+    ) -> Result<(), Box<dyn Error>> {
         let painting = Painting {
             scene,
             surfaces,
             backdrops: &self.backdrops,
             stop,
-            beneath: RefCell::new(vec![
-                Beneath::Mips(scene.mip_generation),
-                Beneath::Video(self.gpu.videos.revision()),
-            ]),
             region,
         };
         let encoded = painting.encode();
-        if let Some(group) = stop
-            && !self.backdrops.stale(group, painting.beneath.into_inner())
-        {
-            return Ok(false);
-        }
         self.gpu.draw_banners(&encoded);
         let mut placed = vello::Scene::new();
         let origin = Affine::translate(-region.origin().to_vec2());
@@ -442,14 +470,10 @@ impl Presenter {
                 antialiasing_method: AaConfig::Area,
             },
         )?;
-        Ok(true)
+        Ok(())
     }
 
-    fn layer(
-        &mut self,
-        steps: Vec<Step>,
-        reblurred: &[kurbo::Rect],
-    ) -> Result<Vec<Quad>, Box<dyn Error>> {
+    fn layer(&mut self, steps: Vec<Step>, reblurred: &[u64]) -> Result<Vec<Quad>, Box<dyn Error>> {
         let planes = steps
             .iter()
             .filter(|step| matches!(step, Step::Plane(_)))
@@ -536,7 +560,7 @@ impl Presenter {
                     } else {
                         kurbo::Rect::new(0., 0., f64::from(scene.width), f64::from(scene.height))
                     };
-                    if !self.plane(Slot::Group(*key), scene, &[], visible) {
+                    if !self.plane(Slot::Group(*key), scene, reblurred, visible) {
                         continue;
                     }
                     quads.push(Quad {
@@ -558,7 +582,7 @@ impl Presenter {
         &mut self,
         slot: Slot,
         scene: &CompositionScene,
-        reblurred: &[kurbo::Rect],
+        reblurred: &[u64],
         visible: kurbo::Rect,
     ) -> bool {
         if scene.raster_chunks.is_empty() && scene.composition_groups.is_empty() {
@@ -593,13 +617,13 @@ impl Presenter {
             plane.filled = kurbo::Rect::ZERO;
         }
         let banners = &self.gpu.banners;
-        let regions =
-            self.layers
-                .plane(slot)
-                .damage
-                .update(scene, &[], reblurred.iter().copied(), |image| {
-                    banners.is_animated(image) || self.gpu.videos.updated(image)
-                });
+        let regions = self
+            .layers
+            .plane(slot)
+            .damage
+            .update(scene, &[], reblurred, |image| {
+                banners.is_animated(image) || self.gpu.videos.updated(image)
+            });
         for region in self.layers.plane(slot).regions(regions, visible) {
             if region.area() <= 0. {
                 continue;
@@ -609,7 +633,6 @@ impl Presenter {
                 surfaces: &[],
                 backdrops: &self.backdrops,
                 stop: None,
-                beneath: RefCell::new(Vec::new()),
                 region,
             }
             .encode();
@@ -617,6 +640,7 @@ impl Presenter {
             let Some(target) = &self.layers.plane(slot).target else {
                 return true;
             };
+            self.last_quads = None;
             self.batch.push(encoded, region, target.texture.clone());
         }
         true
@@ -650,11 +674,15 @@ impl Presenter {
 impl Painting<'_> {
     fn encode(&self) -> vello::Scene {
         let mut encoded = vello::Scene::new();
-        let mut painter = VelloScenePainter::new(&mut encoded);
+        self.visit(&mut Pass::Draw(VelloScenePainter::new(&mut encoded)));
+        encoded
+    }
+
+    fn visit(&self, pass: &mut Pass<'_>) {
         for segment in 0.. {
             let mut seen = Vec::new();
             if self
-                .paint(&mut painter, None, Affine::IDENTITY, segment, &mut seen)
+                .paint(pass, None, Affine::IDENTITY, segment, &mut seen)
                 .is_break()
             {
                 break;
@@ -662,10 +690,10 @@ impl Painting<'_> {
             let Some(surface) = seen.get(segment) else {
                 break;
             };
-            Presenter::clear(&mut painter, surface);
+            if let Pass::Draw(painter) = pass {
+                Presenter::clear(painter, surface);
+            }
         }
-        drop(painter);
-        encoded
     }
 
     /// Paints the content between the `segment`th surface in paint order and
@@ -673,7 +701,7 @@ impl Painting<'_> {
     /// maps `parent`'s space to the scene's.
     fn paint<'a>(
         &'a self,
-        painter: &mut VelloScenePainter,
+        pass: &mut Pass<'_>,
         parent: Option<u64>,
         space: Affine,
         segment: usize,
@@ -699,7 +727,9 @@ impl Painting<'_> {
         let mut items = chunks.chain(groups).chain(holes).collect::<Vec<_>>();
         items.sort_by_key(|(z_order, _)| *z_order);
         let cover = parent.is_none().then(|| self.cover()).flatten();
-        if let Some((_, outside)) = &cover {
+        if let Some((_, outside)) = &cover
+            && let Pass::Draw(painter) = pass
+        {
             painter.push_layer(
                 peniko::Fill::EvenOdd,
                 peniko::Mix::Normal,
@@ -714,39 +744,43 @@ impl Painting<'_> {
         for (_, item) in items {
             if let Item::Group(group) = item
                 && covering == Some(group.id)
+                && let Pass::Draw(painter) = pass
             {
                 painter.pop_layer();
                 covering = None;
             }
             match item {
                 Item::Chunk(chunk) if seen.len() == segment && space.determinant() != 0. => {
-                    self.record(|| Beneath::Chunk(chunk.bounds, chunk.scene.clone()));
-                    let origin = chunk.bounds.origin().to_vec2();
-                    let region = space.inverse().transform_rect_bbox(self.region);
-                    painter.append_scene(
-                        chunk.scene.culled(region - origin),
-                        space * Affine::translate(origin),
-                    );
+                    match pass {
+                        Pass::Record(beneath) => {
+                            beneath.push(Beneath::Chunk(chunk.bounds, chunk.scene.clone()))
+                        }
+                        Pass::Draw(painter) => {
+                            let origin = chunk.bounds.origin().to_vec2();
+                            let region = space.inverse().transform_rect_bbox(self.region);
+                            painter.append_scene(
+                                chunk.scene.culled(region - origin),
+                                space * Affine::translate(origin),
+                            );
+                        }
+                    }
                 }
                 Item::Chunk(_) => {}
-                Item::Group(group) => self.group(painter, group, space, segment, seen)?,
+                Item::Group(group) => self.group(pass, group, space, segment, seen)?,
                 Item::Surface(surface) => {
-                    self.record(|| Beneath::Surface(surface.clone()));
+                    if let Pass::Record(beneath) = pass {
+                        beneath.push(Beneath::Surface(surface.clone()));
+                    }
                     seen.push(surface);
                 }
             }
         }
-        if covering.is_some() {
+        if covering.is_some()
+            && let Pass::Draw(painter) = pass
+        {
             painter.pop_layer();
         }
         ControlFlow::Continue(())
-    }
-
-    /// Records `painted` when stopping short of a group.
-    fn record(&self, painted: impl FnOnce() -> Beneath) {
-        if self.stop.is_some() {
-            self.beneath.borrow_mut().push(painted());
-        }
     }
 
     /// The opaque root group whose blurred backdrop hides everything beneath it,
@@ -778,7 +812,7 @@ impl Painting<'_> {
     /// its parent's space to the scene's.
     fn group<'a>(
         &'a self,
-        painter: &mut VelloScenePainter,
+        pass: &mut Pass<'_>,
         group: &'a ShellCompositionGroup,
         space: Affine,
         segment: usize,
@@ -786,11 +820,26 @@ impl Painting<'_> {
     ) -> ControlFlow<()> {
         let active = seen.len() == segment;
         if active && self.stop == Some(group.id) {
-            self.record(|| Beneath::Blur(group.backdrop_blur.map_or(0., |blur| blur.deviation)));
             return ControlFlow::Break(());
         }
         let space = space * group.transform;
-        self.record(|| Beneath::Group(group.id, group.opacity, group.bounds, space));
+        let painter = match pass {
+            Pass::Record(beneath) => {
+                beneath.push(Beneath::Group(group.id, group.opacity, group.bounds, space));
+                if active
+                    && let Some(blur) = group.backdrop_blur
+                    && let Some(revision) = self.backdrops.revision(group.id)
+                {
+                    beneath.push(Beneath::Backdrop(group.id, revision, blur.radius));
+                }
+                let flow = self.paint(pass, Some(group.id), space, segment, seen);
+                if let Pass::Record(beneath) = pass {
+                    beneath.push(Beneath::End);
+                }
+                return flow;
+            }
+            Pass::Draw(painter) => painter,
+        };
         painter.push_layer(
             peniko::Fill::NonZero,
             peniko::Mix::Normal,
@@ -805,8 +854,7 @@ impl Painting<'_> {
             .backdrop_blur
             .zip(self.backdrops.brush(group.id, size))
             .filter(|_| active);
-        if let Some((blur, (brush, transform, revision))) = backdrop {
-            self.record(|| Beneath::Backdrop(group.id, revision));
+        if let Some((blur, (brush, transform))) = backdrop {
             painter.push_layer(
                 peniko::Fill::NonZero,
                 peniko::Mix::Normal,
@@ -819,8 +867,10 @@ impl Painting<'_> {
             painter.draw_image(brush.as_ref(), transform);
             painter.pop_layer();
         }
-        let flow = self.paint(painter, Some(group.id), space, segment, seen);
-        painter.pop_layer();
+        let flow = self.paint(pass, Some(group.id), space, segment, seen);
+        if let Pass::Draw(painter) = pass {
+            painter.pop_layer();
+        }
         flow
     }
 }

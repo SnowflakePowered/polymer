@@ -9,34 +9,38 @@ import focus from "./focus.wgsl?raw";
 import glass from "./glass.wgsl?raw";
 
 export class Effects {
-  suspended = false;
+  private paused = false;
+  private animated: boolean;
   private capture?: HTMLElement;
   private wallpapers: HTMLImageElement[] = [];
   private ring = document.createElement("img");
   private cursor?: GlslShader;
   private material?: GlslShader;
-  private timer?: number;
-  private fullRateUntil = 0;
+  private timer = 0;
   private motion: FocusMotion;
   private outline = document.createElement("div");
   private lastShape = "";
   private roundness: number;
   private thickness: number;
 
-  constructor(private theme: Cocoon, private host: HTMLElement, paper: HTMLElement) {
+  constructor(private theme: Cocoon, private host: HTMLElement, paper?: HTMLElement) {
     this.roundness = theme.number("icon_roundness", 4 / 23, 0, 0.5);
     this.thickness = Math.round(theme.number("highlight_thickness", 1, 0.5) * 20) / 20;
-    const hero = document.createElement("img");
-    hero.className = "wallpaper hero-paper";
-    this.wallpapers.push(hero);
-    paper.append(hero);
+    if (paper) {
+      const hero = document.createElement("img");
+      hero.className = "wallpaper hero-paper";
+      this.wallpapers.push(hero);
+      paper.append(hero);
+    }
+    const parent = paper?.parentElement ?? host;
     this.motion = new FocusMotion(String(theme.settings.animation_speed ?? "FAST"), point => this.place(point));
     this.outline.className = "focus outline";
-    paper.parentElement!.append(this.outline);
+    parent.append(this.outline);
     const style = host.getAttribute("data-cursor")!;
-    if (style.endsWith("ANIMATED") && theme.palette.selection_gradient_start !== theme.palette.selection_gradient_end) this.animate();
+    this.animated = style.endsWith("ANIMATED") && theme.palette.selection_gradient_start !== theme.palette.selection_gradient_end;
+    if (this.animated) this.animate();
     if (android || !window.Polymer?.glsl || !this.ring.attachShader) return;
-    paper.parentElement!.append(this.ring);
+    parent.append(this.ring);
     const cursor = this.cursor = this.attach(this.ring, "focus", focus);
     for (const key of ["start", "end"]) {
       const color = theme.palette["selection_gradient_" + key];
@@ -45,7 +49,7 @@ export class Effects {
     }
     cursor.setUniform("corners", style.startsWith("ALTERNATIVE"));
     cursor.setUniform("phase", style.endsWith("ANIMATED") ? FocusMotion.phase(performance.now()) : -1);
-    if (host.getAttribute("data-glass") !== "tiles" || paper.querySelector("video")) return;
+    if (!paper || host.getAttribute("data-glass") !== "tiles" || paper.querySelector("video")) return;
     const layer = document.createElement("img");
     paper.parentElement!.append(layer);
     const material = this.material = this.attach(layer, "glass", glass);
@@ -77,16 +81,20 @@ export class Effects {
     return shader;
   }
 
+  set suspended(value: boolean) {
+    if (value === this.paused) return;
+    this.paused = value;
+    if (value) cancelAnimationFrame(this.timer);
+    else if (this.animated) this.animate();
+  }
+
   private animate() {
-    const now = performance.now();
-    const fps = now < this.fullRateUntil ? 20 : 10;
-    const interval = 1000 / fps;
-    if (!this.suspended && (this.outline.style.width || this.ring.style.width)) {
-      const phase = FocusMotion.phase(now, fps);
+    if (this.outline.style.width || this.ring.style.width) {
+      const phase = FocusMotion.phase(performance.now());
       if (this.cursor?.attached) this.cursor.setUniform("phase", phase);
       else FocusMotion.sweep(this.outline, phase);
     }
-    this.timer = setTimeout(() => this.animate(), Math.ceil(interval - now % interval));
+    this.timer = requestAnimationFrame(() => this.animate());
   }
 
   select(position: number[] | undefined, unit: number, radius = this.roundness) {
@@ -96,7 +104,6 @@ export class Effects {
       this.outline.style.display = this.ring.style.display = "none";
       return;
     }
-    this.fullRateUntil = performance.now() + 800;
     this.motion.select([position[0], position[1], position[2] * 2, radius, unit]);
   }
 
@@ -135,20 +142,23 @@ export class Effects {
     style.setProperty("--inside", radius * 100 + "%");
   }
 
-  backdrop(layout: Layout, tiles: Tile[], positions: number[][], wallpaper?: string) {
+  wallpaper(wallpaper?: string) {
     for (const image of this.wallpapers) {
+      if (image.getAttribute("src") === (wallpaper ?? null)) continue;
       if (wallpaper) image.setAttribute("src", wallpaper);
       else image.removeAttribute("src");
     }
+  }
+
+  backdrop(layout: Layout, tiles: Tile[], positions: number[][], moving = false) {
     const shader = this.material;
     if (!shader || !this.capture) return;
-    const { width, height, top, gutter, unit, rows, tile, cell } = layout;
-    const shift = this.theme.settings.dock_on_top === true ? unit * 52 : 0;
+    const { width, height, top, gutter, unit, rows, tile, cell, shift } = layout;
     this.capture.style.width = width * 0.33 + "px";
     this.capture.style.height = height * 0.33 + "px";
     shader.setUniform("screen", [width, height]);
     shader.setUniform("unit", unit);
-    if (layout.docket || layout.flow) {
+    if (layout.docket || layout.flow || moving) {
       const cells = positions.filter(([x, , r], i) => !tiles[i]?.standalone && r > 0 && x + r > 0 && x - r < width)
         .sort((a, b) => a[3] - b[3]).slice(0, 64);
       shader.setUniform("count", cells.length);
@@ -162,7 +172,7 @@ export class Effects {
   }
 
   dispose() {
-    clearTimeout(this.timer);
+    cancelAnimationFrame(this.timer);
     this.motion.clear();
     this.cursor?.detach();
     this.material?.detach();

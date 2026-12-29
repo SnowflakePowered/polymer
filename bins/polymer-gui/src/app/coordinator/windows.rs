@@ -177,7 +177,15 @@ impl ShellCoordinator {
     ) -> Option<ShellWindowEvent> {
         let allow_pointer = !consumed || (slot == 0 && self.input.has_active_pointer_sequence());
         match event {
-            ShellWindowEvent::FocusLost => self.handle_focus_lost(),
+            ShellWindowEvent::Focused(focused) => {
+                if !focused {
+                    self.handle_focus_lost();
+                }
+                self.shell.send(ShellCommand::Focus {
+                    window: slot,
+                    focused,
+                });
+            }
             ShellWindowEvent::Modifiers {
                 alt,
                 shift,

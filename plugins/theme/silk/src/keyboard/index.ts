@@ -20,12 +20,13 @@ export class Flutterkey extends Overlay {
 
   constructor(screen: ShellScreen, style: MenuStyle, router: NavigationRouter, host: HTMLElement,
     theme: Cocoon, layout: string, title: string, text: string, limit: number | null,
-    private finish: (result: EntryResult, value: string) => void, closed: () => void) {
-    super(screen, style, router, host, closed);
+    private finish: (result: EntryResult, value: string) => void, closed: () => void, private system: boolean,
+    private change?: (text: string) => void, private field?: HTMLElement | null) {
+    super(screen, style, router, host, closed, system);
     this.layout = new KeyLayout(layout);
     this.entry.reset(text, limit);
     this.lastText = this.entry.text;
-    this.view = new KeyboardView(title, this.entry, this.layout, {
+    this.view = new KeyboardView(title, this.entry, this.layout, system, {
       press: (row, column) => {
         this.variants = [];
         this.layout.focus(row, column);
@@ -35,23 +36,34 @@ export class Flutterkey extends Overlay {
       accents: (row, column) => this.accents(row, column),
       variant: index => this.commitVariant(index),
       cancel: () => this.done("cancel"),
+      submit: () => this.done("submit"),
       paste: () => void this.paste(),
-    });
+    }, !!change, !!field);
     theme.apply(this.view.panel);
+    if (change || field) this.node.style.background = "transparent";
+    field?.setAttribute("data-editing", "");
     this.resize();
     this.node.append(this.view.panel);
     this.node.tabIndex = -1;
-    this.node.focus();
+    if (system) queueMicrotask(() => this.view.panel.querySelector("input")?.focus());
+    else this.node.focus();
     this.node.addEventListener("click", event => { if (event.target === this.node) this.done("cancel"); });
     this.entry.addEventListener("change", () => this.update());
     this.stop = this.entry.listen(window, result => this.done(result));
     window.addEventListener("resize", this.resize);
-    window.addEventListener("keydown", this.physical, true);
-    window.Polymer.input.addEventListener("input", this.triggers);
+    if (!system) {
+      window.addEventListener("keydown", this.physical, true);
+      window.Polymer.input.addEventListener("input", this.triggers);
+    }
   }
 
   private resize = () => {
-    this.view.panel.style.fontSize = Math.min(this.screen.width / 560, this.screen.height / 465) + "px";
+    this.view.panel.style.fontSize = Math.min(this.screen.width / 640, this.screen.height / (this.field ? 360 : 364)) + "px";
+    if (this.field) {
+      const rect = this.field.getBoundingClientRect();
+      const editor = this.view.panel.querySelector<HTMLElement>(".fk-editor")!;
+      Object.assign(editor.style, { top: rect.top + "px", left: rect.left + "px", width: rect.width + "px", height: rect.height + "px" });
+    }
   };
 
   private triggers = (event: Event) => {
@@ -94,6 +106,7 @@ export class Flutterkey extends Overlay {
   private update() {
     const { text, shift } = this.entry;
     if (this.lastText !== text) this.screen.feedback?.(this.lastText.length > text.length ? "delete" : "key");
+    if (this.lastText !== text) this.change?.(text);
     this.lastText = text;
     this.view.update();
     if (this.lastShift !== shift) this.view.keys();
@@ -107,6 +120,7 @@ export class Flutterkey extends Overlay {
   }
 
   override close() {
+    this.field?.removeAttribute("data-editing");
     this.stop();
     this.view.dispose();
     window.removeEventListener("resize", this.resize);
@@ -160,7 +174,12 @@ export class Flutterkey extends Overlay {
   }
 
   protected handle(action: InputAction) {
-    if (this.variants.length) this.choose(action);
+    if (action.origin === "keyboard" && (action.type === "activate" || action.type === "back")) return false;
+    if (this.system) {
+      if (action.type === "back") this.done("cancel");
+      else if (action.type === "pause" || action.type === "confirm") this.done("submit");
+      else return false;
+    } else if (this.variants.length) this.choose(action);
     else if (action.type === "move" && action.direction) {
       if (action.stick === "right" && (action.direction === "left" || action.direction === "right")) {
         this.press({ command: action.direction });

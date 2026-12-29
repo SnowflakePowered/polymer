@@ -486,7 +486,9 @@
       runMicrotasks();
     },
     dispatchDom(type, targetId, eventClass, init, bubbles, cancelable) {
-      let target = nodeFor(targetId) || documentNode;
+      let target = eventClass === "window"
+        ? (targetId ? windowProxies.get(targetId) : globalThis)
+        : nodeFor(targetId) || documentNode;
       if (!activated && (type === "keydown" || type === "mousedown" || type === "pointerdown" || type === "pointerup")) {
         activated = true;
         Polymer.input.removeEventListener("input", activateFromController);
@@ -517,7 +519,7 @@
       if (eventClass === "media" && target instanceof HTMLMediaElement) {
         target.__syncMedia(init);
       }
-      const constructors = { mouse: MouseEvent, pointer: PointerEvent, wheel: WheelEvent, keyboard: KeyboardEvent, focus: FocusEvent, input: InputEvent, composition: CompositionEvent };
+      const constructors = { window: FocusEvent, mouse: MouseEvent, pointer: PointerEvent, wheel: WheelEvent, keyboard: KeyboardEvent, focus: FocusEvent, input: InputEvent, composition: CompositionEvent };
       const Constructor = constructors[eventClass] || Event;
       const eventInit = { bubbles, cancelable, ...init };
       const event = eventClass === "pointer" ? createPointerEvent(type, eventInit) : new Constructor(type, eventInit);

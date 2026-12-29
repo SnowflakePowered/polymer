@@ -1,8 +1,11 @@
 //! Backdrop blur for shell groups: what lies beneath a group is rendered on its own at a
 //! quarter of the scene's size, blurred, and drawn back as an image under the group.
+use crate::video::Videos;
+use anyrender::{Paint, recording::RenderCommand};
 use bytemuck::{Pod, Zeroable};
 use kurbo::Affine;
 use peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat, ImageQuality};
+use polymer_banner::BannerTextures;
 use polymer_composition::SurfaceLayer;
 use std::{collections::HashMap, sync::Arc};
 use vello::{
@@ -25,11 +28,12 @@ struct Params {
 #[derive(PartialEq)]
 pub(crate) enum Beneath {
     Mips(u64),
-    Video(u64),
+    Viewport(u32, u32),
     Blur(f32),
     Chunk(kurbo::Rect, std::sync::Arc<anyrender::Scene>),
     Group(u64, f32, kurbo::Rect, Affine),
-    Backdrop(u64, u64),
+    Backdrop(u64, u64, f32),
+    End,
     Surface(SurfaceLayer),
 }
 
@@ -123,7 +127,7 @@ impl Backdrops {
         &self,
         group: u64,
         (width, height): (u32, u32),
-    ) -> Option<(ImageBrush, Affine, u64)> {
+    ) -> Option<(ImageBrush, Affine)> {
         let blurred = self.blurred.get(&group)?;
         let image = &blurred.image;
         let scale = Affine::scale_non_uniform(
@@ -133,7 +137,6 @@ impl Backdrops {
         Some((
             ImageBrush::new(image.clone()).with_quality(ImageQuality::Medium),
             scale,
-            blurred.revision,
         ))
     }
 
@@ -168,14 +171,31 @@ impl Backdrops {
         self.blurred[&group].source.create_view(&Default::default())
     }
 
-    /// Records what lies `beneath` `group`, and whether its backdrop must be redrawn.
-    pub(crate) fn stale(&mut self, group: u64, beneath: Vec<Beneath>) -> bool {
-        let Some(blurred) = self.blurred.get_mut(&group) else {
-            return true;
+    pub(crate) fn revision(&self, group: u64) -> Option<u64> {
+        self.blurred.get(&group).map(|blurred| blurred.revision)
+    }
+
+    pub(crate) fn cached(
+        &self,
+        group: u64,
+        beneath: &[Beneath],
+        banners: &BannerTextures,
+        videos: &Videos,
+    ) -> bool {
+        let Some(blurred) = self.blurred.get(&group) else {
+            return false;
         };
-        let stale = blurred.beneath != beneath;
-        blurred.beneath = beneath;
-        stale
+        blurred.beneath == beneath
+            && !beneath.iter().any(|entry| {
+                let Beneath::Chunk(_, scene) = entry else {
+                    return false;
+                };
+                scene.commands.iter().any(|command| {
+                    matches!(command, RenderCommand::Fill(fill)
+                    if matches!(&fill.brush, Paint::Image(brush)
+                        if videos.updated(&brush.image) || banners.is_animated(&brush.image)))
+                })
+            })
     }
 
     /// Blurs what was rendered into `group`'s target into its backdrop.
@@ -186,10 +206,12 @@ impl Backdrops {
         renderer: &mut Renderer,
         group: u64,
         deviation: f32,
+        beneath: Vec<Beneath>,
     ) {
         let Some(blurred) = self.blurred.get_mut(&group) else {
             return;
         };
+        blurred.beneath = beneath;
         blurred.revision += 1;
         let blurred = &self.blurred[&group];
         let deviation = deviation / REDUCTION as f32;

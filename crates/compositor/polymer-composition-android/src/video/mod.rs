@@ -30,7 +30,6 @@ pub(crate) struct Videos {
     players: HashMap<u64, Player>,
     pipeline: Option<wgpu::ComputePipeline>,
     images: HashMap<u64, ImageData>,
-    revision: u64,
 }
 
 impl Videos {
@@ -90,10 +89,6 @@ impl Videos {
         self.players.remove(&id);
     }
 
-    pub fn revision(&self) -> u64 {
-        self.revision
-    }
-
     pub fn begin(
         &mut self,
         device: &wgpu::Device,
@@ -139,7 +134,6 @@ impl Videos {
             if let Some(target) = &player.texture {
                 target.convert(device, queue, pipeline, pixels);
                 player.updated = true;
-                self.revision = self.revision.wrapping_add(1);
             }
         }
     }

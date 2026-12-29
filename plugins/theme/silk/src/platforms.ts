@@ -69,15 +69,9 @@ const platforms: Record<string, [string, string]> = {
   WATARA_SV: ["gb", "mint"],
 };
 
-export class ConsoleFolder {
-  static render(id: string, style: string) {
-    const pair = platforms[id];
-    if (!pair) return;
-    const [glyph, color] = pair;
-    const node = document.createElement("div");
-    node.className = style + " console-folder";
-    node.style.backgroundImage = 'url("' + folders["./platforms/" + color + ".png"] + '")';
-    node.innerHTML = glyphs["./platforms/" + glyph + ".svg"];
-    return node;
-  }
+export function folderArtwork(id: string) {
+  const pair = platforms[id];
+  if (!pair) return;
+  const [glyph, color] = pair;
+  return { background: folders["./platforms/" + color + ".png"], glyph: glyphs["./platforms/" + glyph + ".svg"] };
 }

@@ -27,6 +27,7 @@ export class SilkStorage extends ThemeStorage {
       catch (error) { console.warn("silk: loading", item.name, error); continue; }
       const keys = new Set([...source.paths()].map(path => SilkStorage.component(path)));
       const data = JSON.parse(source.source("theme.json") ?? "{}");
+      if (data.asset_refs?.some((ref: { category: string; id: string }) => ref.category === "music" && this.local.has(ref.id))) keys.add("music");
       if (data.settings) keys.add("settings");
       if (data.color_scheme || data.theme_mode) keys.add("colors");
       if (data.wallpaper_main) keys.add("main");
@@ -41,8 +42,8 @@ export class SilkStorage extends ThemeStorage {
 
   async scanMusic() {
     const root = await (await this.folder()).getDirectoryHandle(".music").catch(() => null);
-    if (!root) return;
     this.local.clear();
+    if (!root) return;
     for await (const [id, pack] of root.entries()) {
       if (pack.kind !== "directory") continue;
       const tracks: string[] = [];
@@ -55,21 +56,33 @@ export class SilkStorage extends ThemeStorage {
 
   async importMusic() {
     const source = await showDirectoryPicker();
-    const folder = await source.getDirectoryHandle("music").catch(() => source);
+    const assets = await source.getDirectoryHandle("assets").catch(() => source);
+    const folder = await assets.getDirectoryHandle("music").catch(() => assets);
     const root = await (await this.folder()).getDirectoryHandle(".music", { create: true });
-    const id = source.name;
-    const target = await root.getDirectoryHandle(id, { create: true });
-    let count = 0;
+    const imported: string[] = [];
+    for await (const [id, entry] of folder.entries()) {
+      if (entry.kind !== "directory") continue;
+      const music = await (entry as FileSystemDirectoryHandle).getDirectoryHandle("music").catch(() => null);
+      if (music && await this.copyTracks(root, id, music)) imported.push(id);
+    }
+    if (!imported.length) {
+      if (!await this.copyTracks(root, source.name, folder)) throw new Error("Choose a Cocoon library, music pack or folder of audio files.");
+      imported.push(source.name);
+    }
+    await this.scanMusic();
+    return imported;
+  }
+
+  private async copyTracks(root: FileSystemDirectoryHandle, id: string, folder: FileSystemDirectoryHandle) {
+    let target: FileSystemDirectoryHandle | undefined;
     for await (const [name, handle] of folder.entries()) {
       if (handle.kind !== "file" || !audio.test(name)) continue;
+      target ??= await root.getDirectoryHandle(id, { create: true });
       const track = await (handle as FileSystemFileHandle).getFile();
       const out = await (await target.getFileHandle(name, { create: true })).createWritable();
       await track.stream().pipeTo(out);
-      count++;
     }
-    if (!count) throw new Error("No supported music files found in this folder.");
-    await this.scanMusic();
-    return "local:" + id;
+    return !!target;
   }
 
   async mount(packs: Record<string, string>) {
@@ -110,7 +123,8 @@ export class SilkStorage extends ThemeStorage {
     if (this.musicId?.startsWith("local:")) return this.local.get(this.musicId.slice(6)) ?? [];
     const source = this.assetSource("music");
     const files = [...source.paths()].filter(path => /^music\//i.test(path) && audio.test(path)).sort();
-    if (files.length) return files.map(path => source.url(path));
-    return !this.musicId && link ? this.local.get(link) ?? [] : [];
+    const linked = link ? files.filter(path => path.startsWith("music/" + link + "/")) : [];
+    if (files.length) return (linked.length ? linked : files).map(path => source.url(path));
+    return link ? this.local.get(link) ?? [] : [];
   }
 }

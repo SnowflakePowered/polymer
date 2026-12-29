@@ -1,6 +1,42 @@
-const stiffness: Record<string, number> = { NONE: 0, SNAPPY: 1000, FAST: 600, NORMAL: 200 };
+export const stiffness: Record<string, number> = { NONE: 0, SNAPPY: 1000, FAST: 600, NORMAL: 200 };
+
+export class Transition {
+  private frame = 0;
+
+  stop() {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+  }
+
+  static spring(force: number, damping: number) {
+    const rate = Math.sqrt(force) * damping;
+    const frequency = Math.sqrt(force * (1 - damping * damping));
+    return (elapsed: number) => {
+      const time = Math.max(0, elapsed) / 1000;
+      const decay = Math.exp(-time * rate);
+      const wave = frequency ? Math.cos(time * frequency) + rate / frequency * Math.sin(time * frequency) : 1 + rate * time;
+      return decay < 0.0005 ? 1 : 1 - decay * wave;
+    };
+  }
+
+  run(force: number, damping: number, draw: (progress: number, elapsed: number) => void) {
+    this.stop();
+    if (!force) return draw(1, Infinity);
+    const start = performance.now();
+    const progress = Transition.spring(force, damping);
+    const tick = (now: number) => {
+      const elapsed = Math.max(0, now - start);
+      const value = progress(elapsed);
+      if (value === 1) return draw(1, Infinity);
+      this.frame = requestAnimationFrame(tick);
+      draw(value, elapsed);
+    };
+    tick(start);
+  }
+}
 
 export class FocusMotion {
+  private pending?: () => void;
   private frame = 0;
   private last = 0;
   private position: number[] = [];
@@ -12,9 +48,22 @@ export class FocusMotion {
     this.spring = stiffness[speed] ?? stiffness.FAST;
   }
 
-  static phase(now: number, fps = 20) {
-    const steps = Math.ceil(1.8 * fps);
-    return Math.round(Math.floor(now % 1800 * steps / 1800) * 45 / steps) % 45 / 45;
+  static smoothstep(t: number) {
+    const x = Math.min(1, Math.max(0, t));
+    return x * x * (3 - 2 * x);
+  }
+
+  static standard(x: number) {
+    if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1;
+    let t = x;
+    for (let i = 0; i < 5; i++) {
+      t -= (t * (1.2 + t * (1.6 * t - 1.8)) - x) / (1.2 + t * (4.8 * t - 3.6));
+    }
+    return this.smoothstep(t);
+  }
+
+  static phase(now: number) {
+    return now % 1800 / 1800;
   }
 
   static sweep(node: HTMLElement, phase: number) {
@@ -23,6 +72,7 @@ export class FocusMotion {
 
   select(target: number[]) {
     if (target.every((v, i) => v === this.target[i])) return;
+    this.pending = undefined;
     this.target = target;
     if (!this.position.length || !this.spring) {
       this.position = target.slice();
@@ -53,6 +103,16 @@ export class FocusMotion {
     }
     this.draw(this.position);
     this.frame = moving ? requestAnimationFrame(time => this.tick(time)) : 0;
+    if (this.pending && (!moving || Math.abs(this.position[0] - this.target[0]) < 2)) {
+      const select = this.pending;
+      this.pending = undefined;
+      select();
+    }
+  }
+
+  afterFocus(select: () => void) {
+    if (this.frame) this.pending = select;
+    else select();
   }
 
   redraw() {
@@ -60,6 +120,7 @@ export class FocusMotion {
   }
 
   clear() {
+    this.pending = undefined;
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.position = [];

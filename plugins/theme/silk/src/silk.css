@@ -17,6 +17,33 @@
 .silk[data-pattern] .paper, .silk[data-pattern].paper { background-image: url("./ui/bg.png"); background-size: cover; background-position: center; }
 html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: Nunito, sans-serif; }
 #screen { position: relative; background: #16182a; color: white; }
+.launch-cover, .launch-splash, .launch-shade { position: absolute; inset: 0; overflow: hidden; }
+.launch-art { will-change: transform, opacity; }
+.launch-splash {
+  z-index: 1;
+  will-change: opacity;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(155deg, var(--background_gradient_start), var(--background_gradient_end));
+}
+.launch-cover[data-pattern] .launch-splash { background: url("./ui/bg.png") center / cover; }
+.launch-cover[data-flash] .launch-splash { opacity: 0; }
+.launch-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.launch-shade { background: linear-gradient(180deg, #0001, #0005 52%, #0007); }
+.launch-logo { position: relative; width: 55%; height: 40%; object-fit: contain; filter: drop-shadow(0 0.5vmin 1vmin #0009); }
+.launch-title { position: relative; max-width: 84%; font-size: 7vmin; text-align: center; color: white; text-shadow: 0 0.4vmin 1vmin #000a; }
+.launch-spinner {
+  position: absolute;
+  right: 4vmin;
+  bottom: 4vmin;
+  width: 6vmin;
+  height: 6vmin;
+  background: url("./ui/launch-spinner.svg") center / contain no-repeat;
+  will-change: transform;
+}
+.launch-cover:not([data-flash]) .launch-spinner { animation: launch-spin 1s linear infinite; }
+@keyframes launch-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .silk {
   position: absolute;
   z-index: 0;
@@ -28,7 +55,6 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   letter-spacing: 0.4px;
   touch-action: none;
 }
-.silk[data-dock-top] { --shift: 52em; }
 .silk .panel, .silk .stage, .silk .paper, .silk .glass {
   position: absolute;
   inset: 0;
@@ -82,14 +108,16 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
 }
 .silk .bar {
   position: absolute;
-  top: calc(var(--shift) + 10em);
-  left: 13em;
-  right: 13em;
+  --edge: clamp(10em, 1.5%, 16em);
+  top: var(--edge);
+  left: clamp(12em, 2%, 24em);
+  right: clamp(12em, 2%, 24em);
   display: flex;
   align-items: center;
   justify-content: flex-end;
 }
-.silk .heading, .silk .clock {
+.silk[data-dock-top] .bar { top: auto; bottom: var(--edge); }
+.silk .heading, .silk .accounts, .silk .clock {
   flex: none;
   height: 48em;
   padding: 0 12em;
@@ -97,11 +125,13 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   border-radius: 16em;
   white-space: nowrap;
 }
-.silk .heading { margin-right: auto; max-width: 51%; }
+.silk .heading, .silk .accounts { margin-right: auto; max-width: 48%; box-sizing: border-box; }
+.silk .accounts img { flex: none; width: 32em; height: 32em; border-radius: 50%; object-fit: cover; }
+.silk[data-expanded] .accounts { display: none; }
 .silk:not([data-expanded]) .heading, .silk[data-layout="wallpaper"] .caption { display: none; }
 .silk .folder-name, .silk .time { font-size: 16em; overflow: hidden; text-overflow: ellipsis; }
 .silk .bar .glyph { width: 24em; height: 24em; }
-.silk .clock .button-hint { font-size: 9em; border-radius: 45% 45% 25% 25%; margin: 0 0.65em 0 0.45em; }
+.silk .accounts .button-hint, .silk .clock .button-hint, .notice-panel .clock .button-hint { font-size: 9em; border-radius: 45% 45% 25% 25%; margin: 0 0.65em 0 0.45em; }
 .silk .signal, .silk .power { display: flex; }
 .silk .caption {
   position: absolute;
@@ -128,6 +158,26 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
 .silk .title:has(.logo) { flex: 1; min-height: 0; }
 .silk .subtitle { flex-shrink: 0; }
 .silk .logo { height: 100%; object-fit: contain; object-position: left center; }
+.silk .stage .caption.surface {
+  display: flex;
+  flex-direction: column-reverse;
+  left: 50%;
+  top: calc((64em + var(--top) + var(--inset)) / 2);
+  overflow: hidden;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: 78%;
+  height: auto;
+  padding: 12em 20em 15em;
+  border-radius: 16em;
+  gap: 4em;
+  text-align: center;
+}
+.silk .caption.surface > div { opacity: var(--caption-alpha, 1); }
+.silk .caption.surface .title { font-size: 20em; line-height: 1.35; max-width: 100%; }
+.silk .caption.surface .subtitle { margin: 0; line-height: 1.4; max-width: 100%; }
+.silk .caption.surface .subtitle:empty { display: none; }
 .silk .grid {
   position: absolute;
   top: calc(var(--top) + var(--shift));
@@ -173,7 +223,7 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   box-shadow: none;
   overflow: visible;
 }
-.silk .console-folder {
+.silk .console-folder, .silk-menu .console-folder {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -182,14 +232,14 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   background-size: contain;
   filter: drop-shadow(0 2em 2em var(--drop_shadow));
 }
-.silk .console-folder svg {
+.silk .console-folder svg, .silk-menu .console-folder svg {
   width: 92%;
   height: 92%;
   transform: translateY(5%);
   filter: drop-shadow(0 1em 1.5em #0005);
 }
-.silk[data-focus-shader] .outline { display: none !important; }
-.silk .outline {
+.silk[data-apps] .focus, .silk[data-focus-shader] .outline { display: none !important; }
+.silk .outline, .app-drawer .outline {
   --a: var(--selection_gradient_start);
   --b: var(--selection_gradient_end);
   --mid: color-mix(in srgb, var(--a), var(--b));
@@ -197,12 +247,12 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   --hi: color-mix(in srgb, var(--b) 85%, var(--a));
   box-shadow: 0 0 12em var(--accent_glow);
 }
-.silk .outline::before, .silk .outline::after {
+.silk .outline::before, .silk .outline::after, .app-drawer .outline::before, .app-drawer .outline::after {
   content: "";
   position: absolute;
   pointer-events: none;
 }
-.silk .outline::before {
+.silk .outline::before, .app-drawer .outline::before {
   inset: 0;
   border-radius: inherit;
   background-image: linear-gradient(180deg, var(--a), var(--b));
@@ -210,29 +260,19 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   mask-size: 100% 100%;
   box-shadow: inset 0 0 0 2.5em #ffffff55;
 }
-.silk[data-cursor$="ANIMATED"] .outline::before {
+.silk[data-cursor$="ANIMATED"] .outline::before, .app-drawer[data-cursor$="ANIMATED"] .outline::before {
   background-image: conic-gradient(from var(--sweep, 0deg), var(--a), var(--lo), var(--mid), var(--hi), var(--b), var(--hi), var(--mid), var(--lo), var(--a));
 }
-.silk .outline::after {
+.silk .outline::after, .app-drawer .outline::after {
   inset: var(--inset);
   border-radius: var(--inside);
   box-shadow: inset 0 0 14em var(--accent_glow), 0 0 0 2.5em #ffffff55;
 }
-.silk .focus {
+.silk .focus, .app-drawer .focus {
   position: absolute;
   display: none;
   transform: translate(-50%, -50%);
   z-index: 1001;
-}
-.silk .legend {
-  position: absolute;
-  top: 102%;
-  width: 100%;
-  font-size: var(--label);
-  text-align: center;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .silk .pages {
   position: absolute;
@@ -248,9 +288,7 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   position: absolute;
   left: 0;
   top: 0;
-  transition: transform 180ms ease-out;
 }
-.silk[data-flow] .tile:not([data-selected]) .legend { display: none; }
 .silk[data-view="docket"] .grid, .silk .strip { position: absolute; top: var(--shift); }
 .silk .card { display: none; }
 .silk[data-view="docket"]:not([data-dual]) .stage { display: none; }
@@ -367,6 +405,7 @@ html, body, #screen { margin: 0; width: 100%; height: 100%; overflow: hidden; fo
   background-size: cover;
   background-color: #ffffff48;
 }
+.silk .shortcut:has(.glyph), .silk .dock[data-transparent] .shortcut { background-color: transparent; }
 .silk .shortcut .glyph { width: 32em; height: 32em; }
 .silk .dock[data-shape="SQUIRCLE"] .shortcut { border-radius: 32%; }
 .silk .dock[data-shape="ROUNDED_SQUARE"] .shortcut { border-radius: 18%; }

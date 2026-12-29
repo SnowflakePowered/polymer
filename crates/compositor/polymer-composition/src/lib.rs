@@ -208,6 +208,9 @@ pub trait Compositor {
     /// Returns a revision only once all raster layers for it have been published.
     fn publish_scene(&mut self) -> Result<Option<u64>, String>;
     fn scene_pending(&self) -> bool;
+    fn next_scene_frame(&self) -> Option<Instant> {
+        None
+    }
     fn reconcile(
         &mut self,
         surfaces: &[SurfaceLayer],

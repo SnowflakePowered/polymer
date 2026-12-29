@@ -8,7 +8,8 @@ export type Listing = PluginPackage & { metadata: {
 
 export const features = [
   ["wallpapers", "Wallpaper", "four_point_star"], ["smart_folders", "Smart folder assets", "folder"],
-  ["icon_overlays", "Icon overlays", "cursor_place"], ["sounds", "Sounds", "music"],
+  ["icon_overlays", "Icon overlays", "cursor_place"], ["sounds", "Sounds", "volume"],
+  ["music", "Background music", "music"],
   ["colour_scheme", "Color scheme", "palette"],
 ];
 
@@ -100,9 +101,8 @@ export class Downloads extends EventTarget {
         await this.packages.install(item.id);
         await this.updated();
         this.dispatchEvent(new Event("installed"));
-        this.notice(item.id, item.name, item.installed ? "Updated" : "Installed");
       } catch (error) {
-        this.notice(item.id, item.name, String(error), true);
+        if (!root) this.notice(item.id, item.name, String(error), true);
       } finally {
         window.Polymer.jobs.removeEventListener("jobchange", progress);
         this.pending.delete(item.id);

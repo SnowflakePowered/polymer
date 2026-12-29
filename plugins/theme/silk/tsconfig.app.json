@@ -10,7 +10,9 @@
     "moduleResolution": "Bundler",
     "isolatedModules": true,
     "noEmit": true,
-    "types": ["vite/client"]
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
+    "types": ["vite/client", "@polymer-fe/solid"]
   },
   "include": ["src"]
 }

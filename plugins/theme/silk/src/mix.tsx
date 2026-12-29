@@ -3,7 +3,7 @@ import type { InstalledTheme } from "@polymer-fe/theme-shell/themes";
 import { SilkStorage, parts } from "./storage";
 import { Cocoon } from "./theme";
 import { Pods } from "./pods";
-import { Glyph } from "./glyph";
+import { createSignal, onCleanup, Show } from "solid-js";
 
 export class ThemeMix implements MenuPage {
   readonly title = "Themes";
@@ -12,8 +12,8 @@ export class ThemeMix implements MenuPage {
   private revision = 0;
   private base: string;
   private selected: Record<string, string>;
-  private status = "Loading themes…";
-  private preview?: Cocoon;
+  private status = createSignal("Loading themes…");
+  private preview = createSignal<Cocoon>();
 
   constructor(private source: SilkStorage, private themes: InstalledTheme[], packs: Record<string, string>,
     private manage: MenuPage, private playing: () => string, private refresh: () => void,
@@ -32,7 +32,7 @@ export class ThemeMix implements MenuPage {
       this.options = await this.source.choices();
       await this.update();
     } catch (error) {
-      this.status = String(error);
+      this.status[1](String(error));
       this.refresh();
     }
   }
@@ -40,18 +40,20 @@ export class ThemeMix implements MenuPage {
   private async update() {
     const request = ++this.revision;
     this.storage = undefined;
-    this.status = "Loading preview…";
+    this.status[1]("Loading preview…");
     const storage = new SilkStorage(this.source.format);
     const theme = this.themes.find(row => row.id === this.base);
     try {
       if (theme) await storage.load(theme);
       await Promise.all([storage.scanMusic(), storage.mount(this.selected)]);
       if (request !== this.revision) return;
-      this.preview = new Cocoon(storage);
+      const preview = new Cocoon(storage);
+      this.preview[1](preview);
       this.storage = storage;
-      this.status = "";
+      this.status[1](preview.musicPack && !storage.tracks(preview.musicPack).length
+        ? "Update the theme or import your Cocoon folder for music." : "");
     } catch (error) {
-      if (request === this.revision) this.status = String(error);
+      if (request === this.revision) this.status[1](String(error));
     }
     this.refresh();
   }
@@ -76,7 +78,7 @@ export class ThemeMix implements MenuPage {
   }
 
   get entries(): MenuEntry[] {
-    if (!this.options) return [{ kind: "action", label: this.status, run: () => void this.load() }];
+    if (!this.options) return [{ kind: "action", label: this.status[0](), run: () => void this.load() }];
     return [
       this.choice("base", "Themes", this.themes),
       ...Object.entries(parts).map(([key, label]) => this.choice(key, label, this.options![key])),
@@ -89,10 +91,13 @@ export class ThemeMix implements MenuPage {
 
   private async importMusic() {
     try {
-      this.selected.music = await this.source.importMusic();
+      const imported = await this.source.importMusic();
+      const linked = this.preview[0]()?.musicPack;
+      if (linked && imported.includes(linked)) delete this.selected.music;
+      else if (imported.length === 1) this.selected.music = "local:" + imported[0];
       await this.load();
     } catch (error) {
-      if ((error as Error).name !== "AbortError") this.status = String(error);
+      if ((error as Error).name !== "AbortError") this.status[1](String(error));
       this.refresh();
     }
   }
@@ -101,45 +106,25 @@ export class ThemeMix implements MenuPage {
     if (this.storage) this.apply(this.storage, this.selected);
   }
 
-  decorate(panel: HTMLElement, title: HTMLElement) {
-    panel.classList.add("mix");
-    const apply = document.createElement("div");
-    apply.className = "mix-apply";
-    apply.append(Glyph.hint("Y"), Glyph.icon("check"));
-    apply.addEventListener("click", () => this.commit());
-    title.append(apply);
-    const side = document.createElement("div");
-    side.className = "mix-side";
-    const sample = document.createElement("div");
-    sample.className = "mix-sample";
-    const theme = this.preview;
-    if (theme) {
-      theme.apply(sample);
-      const wallpaper = theme.wallpaper(false, true);
-      if (wallpaper) sample.style.backgroundImage = 'url("' + wallpaper + '")';
-      for (const [i, tile] of Pods.tiles().entries()) {
-        const cell = document.createElement("div");
-        const img = document.createElement("img");
-        const folder = theme.asset("smart_folders/" + ["favorites", "recent", "all", "by_platform/gba", "by_platform/wii", "by_platform/gcn"][i] + "/icon");
-        cell.toggleAttribute("data-folder", !!folder);
-        img.setAttribute("src", folder ?? tile.art!);
-        cell.append(img);
-        sample.append(cell);
-      }
-    }
-    const caption = document.createElement("div");
-    caption.className = "mix-caption";
-    caption.textContent = this.status || "Choose each element, then apply your theme.";
-    side.append(sample, caption);
-    const now = document.createElement("div");
-    now.className = "mix-caption";
-    const update = () => {
-      const track = this.playing();
-      now.textContent = track ? "Playing · " + track : "";
-      if (now.isConnected) setTimeout(update, 1000);
-    };
-    side.append(now);
-    requestAnimationFrame(update);
-    panel.append(side);
-  }
+  Preview = () => {
+    const [track, setTrack] = createSignal(this.playing());
+    const timer = setInterval(() => setTrack(this.playing()), 1000);
+    onCleanup(() => clearInterval(timer));
+    const [theme] = this.preview, [status] = this.status;
+    const folders = ["favorites", "recent", "all", "by_platform/gba", "by_platform/wii", "by_platform/gcn"];
+    return <div class="mix-side">
+      <Show keyed when={theme()} fallback={<div class="mix-sample" />}>{sample => {
+        const wallpaper = sample.wallpaper(false, true);
+        return <div class="mix-sample" ref={el => sample.apply(el)}
+          style={{ "background-image": wallpaper ? 'url("' + wallpaper + '")' : undefined }}>
+          {Pods.tiles().map((tile, i) => {
+            const folder = sample.asset("smart_folders/" + folders[i] + "/icon");
+            return <div data-folder={folder ? "" : undefined}><img src={folder ?? tile.art!} /></div>;
+          })}
+        </div>;
+      }}</Show>
+      <div class="mix-caption">{status() || "Choose each element, then apply your theme."}</div>
+      <div class="mix-caption"><Show when={track()}>{name => "Playing · " + name()}</Show></div>
+    </div>;
+  };
 }

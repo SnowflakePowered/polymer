@@ -13,8 +13,10 @@ export type Collection = { id: string; name: string; games: string[]; rule?: { k
 export class Preferences implements ShellPreferences {
   theme = "";
   screens: ScreenLayout = "stacked";
+  wiiUScreens: ScreenLayout = "stacked";
   volume = 1;
   musicVolume = 0.5;
+  navigationHaptics = true;
   packs: Record<string, string> = {};
   rows = 2;
   pods = true;

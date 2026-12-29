@@ -70,18 +70,17 @@ pub(crate) trait Cull {
 
 impl Damage {
     /// Records `scene` as drawn over everything drawn before, and returns the parts of the
-    /// scene that must be redrawn: what differs, the areas known `changed`, and fills of
+    /// scene that must be redrawn: what differs, the refreshed backdrops, and fills of
     /// `animated` images.
     pub(crate) fn update(
         &mut self,
         scene: &CompositionScene,
         surfaces: &[SurfaceLayer],
-        changed: impl IntoIterator<Item = Rect>,
+        reblurred: &[u64],
         animated: impl Fn(&ImageData) -> bool,
     ) -> Vec<Rect> {
         let viewport = Rect::new(0., 0., f64::from(scene.width), f64::from(scene.height));
         let mut areas = Areas::default();
-        changed.into_iter().for_each(|area| areas.add(area));
         if (self.size, self.mip_generation) != ((scene.width, scene.height), scene.mip_generation) {
             areas.add(viewport);
         }
@@ -97,7 +96,10 @@ impl Damage {
                 .and_then(|group| spaces.get(&group).copied())
                 .unwrap_or_default()
         };
-        let mut chunks = HashMap::new();
+        for group in groups.iter().filter(|group| reblurred.contains(&group.id)) {
+            areas.add(space(&spaces, Some(group.id)).transform_rect_bbox(group.bounds));
+        }
+        let mut chunks = HashMap::with_capacity(scene.raster_chunks.len());
         for chunk in scene
             .raster_chunks
             .iter()
@@ -113,8 +115,7 @@ impl Damage {
             local.everything(stale);
             areas.include(local, space(&self.spaces, stale.group));
         }
-        let mut region = Region::default();
-        region.changed(
+        areas.changed(
             &self.groups,
             &groups,
             |group| space(&self.spaces, Some(group.id)).transform_rect_bbox(group.bounds),
@@ -124,8 +125,7 @@ impl Damage {
             let [left, top, right, bottom] = surface.placement.destination.map(f64::from);
             Rect::new(left, top, right, bottom)
         };
-        region.changed(&self.surfaces, surfaces, surface_area, surface_area);
-        areas.include(region, Affine::IDENTITY);
+        areas.changed(&self.surfaces, surfaces, surface_area, surface_area);
         *self = Self {
             size: (scene.width, scene.height),
             mip_generation: scene.mip_generation,
@@ -205,6 +205,26 @@ impl Areas {
         }
     }
 
+    /// Adds the areas of the entries only one of `old` and `new` holds, by `old_area` and
+    /// `new_area`.
+    fn changed<T: PartialEq>(
+        &mut self,
+        old: &[T],
+        new: &[T],
+        old_area: impl Fn(&T) -> Rect,
+        new_area: impl Fn(&T) -> Rect,
+    ) {
+        if old == new {
+            return;
+        }
+        for entry in old.iter().filter(|entry| !new.contains(entry)) {
+            self.add(old_area(entry));
+        }
+        for entry in new.iter().filter(|entry| !old.contains(entry)) {
+            self.add(new_area(entry));
+        }
+    }
+
     /// Adds `local`, an area in a space `space` maps to the scene's.
     fn include(&mut self, local: Region, space: Affine) {
         if let Some(area) = local.0 {
@@ -240,7 +260,9 @@ impl Region {
                 if previous.bounds == chunk.bounds
                     && (previous.z_order, previous.group) == (chunk.z_order, chunk.group) =>
             {
-                self.diff(&previous.scene.commands, &chunk.scene.commands, origin);
+                if !std::sync::Arc::ptr_eq(&previous.scene, &chunk.scene) {
+                    self.diff(&previous.scene.commands, &chunk.scene.commands, origin);
+                }
             }
             Some(previous)
                 if (previous.z_order, previous.group) == (chunk.z_order, chunk.group) =>
@@ -270,6 +292,9 @@ impl Region {
     /// Adds what `new` paints differently from `old`: the commands either holds that the
     /// other does not hold in the same order, and all inside the layers those open.
     fn diff(&mut self, old: &[RenderCommand], new: &[RenderCommand], origin: Vec2) {
+        if old == new {
+            return;
+        }
         let (mut kept_old, mut kept_new) = (vec![false; old.len()], vec![false; new.len()]);
         let (mut twins_old, mut twins_new) = (vec![None; old.len()], vec![None; new.len()]);
         let (mut i, mut j, mut missed) = (0, 0, 0);
@@ -327,9 +352,9 @@ impl Region {
     /// holds reaches all its enclosing layer drew before it.
     fn unkept(&mut self, commands: &[RenderCommand], kept: &[bool], origin: Vec2) {
         let mut layers = vec![Layer::default()];
-        for (command, kept) in commands.iter().zip(kept) {
+        for (index, command) in commands.iter().enumerate() {
             let enclosing = layers.last().copied().unwrap_or_default();
-            let changed = !kept || enclosing.changed;
+            let changed = enclosing.changed || !kept.get(index).copied().unwrap_or(false);
             let masks = matches!(command, RenderCommand::PushMaskLayer(_));
             let area = match (enclosing.masked, masks) {
                 (true, _) => enclosing.reach.0,
@@ -368,11 +393,7 @@ impl Region {
     /// Adds all `chunk` paints.
     fn everything(&mut self, chunk: &ShellRasterChunk) {
         let commands = &chunk.scene.commands;
-        self.unkept(
-            commands,
-            &vec![false; commands.len()],
-            chunk.bounds.origin().to_vec2(),
-        );
+        self.unkept(commands, &[], chunk.bounds.origin().to_vec2());
     }
 
     fn commands<'a>(
@@ -382,23 +403,6 @@ impl Region {
     ) {
         for bounds in commands.into_iter().filter_map(Bounds::bounds) {
             self.add(bounds + origin);
-        }
-    }
-
-    /// Adds the areas of the entries only one of `old` and `new` holds, by `old_area` and
-    /// `new_area`.
-    fn changed<T: PartialEq>(
-        &mut self,
-        old: &[T],
-        new: &[T],
-        old_area: impl Fn(&T) -> Rect,
-        new_area: impl Fn(&T) -> Rect,
-    ) {
-        for entry in old.iter().filter(|entry| !new.contains(entry)) {
-            self.add(old_area(entry));
-        }
-        for entry in new.iter().filter(|entry| !old.contains(entry)) {
-            self.add(new_area(entry));
         }
     }
 }

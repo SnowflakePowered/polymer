@@ -30,6 +30,7 @@ pub(crate) struct EventLoopApplication<'a> {
 }
 
 impl<'a> EventLoopApplication<'a> {
+    #[cfg_attr(windows, allow(clippy::type_complexity))]
     pub fn new(
         inner: crate::app::ShellApplication,
         #[cfg(windows)] wait: fn(Option<Instant>) -> Result<(), Box<dyn Error>>,

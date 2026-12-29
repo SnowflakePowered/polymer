@@ -12,6 +12,7 @@ export class Layout {
   readonly tile: number;
   readonly top: number;
   readonly hero: number;
+  readonly shift: number;
   readonly unit: number;
   readonly gutter: number;
   readonly dual: boolean;
@@ -21,9 +22,9 @@ export class Layout {
   readonly pages: boolean;
   readonly labels: boolean;
   readonly docket?: Docket;
-  private readonly stride: number;
+  readonly stride: number;
 
-  constructor(readonly settings: GridSettings, width: number, height: number) {
+  constructor(readonly settings: GridSettings, width: number, height: number, dockTop: boolean) {
     const { view, presentation, splitPercent } = settings;
     this.dual = presentation === "stacked" || presentation === "beside";
     this.width = width = Math.max(1, presentation === "beside" ? width / 2 : width);
@@ -35,11 +36,12 @@ export class Layout {
     this.unit = Math.max(0.5, Math.min(width / 640, height / 360));
     const content = height - 52 * this.unit;
     if (view === "docket") this.docket = new Docket(width, content, this.unit);
+    this.shift = dockTop && (this.dual || this.docket) ? 52 * this.unit : 0;
     const split = !this.docket && (presentation === "split" || (presentation === "auto" && rows === 1));
     const ratio = splitPercent ? splitPercent / 100 : rows === 1 ? 0.6 : 0.5;
     this.hero = split ? content * (ratio - 0.1) : 0;
     const header = this.dual ? 8 * this.unit : this.hero ? this.hero + 8 * this.unit : 76 * this.unit;
-    const available = Math.max(1, content - header - (this.labels ? 36 : 20) * this.unit);
+    const available = Math.max(1, content - header - 20 * this.unit);
     const usable = width - 32 * this.unit;
     const fixed = view === "grid" && settings.columns > 0;
     const cap = rows === 1 ? height * (this.labels ? 0.35 : 0.4) : available;
@@ -89,14 +91,14 @@ export class Layout {
   place(button: HTMLElement, distance: number, list: boolean) {
     if (this.docket) return this.docket.place(button, distance, list);
     const cover = this.settings.view === "cover";
-    const scale = distance === 0 ? 1 : cover ? 0.5 : 0.6;
+    const scale = 1 - Math.min(1, Math.abs(distance)) * (cover ? 0.5 : 0.4);
     const base = cover ? (this.width - this.cell) / 2 : this.gutter;
-    const x = base + distance * this.stride + (cover ? Math.sign(distance) * this.tile * 0.25 : 0);
+    const x = base + distance * this.stride + (cover ? Math.max(-1, Math.min(1, distance)) * this.tile * 0.25 : 0);
     const y = cover ? 0 : (1 - scale) * this.tile / 2;
-    button.style.visibility = !cover && distance < 0 ? "hidden" : "visible";
-    button.style.zIndex = String(1000 - Math.abs(distance));
-    button.style.transform = "translate(" + x + "px," + y + "px) scale(" + scale + ")";
-    return [x + this.cell / 2, this.top + y + this.cell / 2, !cover && distance < 0 ? 0 : this.tile * scale / 2, Math.abs(distance)];
+    button.style.visibility = !cover && distance <= -1 ? "hidden" : "visible";
+    button.style.zIndex = String(1000 - Math.round(Math.abs(distance)));
+    button.style.transform = "translateX(" + x + "px) translateY(" + y + "px) scale(" + scale + ")";
+    return [x + this.cell / 2, this.top + y + this.cell / 2, !cover && distance <= -1 ? 0 : this.tile * scale / 2, Math.abs(distance)];
   }
 
   apply(node: HTMLElement) {
@@ -107,6 +109,7 @@ export class Layout {
     node.toggleAttribute("data-narrow", this.width < this.height * 1.1);
     const style = node.style;
     style.fontSize = this.unit + "px";
+    style.setProperty("--shift", this.shift + "px");
     style.setProperty("--hero", this.hero + "px");
     style.setProperty("--top", this.top + "px");
     style.setProperty("--gutter", this.gutter + "px");

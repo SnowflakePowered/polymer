@@ -1,18 +1,45 @@
 import type { AchievementUnlock, LaunchInstance, LaunchRequest } from "@polymer-fe/frontend";
 import { errorMessage } from "@polymer-fe/frontend/format";
-import { DUAL_SCREEN_PLATFORMS, SCREEN_LAYOUTS, type GameLauncher, type LaunchDownload, type LaunchIssueKind, type ScreenLayout } from "@polymer-fe/frontend/launch";
+import { SCREEN_LAYOUTS, type GameLauncher, type LaunchDownload, type LaunchIssueKind, type ScreenLayout as DualScreenLayout } from "@polymer-fe/frontend/launch";
 import type { NavigationRouter } from "@polymer-fe/frontend/navigation";
 import type { PlatformShaders, ShaderTarget } from "@polymer-fe/frontend/shaders";
 import { Overlay, type MenuStyle, type ShellScreen } from "./menu";
 
-export { SCREEN_LAYOUTS, type ScreenLayout };
+export { SCREEN_LAYOUTS };
 
-const LAYOUTS: Record<ScreenLayout, Readonly<{ aspect: number; frame: string; top: string; bottom: string; mirror?: string }>> = {
-  stacked: { aspect: 5 / 6, frame: "grid-template-rows:1fr 1fr;grid-template-columns:1fr", top: "grid-row:1;grid-column:1", bottom: "grid-row:2;grid-column:1;width:80%;justify-self:center" },
-  "side-by-side": { aspect: 3, frame: "grid-template-rows:1fr;grid-template-columns:5fr 4fr", top: "grid-row:1;grid-column:1", bottom: "grid-row:1;grid-column:2" },
-  hybrid: { aspect: 5 / 2, frame: "grid-template-rows:1fr 1fr;grid-template-columns:2fr 1fr", top: "grid-row:1 / 3;grid-column:1", bottom: "grid-row:2;grid-column:2;width:80%;justify-self:start", mirror: "grid-row:1;grid-column:2" },
+const WII_U_SCREEN_LAYOUTS = { ...SCREEN_LAYOUTS, tv: "TV only", gamepad: "GamePad only" } as const;
+export type ScreenLayout = keyof typeof WII_U_SCREEN_LAYOUTS;
+export type ScreenPreferences = { screens: ScreenLayout; wiiUScreens: ScreenLayout };
+
+type Layout = Readonly<{ aspect: number; frame: string; top: string; bottom: string; mirror?: string }>;
+
+function screenLayouts(top: number, bottom: number, height: number): Record<DualScreenLayout, Layout> {
+  const width = bottom / top * 100;
+  return {
+    stacked: {
+      aspect: top / (2 * height), frame: "grid-template-rows:1fr 1fr;grid-template-columns:1fr",
+      top: "grid-row:1;grid-column:1", bottom: `grid-row:2;grid-column:1;width:${width}%;justify-self:center`,
+    },
+    "side-by-side": {
+      aspect: (top + bottom) / height, frame: `grid-template-rows:1fr;grid-template-columns:${top}fr ${bottom}fr`,
+      top: "grid-row:1;grid-column:1", bottom: "grid-row:1;grid-column:2",
+    },
+    hybrid: {
+      aspect: top * 1.5 / height, frame: "grid-template-rows:1fr 1fr;grid-template-columns:2fr 1fr",
+      top: "grid-row:1 / 3;grid-column:1", bottom: `grid-row:2;grid-column:2;width:${width}%;justify-self:start`, mirror: "grid-row:1;grid-column:2",
+    },
+  };
+}
+
+const THREE_DS_LAYOUTS = screenLayouts(5, 4, 3);
+const WII_U_LAYOUTS: Record<ScreenLayout, Layout> = {
+  ...screenLayouts(16, 16, 9),
+  tv: { aspect: 16 / 9, frame: "grid-template:1fr / 1fr", top: "", bottom: "display:none" },
+  gamepad: { aspect: 16 / 9, frame: "grid-template:1fr / 1fr", top: "display:none", bottom: "" },
 };
 const SCREEN = "display:block;background:transparent;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover;object-position:center";
+
+export type GameCover = Readonly<{ node: HTMLElement; reveal(): void; dispose(): void }>;
 
 export type GameHost = Readonly<{
   launcher: GameLauncher;
@@ -57,18 +84,29 @@ export class GameView {
   private target: HTMLElement | undefined;
   private group: HTMLElement | undefined;
   private mirror: HTMLElement | undefined;
+  readonly screenLayouts;
+  readonly layoutPreference: keyof ScreenPreferences;
+  private readonly layouts: Partial<Record<ScreenLayout, Layout>>;
   private screens: ScreenLayout;
+  readonly platform: string;
   private fit = () => this.layout();
   private loading = document.createElement("div");
+  private cover?: GameCover;
   private unwatch = () => {};
   private cancelled = false;
   instance: LaunchInstance | null = null;
 
-  constructor(private host: GameHost, parent: HTMLElement, title: string, readonly platform: string, screens: ScreenLayout = "stacked") {
-    this.screens = screens in LAYOUTS ? screens : "stacked";
+  constructor(private host: GameHost, parent: HTMLElement, title: string, request: LaunchRequest, preferences: ScreenPreferences) {
+    this.platform = request.machine;
+    const wiiU = this.platform === "NINTENDO_WIIU";
+    this.layoutPreference = wiiU ? "wiiUScreens" : "screens";
+    this.layouts = wiiU ? WII_U_LAYOUTS : THREE_DS_LAYOUTS;
+    this.screenLayouts = wiiU ? WII_U_SCREEN_LAYOUTS : SCREEN_LAYOUTS;
+    const screens = preferences[this.layoutPreference];
+    this.screens = Object.hasOwn(this.screenLayouts, screens) ? screens : "stacked";
     this.node.style.cssText = "position:absolute;inset:0;background:#000";
-    if (DUAL_SCREEN_PLATFORMS.includes(platform)) this.dualScreen();
-    else this.target = this.surface(0, "position:absolute;inset:0;width:100%;height:100%;object-fit:contain");
+    if (request.surfaces.length > 1) this.dualScreen();
+    else this.target = this.surface(request.surfaces[0]?.index ?? 0, "position:absolute;inset:0;width:100%;height:100%;object-fit:contain");
     const { style } = host;
     this.loading.style.cssText = `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000;${style.font(style.title)}`;
     this.loading.textContent = `LAUNCHING ${title.toUpperCase()}`;
@@ -111,7 +149,7 @@ export class GameView {
   private layout() {
     const group = this.group;
     if (!group) return;
-    const layout = LAYOUTS[this.screens];
+    const layout = this.layouts[this.screens] ?? THREE_DS_LAYOUTS.stacked;
     const width = Math.min(innerWidth, innerHeight * layout.aspect), height = width / layout.aspect;
     group.style.cssText = `position:absolute;left:${(innerWidth - width) / 2}px;top:${(innerHeight - height) / 2}px;width:${width}px;height:${height}px;display:grid;${layout.frame}`;
     this.surfaces.get(0)!.style.cssText = `${SCREEN};${layout.top}`;
@@ -129,8 +167,14 @@ export class GameView {
     }
   }
 
-  async launch(request: LaunchRequest) {
+  async launch(request: LaunchRequest, cover?: GameCover) {
     try {
+      if (cover) {
+        this.cover = cover;
+        this.node.style.background = "transparent";
+        this.loading.remove();
+        this.node.appendChild(cover.node);
+      }
       const instance = await this.host.launcher.start(request, index => this.surfaces.get(index), () => this.cancelled);
       if (instance) this.attach(instance);
     } catch (error) {
@@ -142,7 +186,9 @@ export class GameView {
     this.instance = instance;
     this.unwatch = this.host.launcher.watch(instance, {
       ready: () => {
-        this.loading.remove();
+        this.node.style.background = "#000";
+        if (this.cover) this.cover.reveal();
+        else this.loading.remove();
         this.host.started(instance);
         const platform = instance.request.machine ?? this.platform;
         void this.host.shaders.start(platform, () => this.target as unknown as ShaderTarget | undefined).catch(error => console.warn("es: shader failed", error));
@@ -161,6 +207,7 @@ export class GameView {
   dispose() {
     window.removeEventListener("resize", this.fit);
     this.cancelled = true;
+    this.cover?.dispose();
     this.unwatch();
     this.node.remove();
   }

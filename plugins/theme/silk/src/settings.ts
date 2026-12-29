@@ -1,3 +1,4 @@
+import { android } from "@polymer-fe/frontend/platform";
 import type { MenuEntry, MenuPage } from "@polymer-fe/theme-shell/menu";
 import { Preferences, sorting } from "./preferences";
 import { accents, type Cocoon } from "./theme";
@@ -109,6 +110,10 @@ export class Settings {
       Settings.choice("Keyboard layout", this.prefs.keyboardLayout,
         { auto: "Auto", qwerty: "QWERTY", qwertz: "QWERTZ", azerty: "AZERTY" },
         value => { this.prefs.keyboardLayout = value; this.changed("save"); }),
+      ...(android ? [Settings.toggle("Navigation haptics", this.prefs.navigationHaptics, value => {
+        this.prefs.navigationHaptics = value;
+        this.changed("save");
+      })] : []),
       Settings.toggle("24-hour clock", this.prefs.clock24, value => { this.prefs.clock24 = value; this.changed("appearance"); }),
       { kind: "action", label: "Restore theme appearance", run: () => {
         this.prefs.mode = "theme";
@@ -171,6 +176,8 @@ export class Settings {
   dock(): MenuEntry[] {
     const s = this.theme().settings;
     return [
+      { kind: "slider", label: "Number of icons on dock", value: this.theme().number("dock_icon_count", 5, 1, 5),
+        min: 1, max: 5, step: 1, format: String, change: value => this.set("dock_icon_count", value) },
       Settings.toggle("Dock on top", s.dock_on_top === true, value => this.set("dock_on_top", value)),
       Settings.toggle("Show dock background", s.hide_dock_background !== true, value => this.set("hide_dock_background", !value)),
       Settings.choice("Icon shape", String(s.dock_icon_shape ?? "CIRCLE"),
