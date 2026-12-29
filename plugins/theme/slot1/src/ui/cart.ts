@@ -196,13 +196,23 @@ export class CartStage {
 
   /** The pose of the cart `offset` slots from the selection; negative offsets sit to the left. */
   /** `turn` adds a pitch and yaw, in degrees, about the camera's own axes. */
-  static pose(offset: number, time: number, turn: [number, number] = [0, 0]): CartPose {
+  static pose(offset: number, time: number, turn: [number, number] = [0, 0], compact = 0): CartPose {
     const socket = -offset;
     const weight = Math.max(0, 1 - Math.abs(offset));
     const side: Vector = [socket * SPACING, 0, Math.abs(socket) * SPACING * 0.5 + 0.3];
     const position = CartStage.mix(side, SELECTED_POSITION, weight);
     const rotation = CartStage.mix([-90, socket * -10, 0], CartStage.wobble(time), weight);
-    return CartStage.place(position, rotation, 1 + (SELECTED_SCALE - 1) * weight, 0, turn);
+    const scale = 1 + (SELECTED_SCALE - 1) * weight;
+    if (!compact) return CartStage.place(position, rotation, scale, 0, turn);
+    const x = socket + Math.sign(socket) * 0.7 * (1 - weight);
+    const y = -0.07 * socket ** 2;
+    const along = Math.cos(-70 * DEGREES) * (y * Math.cos(20 * DEGREES) - x * Math.sin(20 * DEGREES));
+    const push = (-Math.abs(socket) * 0.3 - along) / (along / -CAMERA[2] + Math.sin(-70 * DEGREES));
+    const k = 1 - push / CAMERA[2];
+    const packed: Vector = [x * k, SELECTED_POSITION[1] + y * k, push];
+    const tilt = CartStage.mix(SELECTED_ROTATION, CartStage.wobble(time), weight);
+    const size = 0.8 * (k + (1.3 - k) * weight);
+    return CartStage.place(CartStage.mix(position, packed, compact), CartStage.mix(rotation, tilt, compact), scale + (size - scale) * compact, 0, turn);
   }
 
   /** Seconds Socket's insert animation takes for a platform's model. */
