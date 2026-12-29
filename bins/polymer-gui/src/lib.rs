@@ -130,8 +130,12 @@ fn run(
             None
         }
     };
-    let statistics_recorder = polymer_statistics::install()?;
     let options = runtime.block_on(cli::parse(directories, plugins))?;
+    let statistics_recorder = if options.debug {
+        polymer_statistics::install()?
+    } else {
+        polymer_statistics::LiveRecorder::new().1
+    };
     // Prepare native renderers before the shell document starts.
     #[cfg(windows)]
     let compositor_factory =
