@@ -23,7 +23,7 @@ function SystemField(props: { typing: ReturnType<typeof useTextEntry>; label: st
 }
 
 /** The keyboard with the text being entered above it, or a field for the system keyboard where there is one. */
-function KeyboardPrompt(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
+export function KeyboardPrompt(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
   const typing = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   return <Portal><Motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, ease: "easeOut" }} class="ob-ime" role="dialog" aria-label={props.request.title || "Keyboard"}>
     <div class="ob-ime-text">
