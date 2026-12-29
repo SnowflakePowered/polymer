@@ -19,7 +19,7 @@ const KEY_HINTS: readonly [ActionName, string][] = [["activate", "Done"], ["back
 const SHIFT_LABELS = { off: "Shift", once: "SHIFT", locked: "CAPS" };
 
 /** Socket's on-screen keyboard: a preview line with hints, four rows of ten keys and a Shift, symbols, Space, Delete and Done row. */
-function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
+export function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
   const navigation = useNavigation();
   const { entry, state, finish, press, systemKeyboard, field } = useTextEntry(() => props.request, (result, text) => props.onFinish(result, text));
   let root!: HTMLDivElement;

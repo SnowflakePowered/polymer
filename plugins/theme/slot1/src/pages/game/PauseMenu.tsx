@@ -5,6 +5,7 @@ import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { useShell } from "../../app/shell";
 import { ActionButton, Dialog } from "../../ui/controls";
 import { ControllerOrderDialog } from "../ControllerOrderDialog";
+import { Shaders } from "./Shaders";
 
 function SaveStates(props: { store: SaveStateStore }) {
   const shell = useShell();
@@ -40,11 +41,13 @@ export function PauseMenu() {
       <Show when={shell.state.launch?.saveStates}><ActionButton icon="save" tone="cyan" label="Save states" focusable onClick={() => shell.update(state => { state.menu = "states"; })} /></Show>
       <Show when={disc.canChange()}><ActionButton tone="yellow" label={`Disc ${disc.current() + 1} of ${disc.discs().length}`} focusable onClick={disc.next} /></Show>
       <ActionButton icon="gamepad" tone="white" label="Controller order" focusable onClick={() => shell.update(state => { state.menu = "order"; })} />
+      <ActionButton icon="palette" tone="white" label="Shaders" focusable onClick={() => shell.update(state => { state.menu = "shaders"; })} />
       <ActionButton icon="volume" tone="white" label={`Volume ${Math.round(shell.state.audio.volume * 100)}%`} focusable onClick={() => volume(shell.state.audio.volume >= 1 ? -1 : 0.1)} />
       <Show when={shell.state.launch?.resumable}><ActionButton icon="pause" tone="yellow" label="Suspend game" focusable onClick={() => shell.exitGame(true)} /></Show>
       <ActionButton tone="red" label="Exit game" focusable onClick={() => shell.update(state => { state.menu = "exit"; })} />
     </Dialog>
     <Show when={menu() === "states" && shell.state.launch?.saveStates} keyed>{store => <SaveStates store={store} />}</Show>
+    <Show when={menu() === "shaders"}><Shaders /></Show>
     <Show when={menu() === "order" && shell.state.launch}>{launch => <ControllerOrderDialog mappings={launch().request.controllerTopology.mappings} onDone={() => shell.update(state => { state.menu = "pause"; })} />}</Show>
     <Dialog open={menu() === "exit"} title="Exit game?" onClose={() => shell.update(state => { state.menu = "pause"; })} buttons={<>
       <ActionButton action="back" tone="red" label="Cancel" focusable onClick={() => shell.update(state => { state.menu = "pause"; })} />
