@@ -60,6 +60,7 @@ function DownloadStatus() {
 
 function Iris() {
   const shell = useShell();
+  useInputScope(() => ({ root: document.body, enabled: shell.state.cover, overlay: true, handle: () => true }));
   const [progress, setProgress] = createSignal(0);
   createTrackedEffect(() => {
     const target = shell.state.cover ? 1 : 0, from = untrack(progress), start = performance.now();
@@ -73,9 +74,11 @@ function Iris() {
   });
   const loading = () => {
     const phase = shell.state.phase;
-    if (phase.kind !== "launching" && phase.kind !== "closing" || progress() !== 1) return undefined;
+    if (phase.kind === "idle" || progress() !== 1) return undefined;
+    if (phase.kind === "preparing") return `Launching ${phase.name}…`;
     const name = shell.state.games.find(game => game.path === shell.state.draft?.path)?.name ?? phase.name;
-    return `${phase.kind === "launching" ? "Loading" : phase.resumable ? "Suspending" : "Closing"} ${name}`;
+    if (phase.kind === "launching") return `Launching ${name}…`;
+    return `${phase.resumable ? "Suspending" : "Closing"} ${name}`;
   };
   const radius = () => 150 * (1 - progress());
   return <Show when={progress() > 0}>

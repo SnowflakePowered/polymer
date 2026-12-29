@@ -120,11 +120,12 @@ export class Shell extends ShellCore<ShellState> {
   }
 
   async open(game: Pick<LibraryEntry, "path" | "name" | "emulator" | "platform">, then: "inspect" | "launch") {
+    if (this.state.inserting || this.state.cover) return;
     if (then === "launch" && !await this.games.confirmLaunch()) return;
     this.preparation?.abort();
     const preparation = this.preparation = new AbortController();
     this.update(state => { state.phase = { kind: "preparing", name: game.name, path: game.path, platform: game.platform }; });
-    const inserted = then === "launch" ? this.insert(game) : undefined;
+    const transition = then === "launch" ? this.coverLaunch(game, preparation.signal) : undefined;
     try {
       const resolved = await this.games.resolve(game.path, game.emulator || undefined, preparation.signal);
       if (preparation.signal.aborted) return;
@@ -133,7 +134,7 @@ export class Shell extends ShellCore<ShellState> {
         state.draft = resolved.draft;
         state.phase = { kind: "idle" };
       });
-      if (then === "launch") await this.launch(inserted, resolved, preparation.signal);
+      if (then === "launch") await this.launch(transition, resolved, preparation.signal);
       else this.navigate("/inspect");
     } catch (error) {
       if (preparation.signal.aborted) return;
@@ -142,16 +143,13 @@ export class Shell extends ShellCore<ShellState> {
     }
   }
 
-  async launch(inserted?: Promise<void>, { launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state, signal?: AbortSignal) {
+  async launch(transition?: Promise<void>, { launchableId, draft }: Pick<ShellState, "launchableId" | "draft"> = this.state, signal?: AbortSignal) {
     if (!launchableId || !draft) return;
-    if (!signal && !await this.games.confirmLaunch()) return;
+    if (!signal && (this.state.cover || !await this.games.confirmLaunch())) return;
     this.update(state => { state.phase = { kind: "launching", name: draft.name }; });
     try {
-      const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(snapshot(draft))), inserted]);
-      this.update(state => { state.cover = true; });
-      await new Promise(resolve => setTimeout(resolve, WIPE_MS));
+      const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(snapshot(draft))), transition ?? this.coverLaunch()]);
       if (signal?.aborted) return window.Polymer.emulator.discard(request);
-      this.navigate("/game", true);
       this.update(state => { state.request = request; });
     } catch (error) {
       this.fail(error);
@@ -159,12 +157,19 @@ export class Shell extends ShellCore<ShellState> {
     }
   }
 
-  private insert(game: Pick<LibraryEntry, "path" | "platform">) {
-    this.update(state => { state.inserting = game.path; });
-    return new Promise<void>(resolve => setTimeout(resolve, CartStage.insertDuration(game.platform) * 1000));
+  private async coverLaunch(game?: Pick<LibraryEntry, "path" | "platform">, signal?: AbortSignal) {
+    if (game) {
+      this.update(state => { state.inserting = game.path; });
+      await new Promise(resolve => setTimeout(resolve, CartStage.insertDuration(game.platform) * 1000));
+      if (signal?.aborted) return;
+    }
+    this.update(state => { state.cover = true; });
+    await new Promise(resolve => setTimeout(resolve, WIPE_MS));
+    if (this.state.cover && !signal?.aborted) this.navigate("/game", true);
   }
 
   private uncover(error: unknown) {
+    this.preparation?.abort();
     this.update(state => { state.inserting = null; state.cover = false; });
     const platform = this.state.draft?.platform ?? (this.state.phase.kind === "preparing" ? this.state.phase.platform : undefined);
     const blocked = platform && GameLauncher.isBlocked(error);
