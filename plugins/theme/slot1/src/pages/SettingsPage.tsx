@@ -127,6 +127,11 @@ const SECTIONS: { id: string; title: string; icon: IconName; content: () => JSX.
   { id: "about", title: "Plugins", icon: "extension", content: () => <Plugins /> },
 ];
 
+const HOLD = {
+  repeatDelay: (count: number) => count === 0 ? 300 : count < 10 ? 80 : 40,
+  dominantAxisThreshold: 79 * 256,
+};
+
 export function SettingsPage() {
   const shell = useShell();
   const navigation = useNavigation();
@@ -134,12 +139,12 @@ export function SettingsPage() {
   const [section, setSection] = createSignal(query.section ?? SECTIONS[0].id);
   const active = () => SECTIONS.find(item => item.id === section()) ?? SECTIONS[0];
   let chips!: HTMLElement, content!: HTMLDivElement;
-  useInputScope(() => ({ root: chips, navigation: true, handle: action => {
+  useInputScope(() => ({ root: chips, navigation: true, controller: { ...HOLD, repeatRoot: () => chips }, handle: action => {
     if (action.type !== "move" || action.direction !== "right") return false;
     navigation.items(content)[0]?.focus();
     return true;
   } }));
-  useInputScope(() => ({ root: content, navigation: true, handle: action => {
+  useInputScope(() => ({ root: content, navigation: true, controller: { ...HOLD, repeatRoot: () => content }, handle: action => {
     const back = action.type === "back";
     if (!back && (action.type !== "move" || action.direction !== "left")) return false;
     if (back || !navigation.move(content, "left")) chips.querySelector<HTMLElement>("[aria-current='page']")?.focus();
