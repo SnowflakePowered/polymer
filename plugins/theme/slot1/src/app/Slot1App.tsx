@@ -25,6 +25,12 @@ function CaptionButtons(props: { reveal: number }) {
   </div>;
 }
 
+function ProgressBar(props: { label: string; percent: number | null }) {
+  return <div class="sk-progress" role="progressbar" aria-label={props.label} aria-valuenow={props.percent ?? undefined} data-indeterminate={props.percent === null || undefined}>
+    <span style={{ width: props.percent === null ? undefined : `${props.percent}%` }} />
+  </div>;
+}
+
 function Toasts() {
   const shell = useShell();
   const visible = createMemo(() => Object.values(shell.state.notifications).filter(item => !item.dismissed).slice(-3));
@@ -38,6 +44,10 @@ function Toasts() {
     <div class="sk-toast" data-state={item.state}>
       <Show when={item.icon}>{icon => <img src={icon()} alt="" />}</Show>
       <span>{item.title}</span><strong>{item.message}</strong>
+      <Show when={item.state === "running"}>
+        <ProgressBar label={item.title} percent={item.total && item.total > 0 && item.completed != null
+          ? Math.min(100, Math.max(0, Math.round(100 * item.completed / item.total))) : null} />
+      </Show>
     </div>
   }</For></div>;
 }
@@ -48,11 +58,9 @@ function DownloadStatus() {
   useInputScope(() => ({ root, overlay: true, handle: () => true }));
   return <div ref={root} class="sk-download">
     <Show when={shell.download()}>{progress =>
-      <div class="sk-download-panel" role="progressbar" aria-label={progress().label} aria-valuenow={progress().percent ?? undefined}>
+      <div class="sk-download-panel">
         <div>{progress().label}<Show when={progress().percent !== null}><span>{progress().percent}%</span></Show></div>
-        <div class="sk-progress" data-indeterminate={progress().percent === null || undefined}>
-          <span style={{ width: progress().percent === null ? undefined : `${progress().percent}%` }} />
-        </div>
+        <ProgressBar label={progress().label} percent={progress().percent} />
       </div>
     }</Show>
   </div>;

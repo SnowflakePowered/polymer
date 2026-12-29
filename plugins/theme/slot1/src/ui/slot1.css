@@ -107,8 +107,8 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-download { position: absolute; inset: 0; z-index: 4; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 2rem; }
 .sk-download-panel { width: min(24rem, 85vw); display: flex; flex-direction: column; gap: .55rem; padding: .85rem 1rem; background: var(--sk-glass-strong); border-radius: var(--sk-radius); box-shadow: 0 .15rem .6rem rgba(0, 0, 0, .18); }
 .sk-download-panel > div:first-child { display: flex; justify-content: space-between; gap: 1rem; }
-.sk-download-panel .sk-progress { overflow: hidden; }
-.sk-download-panel .sk-progress[data-indeterminate] span { width: 35%; animation: sk-wait 1.2s ease-in-out infinite alternate; }
+.sk-toast .sk-progress { align-self: stretch; min-width: 12rem; margin-top: 0.35rem; height: 0.85rem; }
+.sk-progress[data-indeterminate] span { width: 35%; animation: sk-wait 1.2s ease-in-out infinite alternate; }
 @keyframes sk-wait { from { transform: translateX(0); } to { transform: translateX(185%); } }
 .sk-cart { position: absolute; left: 50%; top: 50%; }
 .sk-focus { position: absolute; left: 50%; top: 75vh; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; transform: translateX(-50%); }
@@ -172,7 +172,7 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-dialog-buttons { display: flex; gap: 0.5rem; }
 .sk-dialog-buttons > .sk-button { flex: 1; }
 .sk-dialog p { padding: 0.2rem; color: var(--sk-muted); font-size: 0.85rem; text-align: center; }
-.sk-progress { height: 1.1rem; padding: 0.2rem; border-radius: 0.4rem; background: #10181c; }
+.sk-progress { overflow: hidden; height: 1.1rem; padding: 0.2rem; border-radius: 0.4rem; background: #10181c; }
 .sk-progress > span { display: block; height: 100%; border-radius: 0.25rem; background: var(--sk-cyan); }
 .sk-states { width: min(34rem, 90vw); }
 .sk-state { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem; border-radius: var(--sk-radius); background: var(--sk-chip); }
