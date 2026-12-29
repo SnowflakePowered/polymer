@@ -106,6 +106,7 @@ function Appearance() {
     <Slider label="Background pattern scale" value={shell.state.appearance.scale} min={0.5} max={3} step={0.05} onChange={value => shell.setAppearance("scale", value)} />
     <Slider label="Background scroll speed" value={shell.state.appearance.speed} min={0} max={5} step={0.05} onChange={value => shell.setAppearance("speed", value)} />
     <OptionStrip label="Display battery percentage" value={SWITCH(shell.state.appearance.battery)} options={TOGGLE} onChange={value => shell.setAppearance("battery", value === "on")} />
+    <OptionStrip label="Fill carousel with duplicates" value={SWITCH(shell.state.appearance.duplicateFill)} options={TOGGLE} onChange={value => shell.setAppearance("duplicateFill", value === "on")} />
     <OptionStrip label="Use 24-hour format" value={SWITCH(shell.state.appearance.hours24)} options={TOGGLE} onChange={value => shell.setAppearance("hours24", value === "on")} />
     <OptionStrip label="Display seconds" value={SWITCH(shell.state.appearance.seconds)} options={TOGGLE} onChange={value => shell.setAppearance("seconds", value === "on")} />
     <Row icon="palette" label="Switch theme" onActivate={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
