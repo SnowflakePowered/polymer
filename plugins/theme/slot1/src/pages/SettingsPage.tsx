@@ -11,6 +11,7 @@ import { useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { MappingSection } from "./MappingSection";
 import { SavesSection } from "./SavesSection";
+import { CartStage } from "../ui/cart";
 import { StorageSection } from "./StorageSection";
 import { PluginSettingsSection } from "./PluginSettingsSection";
 import { AccountsSection } from "./AccountsSection";
@@ -27,6 +28,11 @@ function Library() {
     <Row icon="folder" label="Add folder" onActivate={add} />
     <For each={migrators}>{plugin => <Row icon="folder" label={migrating() === plugin.id ? "Importing…" : `Import from ${plugin.name}`} disabled={migrating() !== null} onActivate={() => void migrate(plugin)} />}</For>
     <For each={list()}>{source => <Row icon="folder" caption={SOURCE_STATES[source.state]} label={source.root} onActivate={() => setSelected(source)} />}</For>
+    <Show when={shell.state.hidden.length}>
+      <h2 class="sk-heading">Hidden games</h2>
+      <For each={shell.state.hidden}>{item => <Row icon="eye" caption="Unhide" label={CartStage.look(item.paths[0])?.name || item.name}
+        onActivate={() => void shell.setFlag(item.id, "user.hidden", false).catch(shell.fail)} />}</For>
+    </Show>
     <Dialog open={!!selected()} title={selected()?.root ?? ""} onClose={() => setSelected(null)}>
       <Row icon="folder" label="Rescan" onActivate={() => { const source = selected(); setSelected(null); if (source) void scan(source); }} />
       <Row icon="delete" label="Remove" onActivate={() => { setRemoving(selected()); setSelected(null); }} />
