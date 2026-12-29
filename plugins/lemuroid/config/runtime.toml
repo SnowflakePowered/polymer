@@ -6,6 +6,20 @@ title = "General"
 target = "settings"
 
 [[sections.general.options]]
+key = "shader_filter"
+title = "Screen Filter"
+type = "string"
+default = "smooth"
+emit = { key = "shader_filter_0" }
+
+[[sections.general.options]]
+key = "hd_mode"
+title = "HD Mode"
+type = "bool"
+default = false
+emit = { key = "hd_mode" }
+
+[[sections.general.options]]
 key = "low_latency_audio"
 title = "Low-Latency Audio"
 type = "bool"
