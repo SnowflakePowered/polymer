@@ -222,7 +222,7 @@ export class CartStage {
     };
   }
 
-  static pose(offset: number, time: number, turn: [number, number] = [0, 0], spacing?: Spacing, entry = 1): CartPose {
+  static pose(offset: number, time: number, turn: [number, number] = [0, 0], spacing?: Spacing, entry = 1, width = Infinity): CartPose {
     const socket = -offset;
     const weight = Math.max(0, 1 - Math.abs(offset));
     const side: Vector = [socket * SPACING, 0, Math.abs(socket) * SPACING * 0.5 + 0.3];
@@ -231,7 +231,9 @@ export class CartStage {
     const outer = Math.abs(socket) > 2.5 && compact > 0;
     const edge = outer && compact < 1 ? CartStage.packedSide(socket + Math.sign(socket), 0)[0] : side;
     const angle = Math.sign(socket) * Math.min(1, Math.abs(socket));
-    const sideRotation = CartStage.mix([-90, angle * -10, 0], SELECTED_ROTATION, outer ? 1 : compact);
+    const outside = 100 * (Math.abs(side[0]) / TAN_HALF_FOV - SIZE) > width * (side[2] - CAMERA[2]);
+    const facing = outer || outside ? 1 : Math.round(compact * 32) / 32;
+    const sideRotation = CartStage.mix([-90, angle * -10, 0], SELECTED_ROTATION, facing);
     let position = CartStage.mix(CartStage.mix(edge, packed, compact), SELECTED_POSITION, weight);
     let rotation = CartStage.mix(sideRotation, SELECTED_ROTATION, weight);
     const sideScale = 1 + (0.8 * k - 1) * (outer ? 1 : compact);
@@ -252,7 +254,7 @@ export class CartStage {
       rotation = rotation.map((angle, axis) => angle + (wobble[axis] - SELECTED_ROTATION[axis]) * idle) as Vector;
     }
     if (!spacing) return CartStage.place(position, rotation, scale, 0, turn);
-    const camera = CartStage.mix([angle * SPACING, 0, SPACING * 0.5 + 0.3], SELECTED_POSITION, outer ? 1 : compact + weight * (1 - compact));
+    const camera = CartStage.mix([angle * SPACING, 0, SPACING * 0.5 + 0.3], SELECTED_POSITION, facing + weight * (1 - facing));
     return CartStage.place(position, rotation, scale, 0, turn, camera);
   }
 
