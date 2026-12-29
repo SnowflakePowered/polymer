@@ -163,6 +163,7 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-settings-content { flex: 1; }
 .sk-settings-content > .sk-styles { flex: none; min-width: 0; }
 .sk-profile-avatar { display: flex; align-items: center; justify-content: center; width: 2.12rem; height: 2.12rem; border-radius: .4rem; color: #fff; font-size: 1.2rem; }
+.sk-style-row [aria-checked="true"] .sk-profile-avatar { width: 2.45rem; height: 2.45rem; }
 
 .sk-scrim { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .25); }
 .sk-dialog { display: flex; flex-direction: column; gap: 0.6rem; width: min(26rem, 80vw); max-height: 86vh; padding: 0.6rem; border-radius: 1rem; background: var(--sk-surface); box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, .35); }
