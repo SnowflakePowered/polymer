@@ -8,6 +8,7 @@ import { usePlayers } from "@polymer-fe/solid/controllers";
 import { useDeviceStatus } from "@polymer-fe/solid/device-status";
 import { useNavigation } from "@polymer-fe/solid/navigation";
 import { useUserInfo } from "@polymer-fe/solid/settings";
+import { AppDrawer } from "./AppDrawer";
 
 const wrap = (value: number, count: number) => ((value % count) + count) % count;
 
@@ -121,6 +122,8 @@ export function CarouselPage() {
     shell.select(wrap(next, count()));
   };
   const [searching, setSearching] = createSignal(untrack(() => !!shell.state.search));
+  const [appsOpen, setAppsOpen] = createSignal(false);
+  const android = window.Polymer.android;
   const closeSearch = () => { setSearching(false); shell.search(""); };
   createEffect(() => shell.state.search, () => { setTarget(0); setPosition(0); }, { defer: true });
   const play = () => { const game = selected(); if (game) void shell.open(game, "launch"); };
@@ -134,6 +137,7 @@ export function CarouselPage() {
     if (action.type === "details") { inspect(); return true; }
     if (action.type === "option") { setSearching(true); return true; }
     if (action.type === "back" && searching()) { closeSearch(); return true; }
+    if (action.type === "back" && android) { setAppsOpen(true); return true; }
     return false;
   }}>
     <div class="sk-stage">
@@ -150,11 +154,13 @@ export function CarouselPage() {
     <div class="sk-top"><div class="sk-top-group"><Clock /><Account /></div><Status /></div>
     <PlatformSelect />
     <Show when={searching()}><Search onClose={closeSearch} /></Show>
-    <div class="sk-bottom">
+    <div class="sk-bottom" style={{ visibility: appsOpen() ? "hidden" : "visible" }}>
       <ActionButton action="pause" icon="settings" label="Settings" onClick={() => shell.navigate("/settings")} />
+      <Show when={android}><ActionButton class="sk-apps-open" action="back" label="Apps" onClick={() => setAppsOpen(true)} /></Show>
       <ActionButton action="option" icon="search" label="Search" onClick={() => setSearching(true)} />
       <div class="sk-spacer" />
       <ActionButton action="details" icon="info" label="Inspect" onClick={inspect} />
     </div>
+    <Show when={appsOpen() && android}>{api => <AppDrawer android={api()} onClose={() => setAppsOpen(false)} />}</Show>
   </Page>;
 }
