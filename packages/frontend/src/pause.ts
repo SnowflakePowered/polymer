@@ -76,6 +76,10 @@ export class PauseRegistry {
 
   #sync(launch: LaunchInstance, entry: PauseEntry): Promise<void> {
     entry.sync ??= (async () => {
+      if (launch.state === "pending" || launch.state === "starting") {
+        await launch.ready;
+        if (entry.leases > 0) launch.deactivateInput();
+      }
       while (entry.paused !== entry.leases > 0) {
         const wait = entry.settledAt - performance.now();
         if (wait > 0) {
