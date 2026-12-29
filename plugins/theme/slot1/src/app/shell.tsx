@@ -21,6 +21,9 @@ export const FONTS = { "Departure Mono": departure, "Satoshi": satoshi, "Space G
 export type FontName = keyof typeof FONTS;
 const APPEARANCE_KEY = "polymer.slot1.appearance";
 const RECENT_LIMIT = 60;
+const FAVORITES = "Favorites";
+type Flag = "user.favorite" | "user.hidden";
+type MarkedGame = { id: string; name: string; paths: string[] };
 
 export type Phase =
   | { kind: "idle" }
@@ -33,6 +36,8 @@ export type ShellState = {
   total: number;
   activities: LibraryActivity[];
   platforms: string[];
+  hidden: MarkedGame[];
+  favorites: MarkedGame[];
   platform: string | null;
   search: string;
   mode: ColorMode;
@@ -64,7 +69,7 @@ export class Shell extends ShellCore<ShellState> {
 
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     super({
-      phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], platform: null, search: "", mode: "light", font: "Departure Mono", appearance: Appearance.defaults, selected: {}, recent: [],
+      phase: { kind: "idle" }, games: [], total: 0, activities: [], platforms: [], hidden: [], favorites: [], platform: null, search: "", mode: "light", font: "Departure Mono", appearance: Appearance.defaults, selected: {}, recent: [],
       launchableId: null, draft: null, request: null, launch: window.Polymer.emulator.activeLaunch, inserting: null, cover: false, unit: window.innerHeight / 100,
       audio: { available: false, volume: 1, muted: false }, notifications: {}, menu: null,
     }, { key: RECENT_KEY, limit: RECENT_LIMIT });
@@ -73,15 +78,31 @@ export class Shell extends ShellCore<ShellState> {
     void Promise.resolve(localStorage.getItem(APPEARANCE_KEY)).then(saved => { if (saved) this.update(state => { state.appearance = { ...Appearance.defaults, ...JSON.parse(saved) }; }); }).catch(() => {});
   }
 
+  private async marked(key: Flag) {
+    const records: MarkedGame[] = [];
+    for (;;) {
+      const page = await window.Polymer.library.games.list({ where: { [key]: true }, metadataKeys: [], offset: records.length, limit: 120, sort: "title" });
+      records.push(...page.games.map(game => ({ id: game.id, name: game.title, paths: game.launchables.map(item => item.uri) })));
+      if (!page.games.length || records.length >= page.total) return records;
+    }
+  }
+
+  private revision = 0;
+
   async refreshPlatforms() {
-    const platforms = await window.Polymer.library.games.platforms();
-    this.update(state => { state.platforms = platforms; });
+    const revision = ++this.revision;
+    const [systems, favorites, hidden] = await Promise.all([window.Polymer.library.games.platforms(), this.marked("user.favorite"), this.marked("user.hidden")]);
+    if (revision !== this.revision) return;
+    const excluded = new Set(hidden.map(item => item.id));
+    const platforms = favorites.some(item => !excluded.has(item.id)) ? [...systems, FAVORITES] : systems;
+    this.update(state => { state.platforms = platforms; state.hidden = hidden; state.favorites = favorites; });
     if (!this.state.platform || !platforms.includes(this.state.platform)) this.choosePlatform(platforms[0] ?? null);
   }
 
   choosePlatform(platform: string | null, text = this.state.search) {
     this.update(state => { state.platform = platform; });
-    this.library.setQuery({ platforms: platform ? [platform] : [], sort: "title", text });
+    const filter = platform === FAVORITES ? { where: { "user.favorite": true } } : { platforms: platform ? [platform] : [] };
+    this.library.setQuery({ ...filter, sort: "title", text });
   }
 
   setMode(mode: ColorMode) {
@@ -200,15 +221,27 @@ export class Shell extends ShellCore<ShellState> {
     this.navigate("/", true);
   }
 
-  async removeGame() {
+  async inspectedGame() {
     const { draft, launchableId } = this.state;
-    if (!draft) return;
+    if (!draft) throw new Error("Select a game first.");
     const { library } = window.Polymer;
     const item = await library.launchables.find(draft.path);
     if (!item || item.id !== launchableId) throw new Error("This game has changed. Open Inspect again.");
     const game = await library.games.get(item.parentBinaryId ?? item.binaryId);
     if (!game) throw new Error("This game is no longer in the library.");
-    await library.games.delete(game.id);
+    return game;
+  }
+
+  async setFlag(id: string, flag: Flag, enabled: boolean) {
+    await window.Polymer.library.metadata.set(id, flag, enabled ? true : null);
+    if (flag === "user.hidden" && enabled) this.closeInspect();
+    await this.refreshPlatforms();
+    if (this.state.platform === FAVORITES) this.choosePlatform(FAVORITES);
+  }
+
+  async removeGame() {
+    const game = await this.inspectedGame();
+    await window.Polymer.library.games.delete(game.id);
     const paths = new Set(game.launchables.map(entry => entry.uri));
     this.update(state => { state.recent = state.recent.filter(entry => !paths.has(entry.path)); });
     this.closeInspect();

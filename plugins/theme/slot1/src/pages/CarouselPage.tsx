@@ -35,11 +35,11 @@ function Account() {
   return <Show when={account()}>{user => <div class="sk-pill sk-account"><Show when={user().avatarUrl}>{avatar => <img src={avatar()} alt="" />}</Show><span>{user().username}</span></div>}</Show>;
 }
 
-function Status() {
+function Status(props: { count: number }) {
   const shell = useShell();
   const players = usePlayers();
   const connected = () => players().filter(player => player.controller).length;
-  return <div class="sk-pill"><Show when={shell.state.appearance.battery}><Battery /></Show><span>{shell.state.total}</span><Icon name="library" /><span>{connected()}</span><Icon name="gamepad" /></div>;
+  return <div class="sk-pill"><Show when={shell.state.appearance.battery}><Battery /></Show><span>{props.count}</span><Icon name="library" /><span>{connected()}</span><Icon name="gamepad" /></div>;
 }
 
 function PlatformSelect() {
@@ -123,7 +123,8 @@ function Search(props: { onClose(): void }) {
 
 export function CarouselPage() {
   const shell = useShell();
-  const games = () => shell.state.games;
+  const hidden = createMemo(() => new Set(shell.state.hidden.flatMap(item => item.paths)));
+  const games = createMemo(() => shell.state.games.filter(entry => !hidden().has(entry.path)));
   const [target, setTarget] = createSignal(0);
   const [position, setPosition] = createSignal(0);
   const [compact, setCompact] = createSignal(false);
@@ -233,13 +234,13 @@ export function CarouselPage() {
         <Cart slot={slot} game={game()} position={position} compact={CartStage.ease(packing())} time={time} turn={turn} selected={slot === target()} />
       }</Show>}</For>
     </div>
-    <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : "Add a library folder in Settings to begin!"}</p>}>{game =>
+    <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : shell.state.games.length ? "Manage hidden games in Settings → Library." : "Add a library folder in Settings to begin!"}</p>}>{game =>
       <div class="sk-focus">
-        <button type="button" tabindex={-1} class="sk-focus-name" onClick={play}><Glyph action="activate" /><Show when={game().suspended}><Icon name="pause" /></Show><span>{game().name}</span></button>
+        <button type="button" tabindex={-1} class="sk-focus-name" onClick={play}><Glyph action="activate" /><Show when={game().suspended}><Icon name="pause" /></Show><Show when={shell.state.favorites.some(item => item.paths.includes(game().path))}><Icon name="star" color="#ffbd16" /></Show><span>{CartStage.look(game().path)?.name || game().name}</span></button>
         <Show when={game().suspended} fallback={<Show when={lastPlayed()}>{text => <span class="sk-focus-meta">{text()}</span>}</Show>}>{suspended => <span class="sk-focus-meta">Suspended in {emulatorName(suspended().emulator)} {suspended().version}</span>}</Show>
       </div>
     }</Show>
-    <div class="sk-top"><div class="sk-top-group"><Clock /><Account /></div><Status /></div>
+    <div class="sk-top"><div class="sk-top-group"><Clock /><Account /></div><Status count={count()} /></div>
     <PlatformSelect />
     <Show when={searching()}><Search onClose={closeSearch} /></Show>
     <div class="sk-bottom" style={{ visibility: appsOpen() ? "hidden" : "visible" }}>
