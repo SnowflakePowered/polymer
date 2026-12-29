@@ -4,24 +4,55 @@ use dashmap::DashMap;
 use polymer_ipc::ChannelFrame;
 use rquickjs::{
     CatchResultExt, Context, Ctx, Exception, FromJs, Function, Persistent, Runtime, TypedArray,
-    Value, qjs,
+    Value, function::This, qjs,
 };
 use std::{
     cell::RefCell,
     mem::ManuallyDrop,
     ptr::NonNull,
-    sync::{LazyLock, OnceLock},
+    sync::{Arc, Condvar, LazyLock, Mutex, OnceLock},
     thread::{self, ThreadId},
     time::Duration,
 };
 
-const POLL: Duration = Duration::from_millis(10);
+const PUMP_INTERVAL: Duration = Duration::from_millis(10);
 const STACK: usize = 256 * 1024;
 
 static RELAY: LazyLock<Relay> = LazyLock::new(Relay::start);
 
 thread_local! {
+    static WAKE: Arc<Wake> = Arc::default();
     static ENTERED: RefCell<Vec<(usize, NonNull<qjs::JSContext>)>> = const { RefCell::new(Vec::new()) };
+}
+
+#[derive(Default)]
+pub(crate) struct Wake {
+    generation: Mutex<u64>,
+    changed: Condvar,
+}
+
+impl Wake {
+    pub(crate) fn notify(&self) {
+        let mut generation = self.generation.lock().unwrap();
+        *generation = generation.wrapping_add(1);
+        self.changed.notify_one();
+    }
+
+    fn wait(&self, seen: u64, pump: Option<usize>) {
+        let unchanged = |generation: &mut u64| *generation == seen;
+        if let Some(pump) = pump {
+            unsafe { crate::native::Words::default().call(pump) };
+            let generation = self.generation.lock().unwrap();
+            drop(
+                self.changed
+                    .wait_timeout_while(generation, PUMP_INTERVAL, unchanged)
+                    .unwrap(),
+            );
+        } else {
+            let generation = self.generation.lock().unwrap();
+            drop(self.changed.wait_while(generation, unchanged).unwrap());
+        }
+    }
 }
 
 pub(crate) struct Held {
@@ -157,7 +188,7 @@ impl Engine {
         let request = serde_json::from_str(&json)
             .map_err(|error| Exception::throw_type(ctx, &error.to_string()))?;
         let (promise, resolve, _) = ctx.promise()?;
-        let id = RELAY.send(request);
+        let id = RELAY.send(request, WAKE.with(Arc::clone));
         self.prompts.insert(
             id,
             (
@@ -196,14 +227,16 @@ impl Engine {
         pump: Option<usize>,
         settle: impl for<'js> Fn(&Ctx<'js>, Value<'js>) -> R,
     ) -> Option<R> {
+        let wake = WAKE.with(Arc::clone);
+        let mut subscribed = false;
         loop {
-            if let Some(result) = self.enter(|ctx| self.poll(ctx, &promise, &settle)) {
+            let seen = *wake.generation.lock().unwrap();
+            if let Some(result) =
+                self.enter(|ctx| self.poll(ctx, &promise, &settle, &mut subscribed))
+            {
                 return result;
             }
-            if let Some(pump) = pump {
-                unsafe { crate::native::Words::default().call(pump) };
-            }
-            thread::sleep(POLL);
+            wake.wait(seen, pump);
         }
     }
 
@@ -212,13 +245,32 @@ impl Engine {
         ctx: &Ctx<'js>,
         promise: &Held,
         settle: &impl Fn(&Ctx<'js>, Value<'js>) -> R,
+        subscribed: &mut bool,
     ) -> Option<Option<R>> {
         let delivered = self.deliver(ctx);
         self.report(ctx, delivered);
         let Some(promise) = promise.get(ctx).ok().and_then(|value| value.into_promise()) else {
             return Some(None);
         };
-        match promise.result::<Value>()? {
+        let Some(result) = promise.result::<Value>() else {
+            if !*subscribed {
+                let wake = WAKE.with(Arc::clone);
+                let subscribe =
+                    Function::new(ctx.clone(), move || wake.notify()).and_then(|notify| {
+                        promise.then()?.call::<_, ()>((
+                            This(promise.clone()),
+                            notify.clone(),
+                            notify,
+                        ))
+                    });
+                if self.report(ctx, subscribe).is_none() {
+                    return Some(None);
+                }
+                *subscribed = true;
+            }
+            return None;
+        };
+        match result {
             Ok(value) => Some(Some(settle(ctx, value))),
             Err(error) => {
                 self.report::<()>(ctx, Err(error));
@@ -231,11 +283,7 @@ impl Engine {
         let _ = thread::Builder::new()
             .name("polymer-hook-channel".to_owned())
             .spawn(move || {
-                loop {
-                    let Some(frame) = RELAY.take_channel_request(channel) else {
-                        thread::sleep(POLL);
-                        continue;
-                    };
+                while let Some(frame) = RELAY.receive_channel(channel) {
                     let data = self.answer(&handler, frame.data.clone());
                     RELAY.reply_channel(&ChannelFrame { data, ..frame });
                 }

@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 actix.workspace = true
 dunce = "1"
-notify-debouncer-full.workspace = true
+notify.workspace = true
 walkdir = "2.5.0"
 # pin to force prebuild nasm feature
 aws-lc-rs = { version = "1.18", features = ["prebuilt-nasm"] }

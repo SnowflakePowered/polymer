@@ -23,9 +23,12 @@ impl InputPublication {
     }
 
     pub fn map_offer(
-        &self,
+        &mut self,
         hello: &polymer_protocol::Handshake,
-    ) -> io::Result<crate::control::MapOffer> {
+    ) -> io::Result<(
+        crate::control::MapOffer,
+        std::sync::Arc<crate::input::InputWake>,
+    )> {
         self.publisher.map_offer(hello)
     }
 

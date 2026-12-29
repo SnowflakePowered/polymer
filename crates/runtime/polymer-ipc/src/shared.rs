@@ -16,12 +16,14 @@ use windows_sys::Win32::{
 };
 
 const CAPACITY: usize = 1 << 20;
+pub(crate) const RING_LEN: usize = HEADER_SIZE + CAPACITY;
+const MAP_LEN: usize = RING_LEN + if cfg!(target_os = "macos") { 4 } else { 0 };
 static NEXT_MAP: AtomicU64 = AtomicU64::new(1);
 
 pub struct Publisher {
     writer: Writer,
     _mapping: MmapMut,
-    file: tempfile::NamedTempFile,
+    pub(crate) file: tempfile::NamedTempFile,
 }
 
 // bcast endpoints contain raw pointers into the mapping and are intentionally
@@ -46,10 +48,10 @@ impl Publisher {
             ))
             .suffix(".map")
             .tempfile_in(directory)?;
-        file.as_file().set_len((HEADER_SIZE + CAPACITY) as u64)?;
+        file.as_file().set_len(MAP_LEN as u64)?;
         // SAFETY: the file remains owned by this endpoint and is not resized.
         let mapping = unsafe { MmapOptions::new().map_mut(file.as_file())? };
-        let writer = RingBuffer::new(&mapping).into_writer();
+        let writer = RingBuffer::new(&mapping[..RING_LEN]).into_writer();
         Ok(Self {
             writer,
             _mapping: mapping,
@@ -59,6 +61,11 @@ impl Publisher {
 
     #[cfg(windows)]
     pub fn duplicate_for(&self, process_id: u32) -> io::Result<i64> {
+        Self::duplicate_handle(self.file.as_file(), process_id)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn duplicate_handle(handle: &impl AsRawHandle, process_id: u32) -> io::Result<i64> {
         // SAFETY: OpenProcess is called with a concrete peer PID obtained from
         // the control handshake.
         let process = unsafe { OpenProcess(PROCESS_DUP_HANDLE, 0, process_id) };
@@ -71,7 +78,7 @@ impl Publisher {
         let ok = unsafe {
             DuplicateHandle(
                 GetCurrentProcess(),
-                self.file.as_file().as_raw_handle() as HANDLE,
+                handle.as_raw_handle() as HANDLE,
                 process,
                 &raw mut remote,
                 0,
@@ -109,14 +116,14 @@ impl Publisher {
     }
 
     pub const fn mapping_len(&self) -> u64 {
-        (HEADER_SIZE + CAPACITY) as u64
+        MAP_LEN as u64
     }
 }
 
 pub struct Subscriber {
     reader: Reader,
     _mapping: Mmap,
-    _file: File,
+    pub(crate) _file: File,
 }
 
 unsafe impl Send for Subscriber {}
@@ -133,7 +140,7 @@ impl Subscriber {
                     io::Error::new(io::ErrorKind::InvalidData, "invalid descriptor")
                 })?)
             };
-        if len != (HEADER_SIZE + CAPACITY) as u64 {
+        if len != MAP_LEN as u64 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "unexpected shared IPC mapping size",
@@ -150,7 +157,7 @@ impl Subscriber {
         // SAFETY: the negotiated file has the validated fixed size and remains
         // owned for the lifetime of the mapping.
         let mapping = unsafe { MmapOptions::new().len(len as usize).map(&file)? };
-        let reader = RingBuffer::new(&mapping).into_reader();
+        let reader = RingBuffer::new(&mapping[..RING_LEN]).into_reader();
         Ok(Self {
             reader,
             _mapping: mapping,

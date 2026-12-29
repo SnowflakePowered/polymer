@@ -260,25 +260,28 @@ impl InputIpcListener {
                     .control
                     .handshake(shutdown, || self.accept(&mut socket))
             })
-            .and_then(|()| self.0.control.add_client(&socket));
-        if let Err(error) = accepted {
-            tracing::warn!("input client rejected: {error}");
-            return;
-        }
+            .and_then(|wake| self.0.control.add_client(&socket).map(|()| wake));
+        let _wake = match accepted {
+            Ok(wake) => wake,
+            Err(error) => {
+                tracing::warn!("input client rejected: {error}");
+                return;
+            }
+        };
         let feedback = self.0.hub.clone();
         let guest = self.0.control.guest.clone();
         drop(self);
         Control::forward_feedback(socket, &feedback, &guest);
     }
 
-    fn accept(&self, socket: &mut crate::LocalSocket) -> io::Result<()> {
+    fn accept(&self, socket: &mut crate::LocalSocket) -> io::Result<Arc<super::InputWake>> {
         let crate::Message::Hello(hello) = socket.receive()? else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "expected input hello",
             ));
         };
-        let offer = self.0.publication.lock().map_offer(&hello)?;
+        let (offer, wake) = self.0.publication.lock().map_offer(&hello)?;
         socket.send(crate::Message::MapOffer(offer))?;
         if socket.receive()? != crate::Message::MapAccepted {
             return Err(io::Error::new(
@@ -286,7 +289,8 @@ impl InputIpcListener {
                 "input map was not accepted",
             ));
         }
-        self.0.publication.lock().replay()
+        self.0.publication.lock().replay()?;
+        Ok(wake)
     }
 }
 

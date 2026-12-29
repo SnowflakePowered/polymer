@@ -52,11 +52,11 @@ impl Control {
             })
     }
 
-    pub fn handshake(
+    pub fn handshake<T>(
         &self,
         shutdown: LocalSocket,
-        run: impl FnOnce() -> io::Result<()>,
-    ) -> io::Result<()> {
+        run: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
         let id = self.next_handshake.fetch_add(1, Ordering::Relaxed);
         self.handshaking.insert(id, shutdown);
         let result = if self.stopping.load(Ordering::Acquire) {

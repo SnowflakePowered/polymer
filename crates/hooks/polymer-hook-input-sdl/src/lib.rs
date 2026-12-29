@@ -1,3 +1,4 @@
+mod wait;
 use parking_lot::Mutex;
 use polymer_controllers::{
     layout::{InputLayout, OutputLayout},
@@ -12,6 +13,7 @@ use std::{
         atomic::{AtomicU32, Ordering},
     },
 };
+pub use wait::EventWait;
 
 pub const GAMEPAD_AXIS_COUNT: usize = 8;
 pub const GAMEPAD_BUTTON_COUNT: usize = 21;

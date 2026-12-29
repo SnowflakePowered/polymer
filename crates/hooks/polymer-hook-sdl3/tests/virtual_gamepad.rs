@@ -54,9 +54,8 @@ fn guest_receives_virtual_controller_and_returns_feedback() {
     let Message::Hello(hello) = socket.receive().unwrap() else {
         panic!("expected input hello");
     };
-    socket
-        .send(Message::MapOffer(publisher.map_offer(&hello).unwrap()))
-        .unwrap();
+    let (offer, _wake) = publisher.map_offer(&hello).unwrap();
+    socket.send(Message::MapOffer(offer)).unwrap();
     assert_eq!(socket.receive().unwrap(), Message::MapAccepted);
     let topology = InputTopology {
         revision: 1,
@@ -85,30 +84,29 @@ fn guest_receives_virtual_controller_and_returns_feedback() {
             capabilities: 0,
         }))
         .unwrap();
-    publisher
-        .publish(InputMessage::DeviceState(WireDeviceState {
-            index: 0,
-            sequence: 1,
-            buttons: u32::MAX,
-            pressure_mask: 0,
-            pressure_values: [0; 21],
-            left_stick: [0; 2],
-            right_stick: [0; 2],
-            left_trigger: 0,
-            right_trigger: 0,
-            pointer_position: [0; 2],
-            pointer_delta: [0; 2],
-            pointer_flags: 0,
-            pointer_kind: 0,
-            accelerometer: [0.0; 3],
-            gyroscope: [0.0; 3],
-            orientation: [0.0; 4],
-            has_orientation: false,
-            sampled_at_ns: 0,
-            battery_level: None,
-            charging: false,
-        }))
-        .unwrap();
+    let mut state = WireDeviceState {
+        index: 0,
+        sequence: 1,
+        buttons: u32::MAX,
+        pressure_mask: 0,
+        pressure_values: [0; 21],
+        left_stick: [0; 2],
+        right_stick: [0; 2],
+        left_trigger: 0,
+        right_trigger: 0,
+        pointer_position: [0; 2],
+        pointer_delta: [0; 2],
+        pointer_flags: 0,
+        pointer_kind: 0,
+        accelerometer: [0.0; 3],
+        gyroscope: [0.0; 3],
+        orientation: [0.0; 4],
+        has_orientation: false,
+        sampled_at_ns: 0,
+        battery_level: None,
+        charging: false,
+    };
+    publisher.publish(InputMessage::DeviceState(state)).unwrap();
     for _ in 0..100 {
         let motion = WireHostPointer {
             surface_id: 0,
@@ -154,6 +152,12 @@ fn guest_receives_virtual_controller_and_returns_feedback() {
         ),
         (0, 123, 456)
     );
+    for buttons in [0, u32::MAX] {
+        std::thread::sleep(Duration::from_millis(80));
+        state.sequence += 1;
+        state.buttons = buttons;
+        publisher.publish(InputMessage::DeviceState(state)).unwrap();
+    }
     assert!(child.wait().unwrap().success());
     listener.close();
 }
