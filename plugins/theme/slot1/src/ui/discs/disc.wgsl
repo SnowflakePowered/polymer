@@ -32,13 +32,13 @@ fn grating(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, across: vec3<f32>, along: v
 }
 
 fn finish(input: FinishInput) -> Surface {
-    let label = material.params.x > 1.5;
-    let scan = material.params.y > 0.5;
+    let label = material.params.z > 0.0;
+    let scan = material.params.w >= 10000.0;
     let centered = input.uv - vec2<f32>(0.5);
     let radius = length(centered);
     let artwork_radius = select(DISC_LABEL, DISC_RIM, scan);
     let uv = select(input.uv, centered / select(DISC_LABEL, DISC_RIM / SCAN_INSET, scan) * 0.5 + vec2<f32>(0.5), label);
-    var surface = sample_surface(input, uv);
+    var surface = sample_surface(input, framed_uv(uv));
     if (label && (radius > DISC_EDGE || radius < DISC_HOLE * 0.5)) {
         discard;
     }
@@ -59,5 +59,6 @@ fn finish(input: FinishInput) -> Surface {
     let along = cross(input.geometric, across);
     let light = normalize(mix(normalize(globals.key_direction.xyz), input.view, 0.35));
     surface.emission = grating(input.geometric, input.view, light, across, along) * mask;
-    return surface;
+    if (!artwork) { return surface; }
+    return foil(input, uv, surface);
 }

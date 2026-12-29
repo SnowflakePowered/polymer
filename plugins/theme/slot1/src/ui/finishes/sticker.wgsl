@@ -1,6 +1,6 @@
 fn coating(input: FinishInput) -> Surface {
-    let rect = material.params;
-    let uv = mix(rect.xy, rect.zw, input.uv);
+    let rect = crops[u32(material.params.w) / 10000u];
+    let uv = mix(rect.xy, rect.zw, framed_uv(input.uv));
     let half_pixel = 0.5 / vec2<f32>(textureDimensions(base_color_texture));
     let art = textureSampleBias(base_color_texture, texture_sampler, clamp(uv, half_pixel, 1.0 - half_pixel), -0.65);
     if (art.a < 0.5) { discard; }
@@ -15,5 +15,5 @@ fn coating(input: FinishInput) -> Surface {
     let ndv = clamp(dot(s.normal, input.view), 0.0, 1.0);
     let gloss = 0.04 + 0.96 * pow(1.0 - ndv, 2.5);
     s.emission = studio(reflect(-input.view, s.normal), 0.05) * gloss * 0.6;
-    return s;
+    return foil(input, input.uv, s);
 }

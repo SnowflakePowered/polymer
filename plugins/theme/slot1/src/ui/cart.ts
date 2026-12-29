@@ -3,6 +3,7 @@ import { createResource } from "@polymer-fe/solid/state";
 import type { LibraryShowcase, LibraryState } from "@polymer-fe/frontend/library-state";
 import studio from "./studio.wgsl?raw";
 import motion from "./motion.wgsl?raw";
+import foil from "./foil.wgsl?raw";
 
 type Vector = [number, number, number];
 type Matrix = [Vector, Vector, Vector];
@@ -16,11 +17,7 @@ const MODELS: Record<string, string> = {
 const SQUASHED = new Set(["gba", "snes_us", "n64", "psp"]);
 const HIDDEN = `data:text/plain;base64,${btoa("fn finish(input: FinishInput) -> Surface { discard; }")}`;
 const COATINGS = import.meta.glob<string>("./finishes/*.wgsl", { eager: true, query: "?raw", import: "default" });
-const SHADERS = Object.fromEntries(Object.entries(COATINGS).map(([path, code]) => {
-  const id = path.slice("./finishes/".length, -".wgsl".length);
-  const shared = code.includes("casing(") || code.includes("motion_") ? motion : "";
-  return [id, `data:text/plain;base64,${btoa([studio, shared, code].join("\n"))}`];
-}));
+const DISC_COATINGS = import.meta.glob<string>("./discs/*.wgsl", { eager: true, query: "?raw", import: "default" });
 
 const STICKERS: Record<string, string> = {
   android: ".085 .09 .915 .92",
@@ -32,6 +29,14 @@ const STICKERS: Record<string, string> = {
   switch: ".1 .106 .897 .855", vita: ".06 .05 .94 .865", psp: ".056 .062 .946 .94",
   neogeo: ".265 .01 .735 .48", ngp: ".102 .215 .898 .7", ngpc: ".102 .215 .898 .7",
 };
+const CROPS = ["0 0 1 1", ...Object.values(STICKERS)].map(rect => `vec4f(${rect.split(" ").map(Number).join(", ")})`);
+const SHADERS = Object.fromEntries(Object.entries({ ...COATINGS, ...DISC_COATINGS }).map(([path, code]) => {
+  const id = path.split("/").pop()!.split(".")[0];
+  const shared = code.includes("casing(") || code.includes("motion_") ? motion : "";
+  const label = id === "sticker" ? `const crops = array(${CROPS.join(", ")});\n${foil}` : "";
+  const source = path in DISC_COATINGS ? [foil, code] : [studio, shared, label, code];
+  return [id, `data:text/plain;base64,${btoa(source.join("\n"))}`];
+}));
 const DISCS = new Set(["SONY_PSX", "SONY_PS2", "SONY_PS3", "NINTENDO_GCN", "NINTENDO_WII", "NINTENDO_WIIU", "SEGA_DC", "SEGA_SAT", "SEGA_CD", "SEGA_32X_CD", "SNK_NGCD", "NEC_PCECD"]);
 
 const DEGREES = Math.PI / 180;
@@ -46,7 +51,7 @@ const SIZE = 0.7 * Math.hypot(SELECTED_POSITION[1] - CAMERA[1], CAMERA[2]) / SEL
 
 export type CartModel = { src: string; disc: boolean; id: string };
 export type CartLabel = { src?: string; scan?: boolean; ratio?: number };
-export type CartLook = { finish?: string; color?: string };
+export type CartLook = { finish?: string; color?: string; foil?: string; name?: string; x?: number; y?: number; zoom?: number; rotation?: number };
 type Bindings = Record<`data-${string}`, string | undefined>;
 export type CartPose = { x: number; y: number; depth: number; orbit: string; orientation: string };
 type Ease = (t: number) => number;
@@ -87,6 +92,7 @@ export class CartStage {
   ].map(id => ({ id, color: id === "flame" ? "#1f1a1a" : id === "neon" ? "#ff33d9" : "#ffffff" }));
 
   static readonly discFinishes: readonly string[] = ["silver", "gold", "black", "azo_blue", "cyanine", "violet", "holographic", "mirror", "frosted", "copper"];
+  static readonly foils = ["Holo Foil", "Cosmos Holo", "Golden Ticket", "Radiant", "Rainbow Rare", "Hot Rod Flames", "Thunderstruck", "Hex Prism", "Racing Stripes", "Tiger", "Digital Camo", "Code Rain", "Starlight", "Dragon Scales", "Checkered Flag"];
 
   static readonly colors: Readonly<Record<string, string>> = {
     gray: "#a9aaa4", black: "#232323", white: "#f2efe6", beige: "#d8cbb0", brown: "#7a5230", red: "#ff1a00", orange: "#e04a2a", yellow: "#fffb00",
@@ -95,12 +101,15 @@ export class CartStage {
 
   /** The `<model-viewer>` material bindings that put `label` and `look` on `model`. */
   static bindings(model: CartModel, label: CartLabel, look?: CartLook): Bindings {
-    const finishes = `${import.meta.env.BASE_URL}finishes/`;
+    const crop = !label.scan ? 0 : model.disc ? 1 : Object.keys(STICKERS).indexOf(model.id) + 1;
+    const style = CartStage.foils.indexOf(look?.foil ?? "") + 1;
+    const packed = crop * 10000 + style * 400 + (look?.rotation ?? 0) + 180;
+    const params = [look?.x ?? 0, look?.y ?? 0, look?.zoom ?? 1, packed].join(" ");
     if (model.disc) {
-      const shader = `${finishes}${CartStage.discFinishes.includes(look?.finish ?? "") ? `disc_${look!.finish}` : "disc"}.wgsl`;
+      const shader = SHADERS[CartStage.discFinishes.includes(look?.finish ?? "") ? `disc_${look!.finish}` : "disc"];
       return {
-        "data-disc-shader": shader, "data-disc-params": "1",
-        "data-disc_label-shader": shader, "data-disc_label-params": `2 ${label.scan ? 1 : 0}`, "data-disc_label-src": label.src,
+        "data-disc-shader": shader, "data-disc-params": "0",
+        "data-disc_label-shader": shader, "data-disc_label-params": params, "data-disc_label-src": label.src,
       };
     }
     const finish = CartStage.finishes.find(entry => entry.id === look?.finish);
@@ -110,7 +119,7 @@ export class CartStage {
     return {
       "data-label-src": label.src,
       "data-label-shader": SHADERS.sticker,
-      "data-label-params": label.scan ? STICKERS[model.id] ?? "0 0 1 1" : "0 0 1 1",
+      "data-label-params": params,
       "data-casing-shader": glass ? HIDDEN : SHADERS[finish?.id ?? "original"],
       "data-casing-params": String(sheen),
       "data-casing-color": glass ? undefined : color,
