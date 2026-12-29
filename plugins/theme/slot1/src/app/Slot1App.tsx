@@ -16,7 +16,6 @@ import { FONTS, ShellProvider, WIPE_MS, useShell } from "./shell";
 
 const history = memoryHistory("/");
 const TOAST_MS = 4000;
-const font = (file: string) => new URL(`${import.meta.env.BASE_URL}fonts/${file}`, location.href).href;
 const CAPTION = 32, EDGE = windowCaption ? 4 : 0, REACH = 48, REVEAL_MS = 150;
 const CAPTION_GLYPHS = ["M5 12h14", "M6 6h12v12H6z", "M6 6l12 12M18 6L6 18"];
 
@@ -98,7 +97,7 @@ function Frame(props: ParentProps) {
     return true;
   } }));
   createTrackedEffect(() => {
-    const mode = shell.state.mode, appearance = new Appearance(shell.state.appearance, mode), tones = appearance.chrome(), face = font(FONTS[shell.state.font]);
+    const mode = shell.state.mode, appearance = new Appearance(shell.state.appearance, mode);
     const root = document.documentElement, platform = shell.state.platform;
     const game = platform ? shell.state.games[shell.state.selected[platform] ?? 0] : undefined;
     const style = appearance.style({ platform, blurhash: game?.artworkBlurhash });
@@ -109,6 +108,9 @@ function Frame(props: ParentProps) {
       if (style[name]) root.style.setProperty(name, style[name]);
       else root.style.removeProperty(name);
     }
+  });
+  createTrackedEffect(() => {
+    const tones = new Appearance(shell.state.appearance, shell.state.mode).chrome(), face = FONTS[shell.state.font];
     window.Polymer?.chrome.setStyle({
       scrim: "#00000040", surface: tones.surface, border: "#00000000", borderWidth: 0, divider: tones.divider, shadow: "#00000059",
       rounding: 16, padding: 10, width: 416,

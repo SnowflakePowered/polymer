@@ -9,13 +9,15 @@ import { GameLauncher } from "@polymer-fe/frontend/launch";
 import { platformName } from "@polymer-fe/frontend/platform";
 import { CartStage } from "../ui/cart";
 import { Appearance, type AppearanceSettings } from "../ui/appearance";
+import departure from "../../public/fonts/DepartureMono-Regular.ttf?inline";
+import satoshi from "../../public/fonts/Satoshi.ttf?inline";
+import spaceGrotesk from "../../public/fonts/SpaceGrotesk.ttf?inline";
 
 const RECENT_KEY = "polymer.slot1.recent";
 const MODE_KEY = "polymer.slot1.mode";
 export type ColorMode = "light" | "dark";
 const FONT_KEY = "polymer.slot1.font";
-/** Socket's interface fonts by name, with the file each is drawn from. */
-export const FONTS = { "Departure Mono": "DepartureMono-Regular.ttf", "Satoshi": "Satoshi.ttf", "Space Grotesk": "SpaceGrotesk.ttf" } as const;
+export const FONTS = { "Departure Mono": departure, "Satoshi": satoshi, "Space Grotesk": spaceGrotesk } as const;
 export type FontName = keyof typeof FONTS;
 const APPEARANCE_KEY = "polymer.slot1.appearance";
 const RECENT_LIMIT = 60;
