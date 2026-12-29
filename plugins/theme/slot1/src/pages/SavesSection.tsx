@@ -22,7 +22,7 @@ function Checkpoints(props: { entry: Entry | null; run(action: () => Promise<unk
 
 export function SavesSection() {
   const shell = useShell();
-  const [volumes] = createResource(() => SaveLibrary.volumes());
+  const [volumes, { mutate }] = createResource(() => SaveLibrary.volumes());
   const platforms = createMemo(() => [...new Set((volumes() ?? []).map(volume => volume.platform))]);
   const [chosenPlatform, setPlatform] = createSignal("");
   const platform = () => platforms().includes(chosenPlatform()) ? chosenPlatform() : platforms()[0] ?? "";
@@ -32,8 +32,8 @@ export function SavesSection() {
     if (battery.length) cards.push({ name: "Battery saves", volumes: battery });
     return cards;
   });
-  const [chosenProfile, setProfile] = createSignal<Profile>();
-  const profile = createMemo(() => profiles().find(item => item === chosenProfile()) ?? profiles()[0]);
+  const [chosenProfile, setProfile] = createSignal<string>();
+  const profile = createMemo(() => profiles().find(item => item.volumes[0].id === chosenProfile()) ?? profiles()[0]);
   const [saves, { refetch }] = createResource(profile, selected => SaveLibrary.entries(selected.volumes));
   const [checkpoints, setCheckpoints] = createSignal<Entry | null>(null);
   const [copying, setCopying] = createSignal<Entry | null>(null);
@@ -48,8 +48,9 @@ export function SavesSection() {
   const describe = (save: StorageSave) => [formatBytes(save.byteLength), when(save.modified), `${save.versions} checkpoint${save.versions === 1 ? "" : "s"}`].join(" · ");
   return <Show when={volumes()} fallback={<Row icon="save" label={volumes.error?.message ?? "Loading profiles…"} />}>
     <Show when={platforms().length} fallback={<Row icon="save" label="Saves appear here after you play a game." />}>
-      <OptionStrip label="System" value={platform()} options={platforms().map(value => ({ value, label: platformName(value) }))} onChange={setPlatform} />
-      <SaveProfileStrip label="Profile" options={profiles()} value={profile()} onChange={item => setProfile(item)} />
+      <OptionStrip label="System" value={platform()} options={platforms().map(value => ({ value, label: platformName(value) }))} onChange={value => { setPlatform(value); setProfile(undefined); }} />
+      <SaveProfileStrip label="Profile" platform={platform()} options={profiles()} value={profile()} onChange={item => setProfile(item.volumes[0].id)}
+        onCreate={({ volumes, id }) => { mutate(volumes); setProfile(id); }} />
       <Show when={saves.state === "ready" && saves()?.length} fallback={<Row icon="save" label={saves.error?.message ?? (saves.loading ? "Loading saves…" : "No saves yet.")} />}>
         <For each={saves()}>{entry => <Row icon="save" image={entry.save.icon} caption={describe(entry.save)} label={entry.save.title}>
           <ActionButton tone="cyan" label="Checkpoints" focusable onClick={() => setCheckpoints(entry)} />
