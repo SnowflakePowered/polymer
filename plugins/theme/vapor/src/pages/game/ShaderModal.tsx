@@ -2,9 +2,9 @@ import { For, Show, createSignal, onSettled } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import { usePauseLease } from "@polymer-fe/solid/game";
 import type { ShaderPresetEntry } from "@polymer-fe/frontend";
-import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
+import { INPUT_SIZE_PROMPT, PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { useShell } from "../../app/shell";
-import { Button, Modal, TextField, ToggleField, useInputScope, useNavigation } from "../../ui";
+import { Button, DropdownField, Modal, TextField, ToggleField, useInputScope, useNavigation } from "../../ui";
 import { DeckKeyboard } from "./DeckKeyboard";
 
 const RESULT_LIMIT = 20;
@@ -15,6 +15,7 @@ function Shaders(props: { onDone(): void }) {
   const navigation = useNavigation();
   const [query, setQuery] = createSignal("");
   const [typing, setTyping] = createSignal(false);
+  const [sizing, setSizing] = createSignal(false);
   let search!: HTMLDivElement;
   useInputScope(() => ({ root: search, handle: action => {
     if (action.origin !== "controller" || action.type !== "activate") return false;
@@ -23,6 +24,10 @@ function Shaders(props: { onDone(): void }) {
   } }));
   const [results] = createResource(() => query().trim(), text => text ? PlatformShaders.search(text, RESULT_LIMIT) : [], { initialValue: [] });
   const update = (pending: Promise<PlatformShader>) => pending.then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);
+  const chooseSize = (value: string | null) => {
+    if (value === "custom") setSizing(true);
+    else if (value) void update(shell.shaders.selectInput(value));
+  };
   const current = () => shell.state.shader.preset ? PlatformShaders.presetName(shell.state.shader.preset) : undefined;
   const apply = (entry: ShaderPresetEntry) => update(shell.shaders.apply(entry));
   onSettled(() => {
@@ -40,6 +45,8 @@ function Shaders(props: { onDone(): void }) {
     buttons={<Button primary onClick={props.onDone}>Done</Button>}>
     <ToggleField label="Shader" description={current() ?? "No shader selected"} checked={shell.state.shader.enabled && !!shell.state.shader.preset} disabled={!shell.state.shader.preset}
       onChange={enabled => update(shell.shaders.setEnabled(enabled))} />
+    <DropdownField label="Input resolution" value={PlatformShaders.inputKey(shell.state.shader.inputSize)}
+      options={shell.shaders.inputChoices(shell.state.shader)} onChange={chooseSize} />
     <div ref={search} style={{ display: "contents" }}><TextField label="Find a shader" value={query()} placeholder="crt, lcd, bezel" bottomSeparator="none" onChange={setQuery} /></div>
     <div class="vp-shader-results">
       <For each={results()}>{entry =>
@@ -48,6 +55,10 @@ function Shaders(props: { onDone(): void }) {
         </Button>
       }</For>
     </div>
+    <Show when={sizing()}><DeckKeyboard request={INPUT_SIZE_PROMPT} onFinish={(result, text) => {
+      setSizing(false);
+      if (result === "submit") void update(shell.shaders.selectInput(text));
+    }} /></Show>
     <Show when={typing()}><DeckKeyboard request={{ id: 0, kind: "keyboard", title: "Find a shader", text: "crt, lcd, bezel", initialText: query(), error: null, buttons: [] }} onFinish={(result, text) => { setTyping(false); if (result === "submit") setQuery(text); }} /></Show>
   </Modal>;
 }
