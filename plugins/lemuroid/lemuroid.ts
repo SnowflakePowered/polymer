@@ -15,6 +15,7 @@ const GAME_ID = 1;
 const BOOT_DEADLINE_MS = 60_000;
 
 let script: Channel | null = null;
+let startup: Promise<void> | undefined;
 let states = "";
 /** States only load in the core that wrote them, so their names start with it. */
 let core = "";
@@ -176,9 +177,10 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
     script = new Channel();
     const quickResume = args.saveStates.quickResume?.state.name.startsWith(`${core}.`) ? args.saveStates.quickResume : null;
     const state = quickResume && fs.mount("/QuickResume/state", quickResume.state, { mode: "r" });
-    Lemuroid.start({ memory: fs.path(memory) })
+    startup = Lemuroid.start({ memory: fs.path(memory) })
         .then(() => state ? Lemuroid.load(state) : undefined)
-        .catch(error => console.error(`polymer lemuroid: ${error}`));
+        .catch(error => console.error(`polymer lemuroid: ${error}`))
+        .finally(() => { startup = undefined; });
     return {
         command,
         intent: {
@@ -193,6 +195,13 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
 };
 
 export const onPauseResume = async ({ pauseState }: PauseResumeContext) => {
+    if (startup) {
+        let timer: ReturnType<typeof setTimeout>;
+        const timeout = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("Lemuroid is still starting")), 10_000);
+        });
+        await Promise.race([startup, timeout]).finally(() => clearTimeout(timer));
+    }
     if (!await Lemuroid.send({ paused: pauseState === "pause" })) throw new Error(`Lemuroid could not ${pauseState} the game`);
 };
 
