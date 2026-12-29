@@ -1,8 +1,8 @@
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useAchievements } from "@polymer-fe/solid/achievements";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, OptionStrip, Page, Row, Swatches } from "../ui/controls";
+import { ActionButton, Dialog, OptionStrip, Page, Row, Swatches } from "../ui/controls";
 import { CartStage } from "../ui/cart";
 
 function Achievements(props: { path: string }) {
@@ -25,6 +25,18 @@ export function InspectPage() {
   const shell = useShell();
   const draft = () => shell.state.draft;
   const game = createMemo(() => shell.state.games.find(entry => entry.path === draft()?.path));
+  const [removal, setRemoval] = createSignal<"closed" | "confirm" | "busy">("closed");
+  const cancel = () => { if (removal() !== "busy") setRemoval("closed"); };
+  const remove = async () => {
+    if (removal() !== "confirm") return;
+    setRemoval("busy");
+    try {
+      await shell.removeGame();
+    } catch (error) {
+      setRemoval("closed");
+      shell.fail(error);
+    }
+  };
   const time = CartStage.clock();
   const label = CartStage.label(shell.library, () => game() ?? (draft() ? { path: draft()!.path } : undefined));
   const model = () => CartStage.model(draft()?.platform ?? "", label());
@@ -61,6 +73,7 @@ export function InspectPage() {
           </Show>
           <Row icon="refresh" caption="Last played" label={lastPlayed()} />
           <Row icon="folder" caption="File" label={decodeURI(draft().path)} />
+          <Row icon="delete" label="Remove Game" onActivate={() => setRemoval("confirm")} />
           <Achievements path={draft().path} />
         </div>
         <div class="sk-panel-buttons">
@@ -69,6 +82,12 @@ export function InspectPage() {
           <ActionButton action="confirm" icon="play" tone="green" label="Play" focusable data-autofocus onClick={() => void shell.launch()} />
         </div>
       </section>
+      <Dialog open={removal() !== "closed"} title="Remove Game?" onClose={cancel} buttons={<>
+        <ActionButton label="Cancel" focusable data-autofocus onClick={cancel} />
+        <ActionButton tone="red" icon="delete" label={removal() === "busy" ? "Removing…" : "Remove"} focusable onClick={() => void remove()} />
+      </>}>
+        <p>Remove {game()?.name ?? draft().name}{model().disc ? " and all its discs" : ""} from the library? Game files and saves will stay on the device.</p>
+      </Dialog>
     </div>}</Show>
   </Page>;
 }
