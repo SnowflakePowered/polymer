@@ -1,7 +1,8 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from "solid-js";
 import type { LibraryEntry } from "@polymer-fe/frontend/library-state";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
-import { platformName, useShell } from "../app/shell";
+import { platformShortName } from "@polymer-fe/frontend/platform";
+import { useShell } from "../app/shell";
 import { ActionButton, Glyph, Icon, Page } from "../ui/controls";
 import { CartStage } from "../ui/cart";
 import { usePlayers } from "@polymer-fe/solid/controllers";
@@ -43,11 +44,41 @@ function Status() {
 
 function PlatformSelect() {
   const shell = useShell();
-  return <div class="sk-platforms">
+  const platforms = () => shell.state.platforms;
+  const index = () => platforms().indexOf(shell.state.platform ?? "");
+  const name = (offset: number) => platformShortName(platforms()[wrap(index() + offset, platforms().length)]).toUpperCase();
+  let track!: HTMLDivElement;
+  createEffect(index, (next, previous) => {
+    if (previous === undefined || previous < 0 || next < 0 || platforms().length < 2) return;
+    const direction = wrap(next - previous, platforms().length) === 1 ? 1 : -1;
+    const current = track.querySelector<HTMLElement>("[aria-current]")!;
+    const last = track.querySelector<HTMLElement>(`[data-offset="${-direction}"]`)!;
+    const distance = (current.offsetWidth + last.offsetWidth) / 2 + track.clientHeight * 10 / 69;
+    const start = performance.now();
+    let frame = 0;
+    const slide = (now: number) => {
+      const elapsed = Math.max(0, now - start);
+      const remaining = elapsed < 300 ? 2 ** (-elapsed / 30) : 0;
+      track.style.left = `${direction * distance * remaining}px`;
+      current.style.opacity = String(1 - remaining / 2);
+      last.style.opacity = String(0.5 + remaining / 2);
+      if (remaining) frame = requestAnimationFrame(slide);
+    };
+    slide(start);
+    return () => {
+      cancelAnimationFrame(frame);
+      track.style.left = current.style.opacity = last.style.opacity = "";
+    };
+  }, { defer: true });
+  return <Show when={index() >= 0}><div class="sk-platforms">
     <button type="button" tabindex={-1} class="sk-platform-step" onClick={() => shell.stepPlatform(-1)}><Glyph action="previous" /></button>
-    <div class="sk-pill">{shell.state.platform ? platformName(shell.state.platform) : "No platforms"}</div>
+    <div class="sk-platform-window"><div class="sk-platform-track" ref={track}>
+      <div class="sk-platform-side"><span>{name(-2)}</span><span data-offset="-1">{name(-1)}</span></div>
+      <span aria-current="true">{name(0)}</span>
+      <div class="sk-platform-side"><span data-offset="1">{name(1)}</span><span>{name(2)}</span></div>
+    </div></div>
     <button type="button" tabindex={-1} class="sk-platform-step" onClick={() => shell.stepPlatform(1)}><Glyph action="next" /></button>
-  </div>;
+  </div></Show>;
 }
 
 function Cart(props: { slot: number; game: LibraryEntry; position: () => number; time: () => number; turn: () => [number, number]; selected: boolean; onClick(): void }) {
