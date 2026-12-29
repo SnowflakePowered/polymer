@@ -70,6 +70,34 @@ impl Handler<DiscChange> for ControllerActor {
     }
 }
 
+impl Handler<SurfaceResolution> for ControllerActor {
+    type Result = AtomicResponse<Self, Result<Option<[u32; 2]>, String>>;
+    fn handle(&mut self, message: SurfaceResolution, _: &mut Context<Self>) -> Self::Result {
+        let call = ExtensionFunction::argument(self.runtime.js_runtime_mut(), message.0)
+            .map_err(|e| e.to_string())
+            .and_then(|index| {
+                DenoCall::start(
+                    self,
+                    "surfaceResolution",
+                    &[index],
+                    std::time::Duration::from_secs(1),
+                    "surface resolution",
+                )
+            });
+        match call {
+            Ok(call) => AtomicResponse::new(Box::pin(call.map(
+                |result, actor: &mut ControllerActor, _| {
+                    let value = result?;
+                    deno_core::scope!(scope, actor.runtime.js_runtime_mut());
+                    let value = v8::Local::new(scope, value);
+                    serde_v8::from_v8(scope, value).map_err(|e| e.to_string())
+                },
+            ))),
+            Err(error) => AtomicResponse::new(Box::pin(fut::ready(Err(error)))),
+        }
+    }
+}
+
 impl Handler<SaveCheckpoint> for ControllerActor {
     type Result = AtomicResponse<Self, Result<bool, String>>;
     fn handle(&mut self, message: SaveCheckpoint, _: &mut Context<Self>) -> Self::Result {

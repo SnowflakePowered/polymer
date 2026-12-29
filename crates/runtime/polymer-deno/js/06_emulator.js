@@ -7,6 +7,7 @@ import {
   op_emulator_text_input,
   op_emulator_pause_state,
   op_emulator_change_disc,
+  op_emulator_surface_resolution,
   op_emulator_state_action,
   op_emulator_set_muted,
   op_emulator_set_volume,
@@ -232,6 +233,14 @@ export function createEmulator() {
     get resumable() { return this.request.quickResumeCache != null; }
     get canChangeDisc() { return this.#launchSet.length > 1 && this.request.canChangeDisc === true; }
     getLaunchSet() { return this.#launchSet; }
+
+    async surfaceResolution(index) {
+      const surface = this.requested.find(item => item.index === index);
+      if (!surface?.dynamicResolution) return surface?.resolution;
+      await this.ready;
+      if (this.#state !== "ready") return undefined;
+      return (await op_emulator_surface_resolution(this.id, index)) ?? undefined;
+    }
 
     async changeDisc(index) {
       if (!Number.isInteger(index) || index < 0 || index >= this.#launchSet.length) {

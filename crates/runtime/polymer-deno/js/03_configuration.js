@@ -165,6 +165,7 @@ export function createConfiguration(pluginApi) {
           index: surface.index,
           rotation: surface.rotation || 0,
           resolution: surface.resolution,
+          dynamicResolution: surface.dynamicResolution,
           selector: surface.pattern,
         })),
         controllerTopology: plugin.controllerTopology ?? prepared.controllerTopology,

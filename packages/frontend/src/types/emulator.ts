@@ -1,4 +1,4 @@
-import type { ControllerTopology, GraphicsHook, InputHook } from "@polymer-fe/types";
+import type { ControllerTopology, EmulatorSurface, GraphicsHook, InputHook, Resolution } from "@polymer-fe/types";
 import type { HTMLTrackedSurfaceElement } from "./surfaces";
 import type { SaveStateStore } from "./saves";
 import type { GameActive } from "./configuration";
@@ -7,20 +7,15 @@ import type { LibraryLaunchable } from "./library";
 export type TrackedSurface = {
   index: number;
   resolution?: Resolution;
+  dynamicResolution?: boolean;
   rotation: number;
   selector?: string;
   attach: HTMLTrackedSurfaceElement;
 };
 
-export type EmulatorSurface = {
-  index: number;
-  resolution?: Resolution;
-  pattern?: string;
-  rotation?: number;
-};
+export type { EmulatorSurface, Resolution } from "@polymer-fe/types";
 export type EmulatorRenderSelection = RenderSelection<EmulatorSurface>;
 
-export type Resolution = readonly [number, number];
 export type RenderSelection<S> = {
   hooks: { graphics: GraphicsHook[] };
   surfaces: S[];
@@ -97,6 +92,7 @@ export interface LaunchInstance extends EventTarget {
   readonly error: Error | null;
   readonly request: Readonly<LaunchOptions>;
   readonly ready: Promise<void>;
+  surfaceResolution(index: number): Promise<Resolution | undefined>;
   readonly closed: Promise<void>;
   readonly surfaces: readonly TrackedSurface[];
   readonly audio: Readonly<{ available: boolean; volume: number; muted: boolean }>;

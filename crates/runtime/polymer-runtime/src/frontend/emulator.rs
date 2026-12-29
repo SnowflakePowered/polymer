@@ -98,6 +98,13 @@ pub struct PauseState {
 }
 
 #[derive(actix::Message)]
+#[rtype(result = "Result<Option<[u32; 2]>, String>")]
+pub struct SurfaceResolution {
+    pub token: InstanceToken,
+    pub index: u32,
+}
+
+#[derive(actix::Message)]
 #[rtype(result = "Result<(), String>")]
 pub struct ChangeDisc {
     pub token: InstanceToken,

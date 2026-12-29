@@ -81,6 +81,8 @@ pub struct TrackedSurface {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolution: Option<[u32; 2]>,
     #[serde(default)]
+    pub dynamic_resolution: bool,
+    #[serde(default)]
     pub rotation: i32,
     #[serde(default)]
     pub pattern: Option<String>,

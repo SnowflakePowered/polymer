@@ -222,6 +222,7 @@ struct LaunchWrapper<'scope> {
     quit: bool,
     disc_changes: bool,
     channels: bool,
+    dynamic_resolution: bool,
     initial_disc_index: u32,
     quick_resume_accepted: bool,
     quick_resume_screenshot: Option<ByteBuf>,
@@ -235,6 +236,7 @@ impl LaunchWrapper<'_> {
             || self.state_resume
             || self.quit
             || self.disc_changes
+            || self.dynamic_resolution
             || self.channels
     }
 

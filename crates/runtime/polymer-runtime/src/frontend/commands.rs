@@ -38,6 +38,7 @@ pub struct EmulatorRecipients {
     pub text_input: Recipient<emulator::TextInputReply>,
     pub input: Recipient<emulator::Input>,
     pub pause_state: Recipient<emulator::PauseState>,
+    pub surface_resolution: Recipient<emulator::SurfaceResolution>,
     pub change_disc: Recipient<emulator::ChangeDisc>,
     pub state_action: Recipient<emulator::StateAction>,
 }
