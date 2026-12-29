@@ -117,6 +117,7 @@ export class CartStage {
       "data-glass-shader": glass ? SHADERS.glass : HIDDEN,
       "data-glass-color": glass ? color : undefined,
       "data-glass-params": finish?.id === "translucent" ? "1" : "0",
+      "data-contacts-shader": model.id === "switch" ? SHADERS.contacts : undefined,
     };
   }
 
