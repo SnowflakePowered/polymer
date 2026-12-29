@@ -24,6 +24,7 @@ pub enum ShaderViewport {
 /// post-presentation-transform coordinates for `source`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SurfaceContent {
+    pub shader_input: Option<[u32; 2]>,
     pub destination: [f32; 4],
     pub source: [f32; 4],
     pub opacity: f32,
@@ -32,6 +33,7 @@ pub struct SurfaceContent {
 impl SurfaceContent {
     pub fn fill(rectangle: Rect) -> Self {
         Self {
+            shader_input: None,
             destination: [
                 rectangle.x as f32,
                 rectangle.y as f32,

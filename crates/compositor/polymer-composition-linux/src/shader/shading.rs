@@ -31,6 +31,7 @@ impl Shading {
             pack,
             viewport,
             aspect_ratio,
+            input_size: _,
             parameters,
             passes,
         } = shader;

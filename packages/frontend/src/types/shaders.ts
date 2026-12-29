@@ -1,4 +1,5 @@
 export interface ShaderPresetOptions {
+  inputSize?: readonly [number, number];
   /**
    * `content` renders over the composed surfaces; `element` over the whole box, for bezels.
    * `auto`, the default, measures which one the preset needs when it loads.
