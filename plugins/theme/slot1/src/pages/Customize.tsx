@@ -1,5 +1,5 @@
-import { For, Show, createEffect, createSignal } from "solid-js";
-import { useInputScope } from "@polymer-fe/solid/navigation";
+import { Show } from "solid-js";
+import { ChoiceStrip } from "../ui/ChoiceStrip";
 import { CartStage, type CartLook } from "../ui/cart";
 import { Slider } from "../ui/controls";
 import { GameIdentity } from "./GameIdentity";
@@ -25,46 +25,15 @@ const patterns = [
 ];
 
 function StyleStrip(props: { label: string; options: readonly string[]; value?: string; onChange(value?: string): void }) {
-  let row!: HTMLDivElement;
-  const [caption, setCaption] = createSignal<string>();
-  const active = () => props.value ?? "";
-  const choices = () => ["", ...props.options];
-  const reveal = (button?: HTMLElement) => {
-    if (!button) return;
-    const rect = button.getBoundingClientRect(), bounds = row.getBoundingClientRect();
-    const center = rect.left - bounds.left + rect.width / 2;
-    if (center < button.offsetWidth || center > row.clientWidth - button.offsetWidth) {
-      row.scrollLeft += center - row.clientWidth / 2;
-    }
-  };
-  createEffect(active, () => {
-    const frame = requestAnimationFrame(() => reveal(row.querySelector<HTMLElement>('[aria-checked="true"]') ?? undefined));
-    return () => cancelAnimationFrame(frame);
-  });
-  useInputScope(() => ({ root: row, handle: action => {
-    if (action.type !== "move" || (action.direction !== "left" && action.direction !== "right")) return false;
-    const buttons = Array.from(row.querySelectorAll("button"));
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    buttons[(index + (action.direction === "left" ? -1 : 1) + buttons.length) % buttons.length]?.focus();
-    return true;
-  } }));
-  return <div class="sk-styles">
-    <div class="sk-style-heading"><span class="sk-slider-label">{props.label}</span><span>{title(caption() ?? active())}</span></div>
-    <div ref={row} class="sk-style-row" role="radiogroup" aria-label={props.label}>
-      <For each={choices()}>{(id, index) => <button type="button" role="radio" aria-label={title(id)} aria-checked={active() === id ? "true" : "false"}
-        tabindex={active() === id ? 0 : -1} style={{ "animation-delay": `${index() * 20}ms` }}
-        onFocus={event => { setCaption(id); reveal(event.currentTarget); }} onBlur={() => setCaption(undefined)}
-        onClick={() => props.onChange(id || undefined)}>
-        <Show when={id} fallback={<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M6 18 18 6" fill="none" stroke="currentColor" stroke-width="2" /></svg>}>
-          <Show when={props.label === "Color"} fallback={<Show when={props.label === "Foil"} fallback={
-            <i class="sk-finish" data-finish={id} style={{ background: samples[id] }} />
-          }><svg viewBox="0 0 24 24"><path d={patterns[index()]} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></Show>}>
-            <i style={{ background: CartStage.colors[id] }} />
-          </Show>
-        </Show>
-      </button>}</For>
-    </div>
-  </div>;
+  return <ChoiceStrip label={props.label} options={["", ...props.options]} value={props.value ?? ""} name={title} onChange={id => props.onChange(id || undefined)}>
+    {(id, index) => <Show when={id} fallback={<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M6 18 18 6" fill="none" stroke="currentColor" stroke-width="2" /></svg>}>
+      <Show when={props.label === "Color"} fallback={<Show when={props.label === "Foil"} fallback={
+        <i class="sk-finish" data-finish={id} style={{ background: samples[id] }} />
+      }><svg viewBox="0 0 24 24"><path d={patterns[index()]} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></Show>}>
+        <i style={{ background: CartStage.colors[id] }} />
+      </Show>
+    </Show>}
+  </ChoiceStrip>;
 }
 
 const samples: Record<string, string> = {

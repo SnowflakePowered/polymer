@@ -158,6 +158,7 @@ export function SettingsPage() {
     return true;
   } }));
   return <Page onAction={action => {
+    if (action.type === "move" && section() === "saves" && content.contains(document.activeElement)) return true;
     if (action.type !== "back") return false;
     shell.navigate("/", true);
     return true;
