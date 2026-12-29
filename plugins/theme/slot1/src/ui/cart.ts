@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { LibraryShowcase, LibraryState } from "@polymer-fe/frontend/library-state";
 import studio from "./studio.wgsl?raw";
@@ -152,11 +152,12 @@ export class CartStage {
   /** The game's scraped disc or cart label, else its box art, once the scraped media is known. */
   private static readonly showcases = new Map<string, LibraryShowcase>();
 
-  static label(library: LibraryState, game: Accessor<{ path: string; artwork?: string } | undefined>): Accessor<CartLabel> {
-    const [showcase] = createResource(() => game()?.path, path => library.showcase(path).catch((): LibraryShowcase => ({})).then(found => {
+  static label(library: LibraryState, game: Accessor<{ path: string; artwork?: string; scraping?: unknown } | undefined>): Accessor<CartLabel> {
+    const [showcase, { refetch }] = createResource(() => game()?.path, path => library.showcase(path).catch((): LibraryShowcase => ({})).then(found => {
       CartStage.showcases.set(path, found);
       return found;
     }));
+    createEffect(() => !!game()?.scraping, (active, previous) => { if (previous && !active) void refetch(); });
     return () => {
       const current = game();
       const known = current && (showcase.loading ? CartStage.showcases.get(current.path) : showcase());
