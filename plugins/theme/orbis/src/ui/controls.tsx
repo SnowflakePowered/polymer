@@ -6,7 +6,7 @@ import { useShell } from "../app/shell";
 import { Busy } from "./busy";
 import { TouchScroll } from "./scroll";
 import { Portal } from "@solidjs/web";
-import { useInputScope, useNavigation, type ActionName, type InputAction } from "@polymer-fe/solid/navigation";
+import { useInputScope, useNavigation, type ActionName, type InputAction, type ScopeOptions } from "@polymer-fe/solid/navigation";
 import button_a from "@polymer-fe/controller-assets/prompts/pads/xbox_button_a.svg";
 import button_b from "@polymer-fe/controller-assets/prompts/pads/xbox_button_b.svg";
 import button_x from "@polymer-fe/controller-assets/prompts/pads/xbox_button_x.svg";
@@ -125,10 +125,10 @@ export function ActionButton(props: { action?: ActionName; icon?: IconName; tone
   </button>;
 }
 
-export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unknown; onAction?: (action: InputAction) => boolean }>) {
+export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unknown; controller?: ScopeOptions["controller"]; onAction?: (action: InputAction) => boolean }>) {
   let root!: HTMLElement;
   const navigation = useNavigation();
-  useInputScope(() => ({ root, navigation: true, handle: action => props.onAction?.(action) ?? false }));
+  useInputScope(() => ({ root, navigation: true, controller: props.controller, handle: action => props.onAction?.(action) ?? false }));
   const overlay = createMemo(() => navigation.hasOverlay());
   createTrackedEffect(() => {
     props.focusWhen?.();
