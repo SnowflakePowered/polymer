@@ -62,6 +62,7 @@ impl EventWait {
             unsafe { (self.peep)((&raw mut event).cast(), 1, SDL_ADDEVENT, 0, 0) } == 1;
     }
 
+    #[allow(clippy::missing_safety_doc)]
     pub unsafe fn run(
         self: &Arc<Self>,
         runtime: &Runtime,
