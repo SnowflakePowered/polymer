@@ -171,6 +171,8 @@ class Android extends EventTarget {
     if (type === "applicationschanged") {
       this.#applications = undefined;
       this.dispatchEvent(new Event(type));
+    } else if (type === "focus" || type === "blur") {
+      this.dispatchEvent(new Event(type));
     } else if (type === "backbutton") {
       this.dispatchEvent(new CustomEvent(type, { detail }));
     } else {

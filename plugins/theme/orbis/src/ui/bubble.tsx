@@ -19,7 +19,7 @@ export function useItem(item: () => Item) {
   const game = createMemo(() => app() ? undefined : shell.game(item()));
   const name = () => HomeLayout.isFolder(item()) ? shell.home.layout.folderName(item()!)
     : app()?.label ?? SYSTEM[item()!]?.name ?? game()?.name ?? "";
-  const image = () => app()?.icon || (HomeLayout.isSystem(item()) ? shell.themes.current()?.settings ?? SYSTEM[item()!].icon : gameImage(game()));
+  const image = () => app()?.icon || (item() === "system:settings" && shell.themes.active()?.settings) || SYSTEM[item()!]?.icon || gameImage(game());
   return { app, game, name, image };
 }
 

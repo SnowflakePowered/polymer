@@ -1,22 +1,31 @@
 [plugin]
-resources = true
 id = "orbis"
 version = "0.1.0"
 class = "theme"
 api = "^0.1"
 main = "dist/index.html"
+resources = true
 
 [plugin.meta]
 name = "Orbis"
 author = "chyyran"
 icon = "asset/icon.png"
 
+[[plugin.caches]]
+key = "downloads"
+label = "PS Vita theme downloads"
+
 [plugin.permissions.net]
-allowed-hosts = ["jsr.io"]
+allowed-hosts = ["psvt.ovh"]
+
+[plugin.secrets.psvt]
+keyserver = "https://keyserver.polymer.gg"
+fields = ["apikey"]
+hosts = ["psvt.ovh"]
 
 [theme]
-worker = "dist/resources.ts"
 resource-format = "vita-theme"
+worker = "dist/resources.ts"
 root = "dist"
 
 [theme.chrome]

@@ -82,10 +82,11 @@ function Halo(props: { cursor: Place; hidden?: boolean }) {
 }
 
 function PageView(props: { index: number; host: SlotHost }) {
-  const home = useShell().home;
+  const { home, themes } = useShell();
   const page = () => home.pages[props.index];
+  const theme = () => themes.page(props.index, page().overrideFor);
   const transform = () => `translateY(${((props.index - home.scroll.value()) * home.pitch() / 16 - home.zoom.value()).toFixed(3)}rem) scale(${home.scale().toFixed(4)})`;
-  return <div class="ob-homepage" data-container={page().id} style={{ transform: transform() }}>
+  return <div class="ob-homepage" data-container={page().id} style={{ transform: transform(), "--ob-label-color": theme()?.color, "--ob-label-shadow": theme()?.shadow === false ? "none" : undefined }}>
     <Show when={home.editing()}>
       <div class="ob-frame" style={{ opacity: home.zoom.value().toFixed(2) }} />
       <button type="button" class="ob-frame-wallpaper" tabindex={-1} data-still="" aria-label="Background" onFocus={() => props.host.aside(true)} onBlur={() => props.host.aside(false)} onClick={() => props.host.show({ kind: "wallpaper", page: props.index })}><svg viewBox="0 0 68 48" aria-hidden="true"><rect x="2" y="2" width="64" height="44" rx="6" fill="#ffffff" fill-opacity="0.12" stroke="#ffffff" stroke-width="4" /><path d="M4 32 C20 36 30 27 42 22 S58 17 64 19 V44 H4Z" fill="#ffffff" /></svg></button>
@@ -100,24 +101,27 @@ function Wallpapers() {
   const { home, themes } = useShell();
   const layers = createMemo(() => {
     const low = Math.max(0, Math.floor(home.scroll.value())), high = Math.min(home.pages.length - 1, Math.ceil(home.scroll.value()));
-    return [...new Set([low, high].map(index => {
-      const page = home.pages[index];
-      const background = page?.overrideTheme === themes.current()?.value ? undefined : themes.background(index);
-      return background ?? page?.wallpaper;
-    }))];
+    return [...new Set([low, high].map(index => themes.page(index, home.pages[index]?.overrideFor)?.image ?? home.pages[index]?.wallpaper))];
   }, { equals: (a, b) => a.length === b.length && a.every((item, index) => item === b[index]) });
   const opacity = (index: number) => index ? home.scroll.value() - Math.floor(home.scroll.value()) : 1;
-  return <div class="ob-layers"><For each={layers()}>{(item, index) => <div class="ob-layer" style={{ opacity: opacity(index()).toFixed(3), "z-index": index() }}><Show when={item?.startsWith("theme-data:///") ? item : PagePicture.is(item) && PagePicture.url(item)} fallback={<WaveWallpaper wallpaper={wallpaper(item)} />}>{picture => <img class="ob-wallpaper" src={picture()} alt="" />}</Show></div>}</For></div>;
+  return <div class="ob-layers"><For each={layers()}>{(item, index) => {
+    const picture = item?.startsWith("theme-data:///") ? item : PagePicture.is(item) ? PagePicture.url(item) : undefined;
+    return <div class="ob-layer" style={{ opacity: opacity(index()).toFixed(3), "z-index": index() }}>
+      <Show when={picture} fallback={<WaveWallpaper wallpaper={wallpaper(item)} />}>{src => <img class="ob-wallpaper" src={src()} alt="" />}</Show>
+    </div>;
+  }}</For></div>;
 }
 
 function Dots() {
-  const home = useShell().home;
+  const { home, themes } = useShell();
+  const dot = (index: number) => index === home.page() ? themes.active()?.currentDot : themes.active()?.dot;
   const shown = createMemo(() => {
     const first = Math.max(0, Math.min(home.pageCount() - DOTS, home.page() - (DOTS >> 1)));
     return Array.from({ length: Math.min(DOTS, home.pageCount()) }, (_, index) => first + index);
   });
   return <Show when={home.pageCount() > 1}><nav class="ob-dots" aria-label={home.folder() ? "Folder pages" : "Pages"}><For each={shown()}>{index =>
-    <button type="button" tabindex={-1} aria-current={index === home.page() ? "page" : undefined} aria-label={`Page ${index + 1}`} onClick={() => home.go(index)} />}</For></nav></Show>;
+    <button type="button" tabindex={-1} aria-current={index === home.page() ? "page" : undefined} aria-label={`Page ${index + 1}`} onClick={() => home.go(index)}
+      data-themed={dot(index) ? "" : undefined} style={{ background: dot(index) ? `url("${dot(index)}") center / contain no-repeat` : undefined }} />}</For></nav></Show>;
 }
 
 function FolderView(props: { folder: string; host: SlotHost }) {
@@ -249,6 +253,17 @@ export function HomePage() {
     return true;
   };
   const peel = () => { sounds.play("close"); home.close(path => shell.forget(path)); };
+  const backButton = (action: InputAction) => {
+    const path = home.area();
+    if (!path || action.origin !== "controller") return back();
+    const player = window.Polymer.controllers.players.find(player => player.controller?.id === action.sourceId);
+    if (!player) return back();
+    sounds.played = true;
+    home.peel.hold(player.index, () => home.area() === path && navigation.navigationRoot === root && !shell.state.splash,
+      () => { sounds.play("cancel"); back(); }, peel);
+    return true;
+  };
+  onCleanup(() => home.peel.cancelHold());
   const details = () => {
     const item = home.layout.slots(cursor().container)[cursor().slot];
     if (home.view()) peel();
@@ -271,11 +286,12 @@ export function HomePage() {
   const turn = (direction: number) => { if (home.editing() || home.folder()) flip(direction); else home.look(home.view() + direction); };
   useInputScope(() => ({ root, navigation: true, handle: action => {
     if (shell.state.splash || home.opened() || home.peeled()) return true;
+    if (action.type !== "back") home.peel.cancelHold();
     if ((action.type === "move" || action.type === "activate") && !container()?.contains(document.activeElement)) { refocus(); return true; }
     switch (action.type) {
       case "move": move(action.direction); return true;
       case "activate": if (home.view() || beside()) return false; activate(cursor()); return true;
-      case "back": return back();
+      case "back": return backButton(action);
       case "details": details(); return true;
       case "option": return option();
       case "previous": turn(-1); return true;
@@ -319,7 +335,7 @@ export function HomePage() {
       <Show when={home.view() > 0}><TurnButton side="left" label="Previous" onClick={() => home.look(home.view() - 1)} /></Show>
       <Show when={home.view() < home.areas().length}><TurnButton side="right" label="Next" onClick={() => home.look(home.view() + 1)} /></Show>
     </Show>
-    <Show when={home.editing() && home.zoom.value() > 0.3}><div class="ob-editbar" data-still="">
+    <Show when={home.editing() && home.zoom.value() > 0.3 && !dialog()}><div class="ob-editbar" data-still="">
       <CornerButton onClick={() => back()} />
       <Show when={home.held() && !home.held()!.pointer} fallback={<>
         <ActionButton action="back" label="Back" onClick={() => home.edit(false)} />

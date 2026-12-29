@@ -12,14 +12,14 @@ import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
 import { QuickMenu } from "../pages/QuickMenu";
 import { Motion, Presence } from "solid-motion";
-import { ANDROID } from "./platform";
+import { ANDROID, focusTarget } from "./platform";
 import { FONTS, Font } from "./font";
 import { ShellProvider, useShell } from "./shell";
 
 const history = memoryHistory("/");
 const REACH = 64;
 const CHROME_SETTLE_MS = 200;
-const GLOSSY = { fill: "#00000000", text: "#ffffff", stroke: "#ffffff29", focusFill: "#00000000", focusText: "#ffffff", gloss: "#ffffff80", glow: "#ffffffd9", strong: true };
+const GLOSSY = { fill: "#00000000", text: "#ffffff", stroke: "#ffffff29", focusFill: "#00559488", focusText: "#ffffff", gloss: "#ffffff80", glow: "#00f6ffad", strong: true };
 const CAPTION_GLYPHS = ["M5 12h14", "M6 6h12v12H6z", "M6 6l12 12M18 6L6 18"];
 
 function CaptionButtons() {
@@ -43,22 +43,23 @@ function Toasts() {
   }</Show></Presence>;
 }
 
-function ThemeMusic(props: { src: string; paused: boolean }) {
-  let audio!: HTMLAudioElement;
-  createEffect(() => props.paused, paused => {
-    if (paused) audio.pause();
-    else void audio.play().catch(error => console.warn("orbis: theme music", error));
-  });
-  onSettled(() => () => audio.pause());
-  return <audio hidden loop ref={audio} src={props.src} />;
-}
-
 function Frame(props: ParentProps) {
   const shell = useShell();
   const location = useLocation();
   const playing = () => location.pathname === "/game";
   const settings = () => location.pathname === "/settings";
   const sounds = useSounds();
+  const [focused, setFocused] = createSignal(true);
+  let music!: HTMLAudioElement;
+  createTrackedEffect(() => {
+    const source = sounds.musicUrl(shell.themes.active()?.music);
+    if (!source || !focused() || playing() || shell.state.splash || shell.state.launch) {
+      music?.pause();
+      return;
+    }
+    if (music.src !== source) music.src = source;
+    void music.play().catch(error => console.warn("orbis: music", error));
+  });
   const [captioned, setCaptioned] = createSignal(false);
   createEffect(() => location.pathname, path => { if (path === "/settings") sounds.play("open"); }, { defer: true });
   useInputScope(() => ({ root: document.body, handle: action => {
@@ -72,12 +73,12 @@ function Frame(props: ParentProps) {
     const font = FONTS.find(item => item.value === Font.current())!;
     const url = (path: string) => new URL(path, window.location.href).href;
     const timer = setTimeout(() => window.Polymer?.chrome.setStyle({
-      scrim: "#0000008c", surface: "#26282e", footer: "#26282e", border: "#ffffff47", borderWidth: 1, divider: "#ffffff47", shadow: "#000000a6",
-      rounding: rem * 0.8, padding: rem * 1.1, width: rem * 41,
-      title: { font: url(font.bold), size: rem * 1.4, color: "#ffffff" }, body: { font: url(font.regular), size: rem * 1.15, color: "#d2d4d8" },
-      align: "center", titleUnderline: true, accent: "#ffffff", selection: "#00000000", selectionText: "#ffffff",
+      scrim: "#00000040", surface: "#25252a", footer: "#25252a", border: "#ffffff24", borderWidth: 1, divider: "#ffffff00", shadow: "#00000060",
+      rounding: rem * .65, padding: rem * 2.5, width: rem * 47,
+      title: { font: url(font.regular), size: rem * 1.875, color: "#ffffff" }, body: { font: url(font.regular), size: rem * 1.625, color: "#ffffff" },
+      align: "start", titleUnderline: false, accent: "#00dcff", selection: "#00000000", selectionText: "#ffffff",
       button: GLOSSY, primary: GLOSSY,
-      focusRing: "#00000000", buttonRounding: rem * 0.75, buttonOrder: "cancel-first",
+      focusRing: "#00deff", buttonRounding: rem * .625, buttonOrder: "cancel-first",
       choice: { rounding: 0, marker: false, badge: "#ffffff24", hover: "#ffffff14", glow: "#ffffff8c", height: 4 },
     }).catch(error => console.warn("orbis: chrome style", error)), CHROME_SETTLE_MS);
     return () => clearTimeout(timer);
@@ -85,14 +86,23 @@ function Frame(props: ParentProps) {
   const hover = (event: MouseEvent) => setCaptioned(!ANDROID && event.clientY < REACH);
   onSettled(() => {
     void Font.restore();
+    music.volume = .35;
+    void sounds.restoreMusic().catch(error => console.warn("orbis: music", error));
+    const focus = () => setFocused(true);
+    const blur = () => setFocused(false);
+    focusTarget.addEventListener("focus", focus);
+    focusTarget.addEventListener("blur", blur);
     window.addEventListener("mousemove", hover);
-    return () => window.removeEventListener("mousemove", hover);
+    return () => {
+      music.pause();
+      focusTarget.removeEventListener("focus", focus);
+      focusTarget.removeEventListener("blur", blur);
+      window.removeEventListener("mousemove", hover);
+    };
   });
   return <div class="ob-screen" data-editing={shell.home.editing() && !playing() && !settings() ? "" : undefined}>
+    <audio ref={music} loop hidden />
     {props.children}
-    <Show when={shell.themes.current()?.music} keyed>{src =>
-      <ThemeMusic src={src} paused={playing() || !!shell.state.splash || !!shell.state.launch} />
-    }</Show>
     <Show when={!playing()}>
       <StatusBar captioned={captioned()} onNavigate={() => { if (settings()) shell.navigate("/", true); }} />
       <Show when={!captioned() && !shell.state.covered}><Notifications /></Show>

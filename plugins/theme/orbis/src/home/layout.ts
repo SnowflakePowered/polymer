@@ -9,7 +9,7 @@ export const APPLICATIONS = "folder:applications";
 const SYSTEM_ITEMS = window.Polymer.android ? [APPLICATIONS, "system:settings"] : ["system:settings"];
 
 export type Item = string | null;
-export type HomePage = { id: string; wallpaper: string; overrideTheme?: string; slots: Item[] };
+export type HomePage = { id: string; wallpaper: string; overrideFor?: string; slots: Item[] };
 export type Folder = { name: string; slots: Item[] };
 export type Place = { container: string; slot: number };
 export type Arrangement = "title" | "recent" | "platform";
@@ -229,16 +229,10 @@ export class HomeLayout {
     this.change(state => { state.folders[folder].name = name; });
   }
 
-  resetWallpaperOverrides() {
-    if (this.state.pages.some(page => page.overrideTheme)) this.change(state => {
-      for (const page of state.pages) delete page.overrideTheme;
-    });
-  }
-
-  setWallpaper(page: number, wallpaper: string, overrideTheme?: string) {
+  setWallpaper(page: number, wallpaper: string, overrideFor?: string) {
     this.change(state => {
       state.pages[page].wallpaper = wallpaper;
-      state.pages[page].overrideTheme = overrideTheme;
+      state.pages[page].overrideFor = overrideFor;
     });
   }
 

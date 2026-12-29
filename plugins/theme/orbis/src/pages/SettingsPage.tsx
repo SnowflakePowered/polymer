@@ -6,12 +6,14 @@ import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Arrow, Dialog, Icon, LinkRow, OptionStrip, Page, Row, type IconName } from "../ui/controls";
 import { FONTS, Font } from "../app/font";
+import { useSounds } from "../ui/sounds";
 import { PageStack, Pages, type Detail, type DetailProps } from "../ui/stack";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { KEYBOARD, SourcePage } from "./MappingSection";
 import { SavesSection } from "./SavesSection";
 import { StorageSection } from "./StorageSection";
 import { PluginsSection } from "./PluginsSection";
+import { ThemePage } from "./ThemePage";
 import { AccountsSection } from "./AccountsSection";
 import type { Arrangement } from "../home/layout";
 import { useSearchParams } from "@solidjs/router";
@@ -83,30 +85,16 @@ function HomeScreen() {
   </>;
 }
 
-function Appearance() {
+function Appearance(props: DetailProps) {
   const shell = useShell();
+  const sounds = useSounds();
   const keyboard = useSystemKeyboard(shell.fail);
-  const importTheme = async () => {
-    try {
-      const [file] = await showOpenFilePicker({ types: [{ description: "Vita theme package", accept: { "application/octet-stream": [".pkg"] } }] });
-      if (!file) return;
-      const theme = await window.Polymer.plugin.packages.import("orbis", file);
-      if (theme.resourceId) {
-        await shell.themes.choose(theme.resourceId);
-        shell.home.layout.resetWallpaperOverrides();
-      }
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) shell.fail(error);
-    }
-  };
   return <>
+    <LinkRow icon="palette" label="Theme" value={shell.themes.active()?.name ?? "Default"} onClick={() => props.onOpen({ id: "theme", title: "Theme", content: page => <ThemePage {...page} /> })} />
     <OptionStrip label="System keyboard" value={keyboard.enabled() ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={value => void keyboard.change(value === "on")} />
     <OptionStrip label="Font" value={Font.current()} options={FONTS} onChange={Font.choose} />
-    <LinkRow icon="palette" label="Import Vita theme" caption="Choose a PS Vita theme (.pkg)" onClick={() => void importTheme()} />
-    <Show when={shell.themes.choices().length}>
-      <OptionStrip label="Vita theme" value={shell.themes.current()?.value ?? ""} options={[{ value: "", label: "Default" }, ...shell.themes.choices()]} onChange={id => void shell.themes.choose(id).then(() => shell.home.layout.resetWallpaperOverrides()).catch(shell.fail)} />
-    </Show>
-    <LinkRow icon="palette" label="Switch theme" onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
+    <OptionStrip label="LiveArea music" value={sounds.musicUrl(shell.themes.active()?.music) ? "on" : "off"} options={[{ value: "on", label: "On" }, { value: "off", label: "Off" }]} onChange={value => void sounds.setMusic(value === "on", shell.themes.active()?.music).catch(shell.fail)} />
+    <LinkRow icon="palette" label="Switch Polymer theme" onClick={() => void window.Polymer.plugin.pickTheme().catch(shell.fail)} />
   </>;
 }
 
@@ -119,7 +107,7 @@ const SECTIONS: { id: string; title: string; icon: IconName; content: (props: De
   { id: "storage", title: "Storage", icon: "storage", content: () => <StorageSection /> },
   { id: "accounts", title: "Accounts", icon: "account", content: () => <AccountsSection /> },
   { id: "home", title: "Home screen", icon: "library", content: () => <HomeScreen /> },
-  { id: "appearance", title: "Appearance", icon: "palette", content: () => <Appearance /> },
+  { id: "appearance", title: "Appearance", icon: "palette", content: open => <Appearance {...open} /> },
   { id: PLUGINS, title: "Plugins", icon: "extension", content: open => <PluginsSection {...open} /> },
 ];
 

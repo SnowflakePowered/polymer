@@ -2,6 +2,9 @@
   "extends": "../../../packages/plugin-api/tsconfig.plugin.json",
   "compilerOptions": {
     "paths": {
+      "pkg:dist/manifest.ts": ["./manifest.ts"],
+      "pkg:dist/src/xml.ts": ["../../../packages/theme-shell/src/xml.ts"],
+      "pkg:dist/files.ts": ["../../../packages/theme-shell/files.ts"],
       "polymer:*": ["../../../packages/plugin-api/src/*"],
       "@polymer-fe/types": ["../../../packages/types/src/index.ts"]
     }

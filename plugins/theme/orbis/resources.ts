@@ -1,92 +1,72 @@
-import type { OnImportResource, Resource } from "polymer:api";
-import { importFiles, resources } from "polymer:resources";
+import type { PluginCacheDirectory, ResourceUpdate, UpdateQuery } from "polymer:api";
+import { caches } from "polymer:plugin";
+import { secrets } from "polymer:secrets";
+import { download } from "polymer:download";
+import { unarchive } from "polymer:unarchive";
+import { XmlParser } from "pkg:dist/src/xml.ts";
+import { format, VitaManifest } from "pkg:dist/manifest.ts";
+import { ThemeFiles } from "pkg:dist/files.ts";
 
-const RECEIPT = ".orbis-theme.json";
-
-class ThemeManifest {
-  readonly backgrounds: string[] = [];
-  settings = "";
-  music = "";
-  bar = "";
-  id = "";
-  title = "";
-  version = "";
-
-  static async read(file: File) {
-    if (file.size > 1024 * 1024) throw new Error("Vita theme manifest is too large.");
-    const { parseXmlStreamFromBytes } = await import("jsr:@std/xml/parse-stream");
-    const theme = new ThemeManifest();
-    const path: string[] = [];
-    let text = "";
-    await parseXmlStreamFromBytes(file.stream(), {
-      onStartElement(tag: string) { path.push(tag); text = ""; },
-      onText(value: string) { text += value; },
-      onEndElement(tag: string) {
-        if (path[0] === "theme" && text.trim()) theme.property(path, tag, text.trim());
-        path.pop();
-        text = "";
-      },
-    });
-    if (!theme.backgrounds.length) throw new Error("The selected theme has no home screen backgrounds.");
-    return theme;
-  }
-
-  private property(path: string[], tag: string, value: string) {
-    if (path[1] === "HomeProperty" && path[2] === "m_bgParam" && tag === "m_imageFilePath") {
-      if (this.backgrounds.length < 10) this.backgrounds.push(value);
-    } else if (path[1] === "HomeProperty" && tag === "m_bgmFilePath") {
-      this.music = value;
-    } else if (path[1] === "InfomationProperty") {
-      if (tag === "m_contentId") this.id = value;
-      if (tag === "m_contentVer") this.version = value;
-      if (path.includes("m_title") && (!this.title || tag === "m_default")) this.title = value;
-    } else if (path[1] === "InfomationBarProperty" && tag === "m_barColor") {
-      const color = value.replace(/^(#|0x)/i, "");
-      if (/^[\da-f]{6}([\da-f]{2})?$/i.test(color)) this.bar = "#" + color.slice(-6) + color.slice(0, -6);
-    } else if (/^m_settings?(IconFilePath)?$/i.test(tag)) this.settings = value;
-  }
-}
-
-export const onImportResource: OnImportResource = async (source, { directory, name }) => {
-  const files = await importFiles(source);
-  const manifest = files.get("theme.xml");
-  if (!manifest) throw new Error("Expected a PS Vita theme package.");
-  const theme = await ThemeManifest.read(await manifest.getFile());
-  const id = (theme.id || name.replace(/\.pkg$/i, "")).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").slice(0, 160);
-  const copy = async (path: string, target: string) => {
-    const handle = files.get(path.replace(/^\.\//, ""));
-    if (!handle || (target.endsWith(".png") && !/\.png$/i.test(path))) throw new Error("Missing Vita theme asset: " + path);
-    const file = await handle.getFile();
-    await file.stream().pipeTo(directory.open(target, { read: false, write: true }).writable!);
-  };
-  for (const [index, path] of theme.backgrounds.entries()) await copy(path, "home-" + index + ".png");
-  const settings = theme.settings || (files.has("Settings.png") ? "Settings.png" : "");
-  if (settings) await copy(settings, "settings.png");
-  const requested = theme.music.replace(/^\.\//, "").toLowerCase();
-  const track = requested && [...files.keys()].find(path => path.toLowerCase() === requested);
-  const format = track && /\.(at3|at9|wav|ogg|mp3)$/i.exec(track)?.[1].toLowerCase();
-  const music = format ? "music." + format : undefined;
-  if (music && track) await copy(track, music);
-  const item = {
-    id, label: theme.title || name.replace(/\.pkg$/i, ""), version: theme.version || "Local",
-    category: "Vita themes", managed: false as const,
-    metadata: { music, pages: theme.backgrounds.length, bar: theme.bar, settings: !!settings },
-  };
-  const writer = directory.open(RECEIPT, { read: false, write: true }).writable!.getWriter();
-  await writer.write(JSON.stringify(item));
-  await writer.close();
-  return item;
+type Entry = {
+  id: string; uid: string; hash: string; title: string; version: string; author: string; description: string;
+  home_preview: string; lockscreen_preview: string; downloads: string;
 };
+type Theme = ResourceUpdate<{ uid: string; hash: string }>;
+const origin = "https://psvt.ovh";
+const category = "PS Vita themes";
 
-export async function* onListResources(): AsyncGenerator<Resource> {
-  for await (const entry of resources) {
-    if (entry.kind !== "directory" || entry.name.startsWith(".")) continue;
-    try {
-      const receipt = resources.directory(entry.name).open(RECEIPT, { read: false });
-      const item = JSON.parse(await receipt.text());
-      if (item.id === entry.name && item.metadata?.pages > 0 && item.metadata.pages <= 10) yield item;
-    } catch { continue; }
+class VitaThemes {
+  static async local(id: string, directory: PluginCacheDirectory) {
+    const file = directory.open("theme.xml", { read: false });
+    if (file.size > 1024 * 1024) throw new Error("Vita theme manifest is too large.");
+    const manifest = new VitaManifest(await file.text(), XmlParser.parse);
+    return { id, label: manifest.label || id, version: manifest.version || "Local", category, managed: false } as const;
+  }
+
+  static async *catalogue() {
+    const key = (await secrets.get("psvt"))?.apikey;
+    if (!key) throw new Error("Polymer could not get the PSVT catalogue key. Check your connection and the Orbis signature.");
+    const response = await fetch(origin + "/json.php?apikey=" + encodeURIComponent(key))
+      .catch(() => { throw new Error("Could not reach the PSVT catalogue."); });
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) await secrets.invalidate("psvt");
+      throw new Error("PSVT catalogue request failed (" + response.status + ")");
+    }
+    const data: Entry[] = await response.json();
+    if (!Array.isArray(data)) {
+      await secrets.invalidate("psvt");
+      throw new Error("PSVT rejected the catalogue key. Refresh to request a new one.");
+    }
+    const seen = new Set<string>();
+    for (const row of data.sort((a, b) => Number(b.id) - Number(a.id))) {
+      const { uid, hash } = row;
+      if (!/^\d{1,20}$/.test(uid) || !/^[a-f0-9]{40}$/.test(hash) || !row.title?.trim() || seen.has(uid)) continue;
+      seen.add(uid);
+      const images = [row.home_preview, row.lockscreen_preview].filter(url => /^https?:\/\/psvt\.ovh\/i\/[a-z0-9]+$/i.test(url))
+        .map(url => url.replace(/^http:/, "https:"));
+      yield {
+        kind: "resource", category, id: "psvt-" + uid, label: row.title.trim(), version: row.version + " · " + row.id,
+        authors: row.author ? [row.author] : [], description: row.description, images, source: { uid, hash },
+        metadata: { downloads: Number(row.downloads), revision: row.id },
+      } satisfies Theme;
+    }
   }
 }
 
-export async function* onCheckUpdates() {}
+const files = new ThemeFiles(format.preload, format.index, VitaThemes.local);
+export const onImportResource = files.import;
+export const onListResources = files.list.bind(files);
+
+export async function* onCheckUpdates(query: UpdateQuery) {
+  if (query.kind === "resource") yield* VitaThemes.catalogue();
+}
+
+export async function onFetchUpdate(theme: Theme, { directory }: { directory: PluginCacheDirectory }) {
+  const { uid, hash } = theme.source;
+  if (!/^\d{1,20}$/.test(uid) || !/^[a-f0-9]{40}$/.test(hash) || theme.id !== "psvt-" + uid) throw new Error("Invalid PSVT theme");
+  const archive = caches.downloads.open(hash + ".zip", { read: false });
+  await download(origin + "/download.php?id=" + hash, archive, { transient: true, maxByteLength: 128 * 1024 ** 2 });
+  await unarchive(archive, directory, { stripRoot: true });
+  await VitaThemes.local(theme.id, directory);
+  await ThemeFiles.record(directory, theme);
+}

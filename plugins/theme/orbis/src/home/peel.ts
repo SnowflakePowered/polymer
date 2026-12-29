@@ -1,9 +1,10 @@
+import { focusTarget } from "../app/platform";
 import { createSignal } from "solid-js";
 import { Fold, type Point } from "../ui/fold";
 import { Glide, brake } from "./motion";
 
 const LEAD = 1.7, DECIDED = 280, AWAY: Point = [1428, 1932];
-const PEEL_MS = 650, RETURN_MS = 400, SAMPLE_MS = 100;
+const PEEL_MS = 650, RETURN_MS = 400, SAMPLE_MS = 100, HOLD_MS = 500;
 
 type Grip = { id: number; x: number; y: number; from: Point; samples: [number, number, number][] };
 
@@ -12,6 +13,7 @@ export class Peel {
   private readonly progress = new Glide(0);
   private readonly span = createSignal<{ from: Point; to: Point } | null>(null);
   private grip: Grip | null = null;
+  private endHold?: () => void;
 
   constructor(private readonly unit: () => number) {}
 
@@ -23,7 +25,44 @@ export class Peel {
 
   readonly gone = () => this.progress.value() === 1 && this.span[0]()?.to !== Fold.rest;
 
+  hold(index: number, active: () => boolean, tap: () => void, peel: () => void) {
+    if (this.grip || this.endHold) return;
+    const { input, controllers } = window.Polymer;
+    const cancel = () => this.reset();
+    const release = (event: Event) => {
+      if ((event as CustomEvent<{ index: number }>).detail.index !== index) return;
+      const state = input.get(index);
+      if (!state || !active()) return cancel();
+      if (state.buttons & 2) return;
+      cancel();
+      tap();
+    };
+    this.endHold = () => {
+      this.endHold = undefined;
+      input.removeEventListener("input", release);
+      controllers.removeEventListener("playerchange", cancel);
+      controllers.removeEventListener("controllerdisconnected", cancel);
+      focusTarget.removeEventListener("blur", cancel);
+    };
+    input.addEventListener("input", release);
+    controllers.addEventListener("playerchange", cancel);
+    controllers.addEventListener("controllerdisconnected", cancel);
+    focusTarget.addEventListener("blur", cancel);
+    this.span[1](null);
+    this.progress.jump(0);
+    this.progress.run(.27, HOLD_MS, () => {
+      this.endHold?.();
+      if (active() && ((input.get(index)?.buttons ?? 0) & 2)) peel();
+      else this.reset();
+    }, t => t * t);
+  }
+
+  cancelHold() {
+    if (this.endHold) this.reset();
+  }
+
   grab(event: PointerEvent) {
+    this.cancelHold();
     this.grip = { id: event.pointerId, x: event.clientX, y: event.clientY, from: this.corner(), samples: [] };
   }
 
@@ -60,7 +99,8 @@ export class Peel {
 
   /** Turns the sheet over from where its corner is, carrying on at the speed of the finger. */
   turn(finished: () => void) {
-    if (!this.span[0]()) return this.progress.run(1, PEEL_MS, finished);
+    this.endHold?.();
+    if (!this.span[0]()) return this.progress.run(1, PEEL_MS * (1 - this.progress.value()), finished);
     const from = this.corner(), way: Point = [AWAY[0] - from[0], AWAY[1] - from[1]], length = Math.hypot(...way);
     const duration = PEEL_MS * Math.min(1, length / Math.hypot(...AWAY));
     const start = Math.max(0, Math.min(2, this.speed(way) * duration / length));
@@ -78,6 +118,7 @@ export class Peel {
   }
 
   reset() {
+    this.endHold?.();
     this.span[1](null);
     this.progress.jump(0);
   }

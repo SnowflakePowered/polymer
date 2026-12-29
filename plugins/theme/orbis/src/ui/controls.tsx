@@ -143,12 +143,15 @@ export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unkn
   return <main ref={root} class={["ob-page", props.class]}>{props.children}</main>;
 }
 
-export function Dialog(props: ParentProps<{ open: boolean; title: string; class?: string; side?: boolean; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
+type DialogProps = ParentProps<{ title: string; icon?: string; class?: string; side?: boolean; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>;
+
+export function Dialog(props: DialogProps & { open: boolean }) {
   return <Show when={props.open}><Portal><DialogBody {...props} /></Portal></Show>;
 }
 
-function DialogBody(props: ParentProps<{ title: string; class?: string; side?: boolean; buttons?: JSX.Element; onClose(): void; onAction?: (action: InputAction) => boolean }>) {
+function DialogBody(props: DialogProps) {
   let root!: HTMLElement;
+  const common = !props.side && !props.class?.includes("ob-quick") && props.class !== "ob-wallpapers";
   const sounds = useSounds();
   const home = useShell().home;
   onSettled(() => {
@@ -170,10 +173,12 @@ function DialogBody(props: ParentProps<{ title: string; class?: string; side?: b
     props.onClose();
     return true;
   } }));
-  return <Motion.div initial={props.side ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16, ease: "easeOut" }} class="ob-scrim" data-side={props.side ? "" : undefined} onClick={event => { if (props.side && event.target === event.currentTarget) props.onClose(); }}><section ref={root} class={["ob-dialog", props.class]} role="dialog" aria-label={props.title}>
+  return <Motion.div initial={props.side ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16, ease: "easeOut" }} class="ob-scrim" data-side={props.side ? "" : undefined} data-common={common ? "" : undefined} onClick={event => { if (props.side && event.target === event.currentTarget) props.onClose(); }}><section ref={root} class={["ob-dialog", props.class]} role="dialog" aria-label={props.title}>
+    <Show when={props.icon}>{src => <img class="ob-dialog-icon" src={src()} alt="" />}</Show>
     <Show when={!props.side}><h2 class="ob-dialog-title">{props.title}</h2></Show>
     <div class="ob-dialog-body">{props.children}</div>
     <Show when={props.buttons}><div class="ob-dialog-buttons">{props.buttons}</div></Show>
+    <Show when={common && props.buttons}><div class="ob-dialog-hints" aria-hidden="true"><Glyph action="activate" />Enter<Glyph action="back" />Back</div></Show>
   </section></Motion.div>;
 }
 

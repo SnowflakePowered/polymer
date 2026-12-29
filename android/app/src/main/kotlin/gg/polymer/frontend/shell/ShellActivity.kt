@@ -29,6 +29,7 @@ import com.google.androidgamesdk.gametextinput.InputConnection
 import com.google.androidgamesdk.gametextinput.State
 import gg.polymer.frontend.guest.GuestSlot
 import gg.polymer.frontend.input.Gamepads
+import gg.polymer.frontend.system.Home
 import com.google.androidgamesdk.gametextinput.Settings as TextInputSettings
 
 /**
@@ -106,6 +107,7 @@ open class ShellActivity : GameActivity() {
             if (!hasFocus && vibrating) vibrate(intArrayOf())
         }
         if (hasFocus) hideSystemBars()
+        Home.emit(if (hasFocus) "focus" else "blur")
     }
 
     @Suppress("DEPRECATION")
