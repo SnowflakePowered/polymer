@@ -15,7 +15,7 @@ const MODELS: Record<string, string> = {
   SONY_PSP: "psp", SONY_PSV: "vita",
 };
 const SQUASHED = new Set(["gba", "snes_us", "n64", "psp"]);
-const HIDDEN = `data:text/plain;base64,${btoa("fn finish(input: FinishInput) -> Surface { discard; }")}`;
+const HIDDEN = `data:text/plain;base64,${btoa("fn finish(input: FinishInput) -> Surface { discard; return Surface(); }")}`;
 const COATINGS = import.meta.glob<string>("./finishes/*.wgsl", { eager: true, query: "?raw", import: "default" });
 const DISC_COATINGS = import.meta.glob<string>("./discs/*.wgsl", { eager: true, query: "?raw", import: "default" });
 
