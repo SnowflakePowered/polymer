@@ -2,6 +2,25 @@ use super::{GameCatalog, GameCatalogError, Transaction, Uuid, Value};
 use crate::games::PackageManifest;
 
 impl GameCatalog {
+    pub async fn refresh_manifest(
+        &self,
+        id: Uuid,
+        previous: &str,
+        manifest: &PackageManifest,
+    ) -> Result<(), GameCatalogError> {
+        let json = serde_json::to_string(manifest)
+            .map_err(|error| GameCatalogError::InvalidData(error.to_string()))?;
+        self.connection()
+            .await?
+            .execute(
+                "UPDATE launchable_manifests SET revision = ?1, manifest_json = ?2
+             WHERE launchable_id = ?3 AND revision = ?4",
+                turso::params![manifest.revision.clone(), json, Self::id(id), previous],
+            )
+            .await?;
+        Ok(())
+    }
+
     pub(super) fn decode_manifest(
         value: Value,
     ) -> Result<Option<PackageManifest>, GameCatalogError> {

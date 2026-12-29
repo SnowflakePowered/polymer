@@ -40,9 +40,8 @@ impl LaunchableConfigurations {
                 .await
                 .map_err(|error| error.to_string())?;
             let value = Self::launchable_value(&launchable);
-            let mut package = Package::from_launchable(launchable);
-            package
-                .prepare_launch()
+            let package = Package::prepare_registered(launchable, &self.catalog)
+                .await
                 .map_err(|error| error.to_string())?;
             if discs
                 .first()

@@ -96,6 +96,11 @@ impl Package {
 
     /// Prepare launch data, computing identity only for an unregistered package.
     pub fn prepare_launch(&mut self) -> Result<(), crate::ScrapingError> {
+        if let Some(manifest) = &self.manifest
+            && crate::ingest::CuePreparation::validate_files(manifest).is_err()
+        {
+            self.rebuild_manifest()?;
+        }
         self.ensure_binary_identity()?;
         self.installed = self.uri.installed();
         self.length = self.uri.length();

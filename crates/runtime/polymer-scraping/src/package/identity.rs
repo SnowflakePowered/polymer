@@ -11,6 +11,50 @@ impl Digestible for Package {
 }
 
 impl Package {
+    pub async fn prepare_registered(
+        launchable: Launchable,
+        catalog: &GameCatalog,
+    ) -> Result<Self, crate::ScrapingError> {
+        let id = launchable.id;
+        let mut package = Self::from_launchable(launchable);
+        let Some(manifest) = &package.manifest else {
+            package.prepare_launch()?;
+            return Ok(package);
+        };
+        let previous = manifest.revision.clone();
+        let package = tokio::task::spawn_blocking(move || {
+            package.prepare_launch()?;
+            Ok::<_, crate::ScrapingError>(package)
+        })
+        .await
+        .map_err(std::io::Error::other)??;
+        if let Some(manifest) = &package.manifest
+            && manifest.revision != previous
+            && let Err(error) = catalog.refresh_manifest(id, &previous, manifest).await
+        {
+            tracing::warn!(%id, %error, "could not cache refreshed disc manifest");
+        }
+        Ok(package)
+    }
+
+    pub(super) fn rebuild_manifest(&mut self) -> Result<(), crate::ScrapingError> {
+        let path = self.uri.package_path()?;
+        let mut current = Self::identify(&path, Some(&self.platform), None)?;
+        current.ensure_binary_identity()?;
+        if current.manifest.is_none()
+            || current.serial != self.serial
+            || (!self.binary_digest.is_empty() && self.binary_digest != current.binary_digest)
+        {
+            return Err(crate::ScrapingError::InvalidMedia(format!(
+                "{} no longer matches the registered disc",
+                path.display()
+            )));
+        }
+        self.binary_digest = current.binary_digest;
+        self.manifest = current.manifest;
+        Ok(())
+    }
+
     /// Library identity and battery-save naming require BLAKE3. Merely identifying
     /// or exposing a package to JS does not compute it.
     pub(super) fn ensure_binary_identity(&mut self) -> Result<[u8; 32], std::io::Error> {
