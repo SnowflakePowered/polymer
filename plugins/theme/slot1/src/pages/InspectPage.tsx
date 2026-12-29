@@ -5,6 +5,7 @@ import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, OptionStrip, Page, Row } from "../ui/controls";
 import { CartStage } from "../ui/cart";
 import { Customize } from "./Customize";
+import { EmulatorSettings } from "./EmulatorSettings";
 
 function Achievements(props: { path: string }) {
   const game = useAchievements(() => props.path);
@@ -28,6 +29,17 @@ export function InspectPage() {
   const draft = () => shell.state.draft;
   const game = createMemo(() => shell.state.games.find(entry => entry.path === draft()?.path));
   const [custom, setCustom] = createSignal(false);
+  const [settings, setSettings] = createSignal(false);
+  const emulator = () => draft()?.candidates.find(item => item.id === draft()?.selectedEmulator);
+  const showSettings = (open: boolean) => {
+    setSettings(open);
+    requestAnimationFrame(() => {
+      const scroll = panel.querySelector<HTMLElement>(".sk-panel-scroll")!;
+      scroll.scrollTop = open ? 0 : scroll.scrollHeight;
+      const selector = open ? ".sk-strip, .sk-slider, button.sk-row, .sk-panel-buttons button" : "button.sk-row";
+      panel.querySelector<HTMLElement>(selector)?.focus();
+    });
+  };
   const [restore, setRestore] = createSignal(false);
   const [scraping, setScraping] = createSignal(false);
   const swap = () => {
@@ -86,17 +98,19 @@ export function InspectPage() {
   const lastPlayed = () => { const at = draft() && shell.lastPlayed(draft()!.path); return at ? new Date(at).toLocaleString() : "Never"; };
   const emulators = () => (draft()?.candidates ?? []).map(candidate => ({ value: candidate.id, label: emulatorName(candidate.id) }));
   const moveRow = (step: number) => {
-    const rows = Array.from(panel.querySelectorAll<HTMLElement>(".sk-name-row, .sk-style-row, .sk-slider, .sk-strip, .sk-achievement, .sk-art-actions, .sk-panel-buttons"));
+    const rows = Array.from(panel.querySelectorAll<HTMLElement>(".sk-name-row, .sk-style-row, .sk-slider, .sk-strip, button.sk-row, .sk-achievement, .sk-art-actions, .sk-panel-buttons"));
     const index = rows.findIndex(row => row.contains(document.activeElement));
     if (index < 0) return false;
     const row = rows[index + step];
     if (!row) return true;
-    const target = row.querySelector<HTMLElement>('[aria-checked="true"], [aria-label="Favourite"], .sk-remove-game, .sk-play') ?? row;
+    const target = row.querySelector<HTMLElement>('[aria-checked="true"], [aria-label="Favourite"], .sk-remove-game, .sk-play, .sk-settings-back') ?? row;
     target.focus();
     if (row.closest(".sk-panel-scroll")) (row.closest(".sk-styles, .sk-slider-field, .sk-identity") ?? row).scrollIntoView({ block: "nearest" });
     return true;
   };
   return <Page onAction={action => {
+    if (settings() && action.type === "back") { showSettings(false); return true; }
+    if (settings() && (action.type === "details" || action.type === "confirm")) return true;
     if (action.type === "details") { swap(); return true; }
     if (action.type === "back") { shell.closeInspect(); return true; }
     if (action.type === "confirm") { void shell.launch(); return true; }
@@ -111,32 +125,40 @@ export function InspectPage() {
           camera-orbit={pose().orbit} orientation={pose().orientation} />
       </div>
       <section ref={panel} class="sk-panel sk-inspect-panel">
-        <h2 class="sk-panel-title">{custom() ? "Customize" : "Inspect"}</h2>
+        <h2 class="sk-panel-title">{settings() ? "Emulator Settings" : custom() ? "Customize" : "Inspect"}</h2>
         <div class="sk-panel-scroll" onPointerDown={event => {
           const scroll = (event.target as HTMLElement).closest<HTMLElement>(".sk-style-row") ?? event.currentTarget;
           drag = { id: event.pointerId, x: event.clientX, y: event.clientY, scroll, left: scroll.scrollLeft, top: event.currentTarget.scrollTop };
         }} onPointerMove={scroll} onPointerUp={() => { drag = undefined; }} onPointerCancel={() => { drag = undefined; }}>
-          <Show when={custom()} fallback={<>
-            <h1 class="sk-inspect-name">{look().name || game()?.name || draft().name}</h1>
-            <Row icon="gamepad" caption="Platform" label={platformName(draft().platform)} />
-            <Row icon="refresh" caption="Last played" label={lastPlayed()} />
-            <Row icon="folder" caption="File" label={decodeURI(draft().path)} />
-            <Achievements path={draft().path} />
-          </>}>
-            <Customize path={draft().path} name={game()?.name ?? draft().name} disc={model().disc} />
+          <Show when={settings() && emulator()}>{current => <EmulatorSettings emulator={current()} />}</Show>
+          <Show when={!settings()}>
+            <Show when={custom()} fallback={<>
+              <h1 class="sk-inspect-name">{look().name || game()?.name || draft().name}</h1>
+              <Row icon="gamepad" caption="Platform" label={platformName(draft().platform)} />
+              <Row icon="refresh" caption="Last played" label={lastPlayed()} />
+              <Row icon="folder" caption="File" label={decodeURI(draft().path)} />
+              <Achievements path={draft().path} />
+            </>}>
+              <Customize path={draft().path} name={game()?.name ?? draft().name} disc={model().disc} />
+            </Show>
+            <OptionStrip label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />
+            <Show when={emulator()}><Row icon="settings" label="Emulator Settings" onActivate={() => showSettings(true)} /></Show>
           </Show>
-          <OptionStrip label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />
         </div>
-        <div class="sk-art-actions">
-          <ActionButton tone="cyan" icon="refresh" label={scraping() ? "Scraping…" : "Rescrape"} tooltip focusable onClick={() => void scrape()} />
-          <ActionButton class="sk-restore" icon="restore" label="Restore Original Art" tooltip focusable onClick={() => { if (!scraping()) setRestore(true); }} />
-          <ActionButton class="sk-remove-game" tone="red" icon="delete" label="Remove Game" tooltip focusable onClick={() => setRemoval("confirm")} />
-        </div>
-        <div class="sk-panel-buttons">
-          <ActionButton action="back" tone="red" label="Close" focusable onClick={() => shell.closeInspect()} />
-          <ActionButton action="details" label={custom() ? "Inspect" : "Customize"} focusable onClick={swap} />
-          <ActionButton class="sk-play" action="confirm" icon="play" tone="green" label="Play" focusable data-autofocus={!custom()} onClick={() => void shell.launch()} />
-        </div>
+        <Show when={!settings()} fallback={<div class="sk-panel-buttons">
+          <ActionButton class="sk-settings-back" action="back" label="Back" focusable onClick={() => showSettings(false)} />
+        </div>}>
+          <div class="sk-art-actions">
+            <ActionButton tone="cyan" icon="refresh" label={scraping() ? "Scraping…" : "Rescrape"} tooltip focusable onClick={() => void scrape()} />
+            <ActionButton class="sk-restore" icon="restore" label="Restore Original Art" tooltip focusable onClick={() => { if (!scraping()) setRestore(true); }} />
+            <ActionButton class="sk-remove-game" tone="red" icon="delete" label="Remove Game" tooltip focusable onClick={() => setRemoval("confirm")} />
+          </div>
+          <div class="sk-panel-buttons">
+            <ActionButton action="back" tone="red" label="Close" focusable onClick={() => shell.closeInspect()} />
+            <ActionButton action="details" label={custom() ? "Inspect" : "Customize"} focusable onClick={swap} />
+            <ActionButton class="sk-play" action="confirm" icon="play" tone="green" label="Play" focusable data-autofocus={!custom()} onClick={() => void shell.launch()} />
+          </div>
+        </Show>
       </section>
       <Dialog open={restore()} title="Restore Original Art?" onClose={() => setRestore(false)} buttons={<>
         <ActionButton label="Cancel" focusable data-autofocus onClick={() => setRestore(false)} />

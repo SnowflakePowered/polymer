@@ -1,10 +1,10 @@
-import { createContext, createTrackedEffect, useContext, type ParentProps, snapshot } from "solid-js";
+import { createContext, createTrackedEffect, reconcile, useContext, type ParentProps, snapshot } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import type { LibraryActivity, LibraryEntry } from "@polymer-fe/frontend/library-state";
 import type { Notification } from "@polymer-fe/frontend/notifications";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
 import { ShellCore } from "@polymer-fe/solid/shell";
-import type { LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
+import type { ConfigurationLayoutOption, EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { GameLauncher } from "@polymer-fe/frontend/launch";
 import { platformName } from "@polymer-fe/frontend/platform";
 import { CartStage } from "../ui/cart";
@@ -66,6 +66,7 @@ export { platformName };
 
 export class Shell extends ShellCore<ShellState> {
   private preparation: AbortController | null = null;
+  private settingsWrite: Promise<{ emulator: EmulatorConfiguration; values: EmulatorConfiguration["userConfiguration"] } | void> = Promise.resolve();
 
   constructor(readonly navigate: (path: string, replace?: boolean) => void) {
     super({
@@ -148,6 +149,7 @@ export class Shell extends ShellCore<ShellState> {
     this.update(state => { state.phase = { kind: "preparing", name: game.name, path: game.path, platform: game.platform }; });
     const transition = then === "launch" ? this.coverLaunch(game, preparation.signal) : undefined;
     try {
+      await this.settingsWrite;
       const resolved = await this.games.resolve(game.path, game.emulator || undefined, preparation.signal);
       if (preparation.signal.aborted) return;
       this.update(state => {
@@ -169,6 +171,7 @@ export class Shell extends ShellCore<ShellState> {
     if (!signal && (this.state.cover || !await this.games.confirmLaunch())) return;
     this.update(state => { state.phase = { kind: "launching", name: draft.name }; });
     try {
+      await this.settingsWrite;
       const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(snapshot(draft))), transition ?? this.coverLaunch()]);
       if (signal?.aborted) return window.Polymer.emulator.discard(request);
       this.update(state => { state.request = request; });
@@ -255,6 +258,27 @@ export class Shell extends ShellCore<ShellState> {
     const automatic = value === (draft.candidates.find(item => item.id === draft.platformEmulator)?.id ?? draft.candidates[0]?.id);
     this.update(state => { if (state.draft) Object.assign(state.draft, { gameEmulator: automatic ? null : value, selectedEmulator: value }); });
     void window.Polymer.configuration.select(launchableId, automatic ? null : value).catch(this.fail);
+  }
+
+  configure(group: string, option: string, value: ConfigurationLayoutOption["default"]) {
+    const { draft, launchableId } = this.state;
+    const emulator = draft?.candidates.find(item => item.id === draft.selectedEmulator);
+    if (!emulator || !launchableId) return this.settingsWrite;
+    this.settingsWrite = this.settingsWrite.then(async previous => {
+      const values = previous?.emulator === emulator ? previous.values : snapshot(emulator.userConfiguration);
+      const updated = { ...values, [group]: { ...values[group], [option]: value } };
+      const result = await window.Polymer.configuration.configure(launchableId, emulator.id, updated);
+      const saved = result?.userConfiguration ?? updated;
+      this.update(state => {
+        if (state.launchableId !== launchableId) return;
+        const candidate = state.draft?.candidates.find(item => item.id === emulator.id);
+        if (!candidate) return;
+        if (result) reconcile(result.configuration, "key")(candidate.configuration);
+        reconcile(saved)(candidate.userConfiguration);
+      });
+      return { emulator, values: saved };
+    }).catch(this.fail);
+    return this.settingsWrite;
   }
 
   readonly accept = (request: StartupRequest) => {
