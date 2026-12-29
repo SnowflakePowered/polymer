@@ -1,8 +1,7 @@
 fn studio(direction: vec3<f32>, roughness: f32) -> vec3<f32> {
     let uv = vec2<f32>(atan2(direction.x, -direction.z) / (2.0 * PI), acos(clamp(direction.y, -1.0, 1.0)) / PI);
     let level = clamp(roughness * 8.0, 0.0, 8.0);
-    let light = textureSampleLevel(occlusion_texture, texture_sampler, uv, level).rgb;
-    return light * (1.0 + 4.0 * smoothstep(0.88, 1.0, min(light.r, min(light.g, light.b))));
+    return textureSampleLevel(occlusion_texture, texture_sampler, uv, level).rgb;
 }
 
 fn shell_maps(input: FinishInput) -> Surface {
