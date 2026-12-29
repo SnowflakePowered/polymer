@@ -95,6 +95,7 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-spacer { flex: 1; }
 
 .sk-stage { position: absolute; inset: 0; z-index: 0; touch-action: none; }
+.sk-preload, .sk-preload model-viewer { position: absolute; top: 0; left: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
 .sk-search { position: absolute; top: 4.2rem; left: 0; right: 0; margin: 0 auto; display: flex; align-items: center; gap: 0.5rem; width: min(28rem, 60vw); height: 2.6rem; padding: 0 0.4rem 0 1rem; border-radius: var(--sk-radius); background: var(--sk-glass-strong); box-shadow: 0 0.15rem 0.6rem rgba(0, 0, 0, .18); }
 .sk-search .sk-icon { width: 1.2rem; height: 1.2rem; flex: none; }
 .sk-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--sk-ink); font-family: inherit; font-size: 1.05rem; outline: none; }
