@@ -128,7 +128,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
             command: fs.path("/Vita3K.apk"),
             intent: { activity: "org.vita3k.emulator.Emulator", extras: { title_id: titleId } },
             hooks: { graphics: [api.hook], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
-            surfaces: [{ index: 0 }],
+            surfaces: [{ index: 0, resolution: [960, 544] }],
         };
     }
     let vita3k: DirectoryResource | FileEntry = await runtime.launch();
@@ -160,7 +160,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
             ["LOCALAPPDATA", fs.path("/User/AppData/Local")], ["TEMP", fs.path("/User/Temp")], ["TMP", fs.path("/User/Temp")]],
         isolate: false,
         hooks: { graphics: [api.hook], input: ["sdl3"] },
-        surfaces: [{ index: 0, pattern: `\\(${titleId}\\)$` }],
+        surfaces: [{ index: 0, resolution: [960, 544], pattern: `\\(${titleId}\\)$` }],
     };
 };
 

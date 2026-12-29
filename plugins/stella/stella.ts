@@ -56,7 +56,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{ settings: { vsync: boo
             ["TMP", fs.path("/User/Temp")], ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"]],
         isolate: true,
         hooks: { graphics: ["opengl"], input: ["sdl2"] },
-        surfaces: [{ index: 0, pattern: "Stella" }],
+        surfaces: [{ index: 0, resolution: [160, 192], pattern: "Stella" }],
     };
 };
 

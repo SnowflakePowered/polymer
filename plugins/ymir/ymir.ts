@@ -75,7 +75,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
             ["TEMP", fs.path("/User/Temp")], ["TMP", fs.path("/User/Temp")]],
         isolate: true,
         hooks: { graphics: [api.hook], input: ["sdl3"] },
-        surfaces: [{ index: 0, pattern: "Ymir" }],
+        surfaces: [{ index: 0, resolution: [320, 224], pattern: "Ymir" }],
     };
 };
 

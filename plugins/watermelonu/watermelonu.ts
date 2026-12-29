@@ -143,7 +143,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
             extras: { [`${PACKAGE}.LaunchPath`]: game },
         },
         hooks: { graphics: ["vulkan"], input: [], scripts: [{ script: android, input: androidInput, channel }] },
-        surfaces: [{ index: 0 }, { index: 1 }],
+        surfaces: [{ index: 0, resolution: [1280, 720] }, { index: 1, resolution: [854, 480] }],
     };
 };
 

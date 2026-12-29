@@ -190,7 +190,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
                 ...StateSlots.script ? [{ script: actionHooks, channel: StateSlots.script }] : [],
             ],
         },
-        surfaces: [isLinux ? { index: 0 } : { index: 0, pattern: "melonDS" }],
+        surfaces: [{ index: 0, resolution: [256, 384], pattern: isLinux ? undefined : "melonDS" }],
     };
 };
 

@@ -387,7 +387,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
                 extras: state ? { ...extras, saveStatePath: state } : extras,
             },
             hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, input: androidInput, channel }] },
-            surfaces: [{ index: 0 }],
+            surfaces: [{ index: 0, resolution: [320, 240] }],
             quickResume,
         };
     }
@@ -408,7 +408,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
         argv,
         isolate: true,
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: script ? [qtDialogs, { script: actionHooks, channel: script }] : [qtDialogs] },
-        surfaces: [{ index: 0 }],
+        surfaces: [{ index: 0, resolution: [320, 240] }],
         quickResume,
     };
 };

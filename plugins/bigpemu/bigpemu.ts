@@ -63,7 +63,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs) => {
             ["TMP", fs.path("/User/Temp")], ["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"]],
         isolate: true,
         hooks: { graphics: ["opengl"], input: ["sdl2"] },
-        surfaces: [{ index: 0, pattern: "BigPEmu" }],
+        surfaces: [{ index: 0, resolution: [320, 240], pattern: "BigPEmu" }],
     };
 };
 

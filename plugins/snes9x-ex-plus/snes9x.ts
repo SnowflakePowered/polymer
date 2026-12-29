@@ -76,7 +76,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<unknown, BatteryStorage>
             data: `file://${encodeURI(rom).replaceAll("#", "%23").replaceAll("?", "%3F")}`,
         },
         hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel }] },
-        surfaces: [{ index: 0 }],
+        surfaces: [{ index: 0, resolution: [256, 224] }],
         quickResume,
     };
 };

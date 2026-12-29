@@ -254,7 +254,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
                 extras: state ? { "org.ppsspp.ppsspp.Args": `--state=${state}` } : {},
             },
             hooks: { graphics: [api.hook], input: [], scripts: [{ script: android, input: androidInput, channel: StateSlots.script! }] },
-            surfaces: [{ index: 0, pattern: "^PPSSPP" }],
+            surfaces: [{ index: 0, resolution: [480, 272], pattern: "^PPSSPP" }],
             quickResume,
         };
     }
@@ -276,7 +276,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
             input: [isLinux ? "sdl3" : "xinput"],
             scripts: StateSlots.script ? [{ script: actionHooks, channel: StateSlots.script }] : [],
         },
-        surfaces: [{ index: 0, pattern: "^PPSSPP" }],
+        surfaces: [{ index: 0, resolution: [480, 272], pattern: "^PPSSPP" }],
         quickResume,
     };
 };

@@ -239,8 +239,8 @@ export async function onLaunch(args: EmulatorLaunchArgs<Options, Storages>) {
         isolate: true,
         hooks: { graphics: [api], input: ["sdl2"] },
         surfaces: [
-            { index: 0, pattern: "Cemu+", },
-            { index: 1, pattern: "GamePad+", },
+            { index: 0, resolution: [1280, 720], pattern: "Cemu+", },
+            { index: 1, resolution: [854, 480], pattern: "GamePad+", },
         ],
     };
 }

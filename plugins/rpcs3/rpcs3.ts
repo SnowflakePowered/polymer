@@ -174,7 +174,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
             ["TMP", fs.path("/User/Temp")]],
         isolate: false,
         hooks: { graphics: [api.hook], input: ["sdl3"], scripts: [qtDialogs, osk, ...script ? [{ script: actionHooks, channel: script }] : []] },
-        surfaces: [{ index: 0, pattern: `RPCS3|FPS.*${api.value}` }],
+        surfaces: [{ index: 0, resolution: [1280, 720], pattern: `RPCS3|FPS.*${api.value}` }],
         quickResume,
     };
 };

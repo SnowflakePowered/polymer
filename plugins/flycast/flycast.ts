@@ -289,7 +289,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ vmu?
             command: path("/Flycast.apk"),
             intent: { activity: "com.reicast.emulator.NativeGLActivity" },
             hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [{ script: android, input: androidInput, channel }] },
-            surfaces: [{ index: 0 }],
+            surfaces: [{ index: 0, resolution: [640, 480] }],
             quickResume,
         };
     }
@@ -310,7 +310,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ vmu?
         argv: [gamePath],
         isolate: false,
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl2"] },
-        surfaces: [{ index: 0, pattern: "Flycast" }],
+        surfaces: [{ index: 0, resolution: [640, 480], pattern: "Flycast" }],
         quickResume,
     };
 };

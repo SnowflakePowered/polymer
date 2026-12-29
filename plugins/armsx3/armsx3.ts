@@ -167,7 +167,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ hdd?
         command: fs.path("/ARMSX3.apk"),
         intent: { activity: "com.armsx2.Main", extras: { path } },
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: [], scripts: [osk, { script: android, input: androidInput, channel: script }] },
-        surfaces: [{ index: 0 }],
+        surfaces: [{ index: 0, resolution: [1280, 720] }],
         quickResume,
     };
 };

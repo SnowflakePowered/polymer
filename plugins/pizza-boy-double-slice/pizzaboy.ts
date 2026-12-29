@@ -88,7 +88,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, BatteryStorage>
         command,
         intent: { activity: "com.pizzaemulators.pbds.MainActivity", extras: { rom_uri: `content://gg.polymer.frontend.documents/document/${encodeURIComponent(game)}` } },
         hooks: { graphics: ["opengl" as const], input: [], scripts: [{ script: android, input: androidInput, channel: script }] },
-        surfaces: [{ index: 0 }],
+        surfaces: [{ index: 0, resolution: [256, 384] }],
         quickResume,
     };
 };
