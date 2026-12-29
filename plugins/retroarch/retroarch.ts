@@ -2,10 +2,11 @@ import { Cores, type Core, type CoreUpdate } from "pkg:cores.ts";
 import type { UpdateQuery, PluginCacheDirectory } from "polymer:api";
 import { credentials } from "polymer:credentials";
 import type {
-    BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, UserConfiguration,
+    BatteryStorage, ConfigurationResult, DirectoryResource, EmulatorLaunchArgs, FileEntry, Package, PauseResumeContext, Resolution, UserConfiguration,
 } from "polymer:api";
 import { caches, config, installed as installedApp } from "polymer:plugin";
 import { Channel } from "polymer:channel";
+import type { HookApi, HookChannel } from "polymer:hook";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
@@ -63,6 +64,46 @@ const swapZTrigger = (_args: LaunchArgs, options: LaunchOptions) => {
     }
 };
 
+function geometry(hook: HookApi, channel: HookChannel, { library }: { library: string }) {
+    let attached = false;
+    let size = new Uint8Array(0);
+    channel.handle(request => {
+        if (!attached) {
+            const module = hook.module(library);
+            const avInfo = module && hook.symbol(module, "retro_get_system_av_info");
+            if (!avInfo) return size;
+            attached = hook.intercept(avInfo, ["pointer"], "void", ([info], original) => {
+                original(info);
+                if (!info) return;
+                const width = hook.read(info, "u32"), height = hook.read(info + 4n, "u32");
+                if (width && height && width <= 4096 && height <= 4096) size = new Uint8Array([width, width >> 8, height, height >> 8]);
+            });
+            if (!attached) throw new Error("Could not observe the libretro video geometry");
+        }
+        return request[0] ? size : new Uint8Array([1]);
+    });
+}
+
+function video(core: Core) {
+    const channel = new Channel();
+    const observe = async () => {
+        const deadline = Date.now() + 10_000;
+        while (Date.now() < deadline && !(await channel.request(new Uint8Array([0]))).length) {
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+    };
+    void observe().catch(error => console.warn("RetroArch geometry unavailable", error));
+    return {
+        hook: { script: geometry, channel, library: core.file },
+        resolution: async (): Promise<Resolution | undefined> => {
+            const data = await channel.request(new Uint8Array([1]));
+            if (data.length !== 4) return undefined;
+            const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+            return [view.getUint16(0, true), view.getUint16(2, true)] as const;
+        },
+    };
+}
+
 const launchAndroid = async (args: LaunchArgs, options: LaunchOptions, core: Core, game: string) => {
     const fs = args.filesystem;
     /** RetroArch only loads cores from its own data directory. */
@@ -90,6 +131,7 @@ const launchAndroid = async (args: LaunchArgs, options: LaunchOptions, core: Cor
         fs.mount(`/User/${name}`, bytes, { mode: "rw" });
     }
     const user = fs.path("/User");
+    const display = video(core);
     const channel = script = new Channel();
     const start = async () => {
         const deadline = Date.now() + BOOT_DEADLINE_MS;
@@ -108,8 +150,8 @@ const launchAndroid = async (args: LaunchArgs, options: LaunchOptions, core: Cor
                 DATADIR: user, SDCARD: user, EXTERNAL: user, APK: fs.path("/RetroArch.apk"),
             },
         },
-        hooks: { graphics: ["vulkan" as const], input: [], scripts: [{ script: android, input: androidInput, channel }] },
-        surfaces: [{ index: 0 }],
+        hooks: { graphics: ["vulkan" as const], input: [], scripts: [{ script: android, input: androidInput, channel }, display.hook] },
+        surfaces: [{ index: 0, resolution: display.resolution }],
     };
 };
 
@@ -236,6 +278,7 @@ export const onLaunch = async (args: LaunchArgs) => {
         args.filesystem.mount(`/User/${name}`, bytes, { mode: "rw" });
     }
 
+    const display = video(core);
     return {
         command: args.filesystem.path(isLinux ? "/RetroArch/retroarch" : "/RetroArch/retroarch.exe"),
         workingDirectory: args.filesystem.path("/RetroArch"),
@@ -258,9 +301,9 @@ export const onLaunch = async (args: LaunchArgs) => {
             gamePath,
         ],
         isolate: true,
-        hooks: { graphics: ["vulkan"], input: [isLinux ? "sdl3" : "xinput"] },
+        hooks: { graphics: ["vulkan"], input: [isLinux ? "sdl3" : "xinput"], scripts: [display.hook] },
         surfaces: [
-            { index: 0, pattern: "RetroArch" },
+            { index: 0, pattern: "RetroArch", resolution: display.resolution },
         ],
     };
 };
