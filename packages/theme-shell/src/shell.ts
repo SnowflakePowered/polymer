@@ -492,6 +492,26 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
         const name = PlatformShaders.presetName(shader.preset);
         return [
           { kind: "choice", label: `Shader (${name})`, value: shader.enabled && shader.preset ? "on" : "off", choices: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], change: value => shader?.preset && refresh(shell.shaders.setEnabled(value === "on")) },
+          { kind: "submenu", label: "Input resolution", open: () => {
+            const choices = shell.shaders.inputChoices(shader!);
+            return {
+              title: "Input resolution",
+              initial: choices.findIndex(item => item.value === PlatformShaders.inputKey(shader?.inputSize)),
+              get entries(): MenuEntry[] {
+                return shell.shaders.inputChoices(shader!).map(({ value, label }) => ({
+                  kind: "action", label: value === PlatformShaders.inputKey(shader?.inputSize) ? `✓ ${label}` : label,
+                  run: () => {
+                    if (value !== "custom") return refresh(shell.shaders.selectInput(value));
+                    const parent = shell.overlay;
+                    shell.keyboard("Input resolution (width x height)", "", 12, (result, text) => {
+                      shell.overlay = parent;
+                      if (result === "submit") refresh(shell.shaders.selectInput(text));
+                    });
+                  },
+                }));
+              },
+            };
+          } },
           { kind: "action", label: "No shader", run: () => refresh(shell.shaders.clear()) },
           ...categories.map((category): MenuEntry => ({
             kind: "submenu", label: category || "Presets",
