@@ -86,6 +86,7 @@ export function android(hook: HookApi, channel: HookChannel | undefined, { input
             memory = message.memory;
         } else if (done && message.paused !== undefined) {
             java.call(view!, "setFrameSpeed", "(I)V", message.paused ? 0 : 1);
+            java.call(view!, "setRenderMode", "(I)V", message.paused ? 0 : 1);
             const saved = message.paused ? java.call(view!, "serializeSRAM", "(Z)[B", true) : null;
             if (saved && java.call("java.lang.reflect.Array", "getLength", "(Ljava/lang/Object;)I", saved) > 0) write(memory, saved);
         } else if (done && message.save !== undefined) {
