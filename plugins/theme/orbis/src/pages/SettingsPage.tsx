@@ -127,7 +127,11 @@ export function SettingsPage() {
     </button>}</For> };
   const pages = new Pages(sections, ...untrack(() => SECTIONS.filter(item => item.id === query.section)));
   const back = () => { if (!pages.back()) shell.navigate("/", true); };
-  return <Page class="ob-settings" onAction={action => {
+  return <Page class="ob-settings" controller={{
+    repeatRoot: () => pages.current().root,
+    repeatDelay: count => count === 0 ? 300 : count < 10 ? 80 : 40,
+    dominantAxisThreshold: 79 * 256,
+  }} onAction={action => {
     if (action.type === "back") back();
     return action.type === "back";
   }}>

@@ -49,7 +49,8 @@ export class InputActionSource {
 
   private readonly connected = () => this.router.useModality("controller");
 
-  private readonly clear = () => {
+  private readonly clear = (event?: Event) => {
+    if (event?.type === "blur" && event.composedPath()[0] instanceof Element) return;
     for (const timer of this.timers.values()) clearTimeout(timer);
     this.timers.clear();
   };
@@ -60,18 +61,22 @@ export class InputActionSource {
   }
 
   private emit(key: string, action: InputAction) {
-    const root = action.type === "move" && this.router.navigationRoot;
+    const scope = action.type === "move" ? this.router.navigationScope : undefined;
+    const controller = action.origin === "controller" ? scope?.controller : undefined;
+    const root = controller?.repeatRoot() ?? scope?.root;
     this.router.dispatch(action);
     if (!root || !action.event.defaultPrevented) return;
     this.stop(key);
     const started = performance.now();
+    let count = 0;
     const repeat = () => {
-      if (!root.isConnected || root !== this.router.navigationRoot) return this.stop(key);
+      const active = this.router.navigationScope;
+      if (!root.isConnected || root !== (controller ? active?.controller?.repeatRoot() : active?.root)) return this.stop(key);
       this.router.dispatch({ ...action, event: new Event("direction-repeat", { cancelable: true }) });
-      const delay = performance.now() - started < 1000 ? 85 : 50;
+      const delay = controller ? controller.repeatDelay(++count) : performance.now() - started < 1000 ? 85 : 50;
       if (this.timers.has(key)) this.timers.set(key, setTimeout(repeat, delay));
     };
-    this.timers.set(key, setTimeout(repeat, 320));
+    this.timers.set(key, setTimeout(repeat, controller?.repeatDelay(0) ?? 320));
   }
 
   private readonly input = (event: Event) => {
@@ -88,9 +93,13 @@ export class InputActionSource {
       const moving = bit >= 11;
       this.emit(key, { type: moving ? "move" : name as InputAction["type"], direction: moving ? name as Direction : undefined, origin: "controller", sourceId, event: new Event("controller-action", { cancelable: true }) });
     }
+    const threshold = this.router.navigationScope?.controller?.dominantAxisThreshold;
     [state.leftStick, state.rightStick].forEach((stick, stickIndex) => stick.forEach((value, axis) => {
       const key = `${index}:stick:${stickIndex}:${axis}`, prior = this.axes.get(key) ?? 0;
-      const direction = Math.abs(value) >= 12000 ? Math.sign(value) : Math.abs(value) < 8000 ? 0 : prior;
+      const magnitude = Math.abs(value);
+      const direction = threshold === undefined
+        ? magnitude >= 12000 ? Math.sign(value) : magnitude < 8000 ? 0 : prior
+        : magnitude >= threshold && magnitude > Math.abs(stick[1 - axis]) ? Math.sign(value) : 0;
       if (direction === prior) return;
       this.axes.set(key, direction);
       this.stop(key);
