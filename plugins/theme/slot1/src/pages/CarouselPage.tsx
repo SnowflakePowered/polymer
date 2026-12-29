@@ -325,7 +325,7 @@ export function CarouselPage() {
         }</Show>;
       }}</For>
     </div>
-    <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : shell.state.games.length ? "Manage hidden games in Settings → Library." : "Add a library folder in Settings to begin!"}</p>}>{game =>
+    <Show when={selected()} fallback={<p class="sk-empty">{shell.state.search ? "No games match your search." : shell.state.games.length ? "Manage hidden games in Settings → Library." : "Add a game or folder in Settings → Library."}</p>}>{game =>
       <div class="sk-focus">
         <button type="button" tabindex={-1} class="sk-focus-name" onClick={play}><Glyph action="activate" /><Show when={game().suspended}><Icon name="pause" /></Show><Show when={shell.state.favorites.some(item => item.paths.includes(game().path))}><Icon name="star" color="#ffbd16" /></Show><span>{CartStage.look(game().path)?.name || game().name}</span></button>
         <Show when={game().suspended} fallback={<Show when={lastPlayed()}>{text => <span class="sk-focus-meta">{text()}</span>}</Show>}>{suspended => <span class="sk-focus-meta">Suspended in {emulatorName(suspended().emulator)} {suspended().version}</span>}</Show>
