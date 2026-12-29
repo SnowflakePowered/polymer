@@ -21,7 +21,7 @@
 .sk-name-row .sk-icon { width: 1.4rem; height: 1.4rem; }
 .sk-name-row [aria-pressed="true"] { background: var(--sk-yellow); color: #211b08; }
 .sk-style-heading { justify-content: space-between; font-size: .78rem; }
-.sk-style-row { position: relative; overflow-x: auto; overflow-y: hidden; padding: 5px; margin: -4px; scrollbar-width: none; }
+.sk-style-row { position: relative; gap: .65rem; overflow-x: auto; overflow-y: hidden; padding: 5px; margin: -4px; scrollbar-width: none; }
 .sk-style-row button { width: 2.75rem; height: 2.75rem; animation: sk-pop-style .3s cubic-bezier(.175,.885,.32,1.275) backwards; }
 @keyframes sk-pop-style { from { transform: scale(0); } to { transform: scale(1); } }
 .sk-style-row button[aria-checked="true"] { background: var(--sk-cyan); color: #fff; }
