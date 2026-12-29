@@ -1,0 +1,26 @@
+.sk-inspect-panel { animation: sk-slide-panel .3s cubic-bezier(.16,1,.3,1); }
+@keyframes sk-slide-panel { from { transform: translateX(110%); } to { transform: translateX(0); } }
+.sk-inspect-panel .sk-panel-scroll { touch-action: none; overflow-x: hidden; }
+.sk-inspect-panel .sk-panel-scroll > * { flex-shrink: 0; }
+.sk-inspect-panel .sk-panel-buttons > .sk-button { flex: 1; padding: 0 .35rem; font-size: .84rem; }
+.sk-inspect-panel .sk-panel-buttons > .sk-button:nth-child(2) { flex: 1.4; }
+.sk-art-actions { display: flex; gap: .5rem; }
+.sk-art-actions .sk-button { flex: 1; min-width: 0; height: 3.45rem; gap: .14rem; padding: .18rem; flex-direction: column; white-space: normal; font-size: .73rem; line-height: 1.05; }
+.sk-art-actions .sk-button .sk-icon { width: 1.35rem; height: 1.35rem; }
+.sk-art-actions .sk-button.sk-restore { background: #9467e8; }
+.sk-art-actions .sk-button.sk-remove-game { background: #e53549; }
+.sk-name-row, .sk-style-row, .sk-style-heading { display: flex; align-items: center; gap: .35rem; }
+.sk-identity, .sk-styles { display: flex; flex-direction: column; gap: .16rem; }
+.sk-identity label { align-self: flex-start; }
+.sk-name-row input { flex: 1; min-width: 0; height: 2.45rem; padding: 0 .55rem; border: 0; font: inherit; font-size: .88rem; color: var(--sk-ink); background: var(--sk-chip); border-radius: var(--sk-radius); }
+.sk-name-row button, .sk-style-row button { flex: none; display: flex; align-items: center; justify-content: center; width: 2.45rem; height: 2.45rem; background: var(--sk-chip); border-radius: var(--sk-radius); }
+.sk-name-row .sk-icon { width: 1.4rem; height: 1.4rem; }
+.sk-name-row [aria-pressed="true"] { background: var(--sk-yellow); color: #211b08; }
+.sk-style-heading { justify-content: space-between; font-size: .78rem; }
+.sk-style-row { position: relative; overflow-x: auto; overflow-y: hidden; padding: 5px; margin: -4px; scrollbar-width: none; }
+.sk-style-row button { width: 2.75rem; height: 2.75rem; animation: sk-pop-style .3s cubic-bezier(.175,.885,.32,1.275) backwards; }
+@keyframes sk-pop-style { from { transform: scale(0); } to { transform: scale(1); } }
+.sk-style-row button[aria-checked="true"] { background: var(--sk-cyan); color: #fff; }
+.sk-style-row i { width: 2.12rem; height: 2.12rem; border-radius: .4rem; border: 1px solid rgba(0,0,0,.12); }
+.sk-style-row .sk-finish { border-radius: 50%; box-shadow: inset 0 -.35rem .4rem rgba(0,0,0,.25), inset .24rem .28rem .39rem rgba(255,255,255,.45); }
+.sk-style-row svg { width: 1.75rem; height: 1.75rem; }

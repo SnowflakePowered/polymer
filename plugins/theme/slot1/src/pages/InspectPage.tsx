@@ -2,8 +2,9 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useAchievements } from "@polymer-fe/solid/achievements";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, Dialog, OptionStrip, Page, Row, Swatches } from "../ui/controls";
+import { ActionButton, Dialog, OptionStrip, Page, Row } from "../ui/controls";
 import { CartStage } from "../ui/cart";
+import { Customize } from "./Customize";
 
 function Achievements(props: { path: string }) {
   const game = useAchievements(() => props.path);
@@ -26,6 +27,32 @@ export function InspectPage() {
   let panel!: HTMLElement;
   const draft = () => shell.state.draft;
   const game = createMemo(() => shell.state.games.find(entry => entry.path === draft()?.path));
+  const [custom, setCustom] = createSignal(false);
+  const [restore, setRestore] = createSignal(false);
+  const [scraping, setScraping] = createSignal(false);
+  const swap = () => {
+    setCustom(value => !value);
+    requestAnimationFrame(() => {
+      panel.querySelector(".sk-panel-scroll")!.scrollTop = 0;
+      panel.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    });
+  };
+  const scrape = async (reset = false) => {
+    const path = draft()?.path;
+    if (scraping() || !path) return;
+    setRestore(false);
+    setScraping(true);
+    try {
+      const record = await shell.inspectedGame();
+      if (reset) CartStage.setLook(path, { name: CartStage.look(path)?.name });
+      const job = await window.Polymer.scraping.start(record.id);
+      await window.Polymer.jobs.wait(job.id);
+    } catch (error) {
+      shell.fail(error);
+    } finally {
+      setScraping(false);
+    }
+  };
   const [removal, setRemoval] = createSignal<"closed" | "confirm" | "busy">("closed");
   const cancel = () => { if (removal() !== "busy") setRemoval("closed"); };
   const remove = async () => {
@@ -38,28 +65,43 @@ export function InspectPage() {
       shell.fail(error);
     }
   };
+  let drag: { id: number; x: number; y: number; scroll: HTMLElement; left: number; top: number; horizontal?: boolean } | undefined;
+  const scroll = (event: PointerEvent) => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const dx = drag.x - event.clientX, dy = drag.y - event.clientY;
+    if (drag.horizontal === undefined) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 5) return;
+      drag.horizontal = drag.scroll !== event.currentTarget && Math.abs(dx) > Math.abs(dy);
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    }
+    if (drag.horizontal) drag.scroll.scrollLeft = drag.left + dx;
+    else (event.currentTarget as HTMLElement).scrollTop = drag.top + dy;
+  };
   const time = CartStage.clock();
   const label = CartStage.label(shell.library, () => game() ?? (draft() ? { path: draft()!.path } : undefined));
   const model = () => CartStage.model(draft()?.platform ?? "", label());
   const turn = CartStage.turning(time);
   const pose = createMemo(() => shell.download() ? CartStage.downloading(draft()!.platform, time()) : CartStage.pose(0, time(), turn()));
   const look = () => CartStage.look(draft()?.path) ?? {};
-  const title = (id: string) => id.split("_").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
-  const finishes = () => [{ value: "", label: "Original" }, ...(model().disc ? CartStage.discFinishes : CartStage.finishes.map(finish => finish.id)).map(id => ({ value: id, label: title(id) }))];
-  const restyle = (change: { finish?: string; color?: string }) => { const path = draft()?.path; if (path) CartStage.setLook(path, { ...look(), ...change }); };
   const lastPlayed = () => { const at = draft() && shell.lastPlayed(draft()!.path); return at ? new Date(at).toLocaleString() : "Never"; };
   const emulators = () => (draft()?.candidates ?? []).map(candidate => ({ value: candidate.id, label: emulatorName(candidate.id) }));
+  const moveRow = (step: number) => {
+    const rows = Array.from(panel.querySelectorAll<HTMLElement>(".sk-name-row, .sk-style-row, .sk-slider, .sk-strip, .sk-achievement, .sk-art-actions, .sk-panel-buttons"));
+    const index = rows.findIndex(row => row.contains(document.activeElement));
+    if (index < 0) return false;
+    const row = rows[index + step];
+    if (!row) return true;
+    const target = row.querySelector<HTMLElement>('[aria-checked="true"], [aria-label="Favourite"], .sk-remove-game, .sk-play') ?? row;
+    target.focus();
+    if (row.closest(".sk-panel-scroll")) (row.closest(".sk-styles, .sk-slider-field, .sk-identity") ?? row).scrollIntoView({ block: "nearest" });
+    return true;
+  };
   return <Page onAction={action => {
+    if (action.type === "details") { swap(); return true; }
     if (action.type === "back") { shell.closeInspect(); return true; }
     if (action.type === "confirm") { void shell.launch(); return true; }
-    if (action.type === "move" && action.direction === "up" && document.activeElement?.closest(".sk-panel-buttons")) {
-      panel.querySelector<HTMLButtonElement>(".sk-remove-game")?.focus();
-      return true;
-    }
-    if (action.type === "move" && action.direction === "down" && document.activeElement?.matches(".sk-remove-game")) {
-      panel.querySelector<HTMLButtonElement>("[data-autofocus]")?.focus();
-      return true;
-    }
+    if (action.type === "move" && action.direction === "up") return moveRow(-1);
+    if (action.type === "move" && action.direction === "down") return moveRow(1);
     return false;
   }}>
     <Show when={draft()}>{draft => <div class="sk-sheet">
@@ -69,28 +111,39 @@ export function InspectPage() {
           camera-orbit={pose().orbit} orientation={pose().orientation} />
       </div>
       <section ref={panel} class="sk-panel sk-inspect-panel">
-        <h2 class="sk-panel-title">Inspect</h2>
-        <div class="sk-panel-scroll">
-          <h1 class="sk-inspect-name">{game()?.name ?? draft().name}</h1>
-          <Row icon="gamepad" caption="Platform" label={platformName(draft().platform)} />
-          <OptionStrip label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />
-          <h2 class="sk-heading">Material</h2>
-          <OptionStrip label="Type" value={finishes().some(option => option.value === look().finish) ? look().finish! : ""} options={finishes()} onChange={finish => restyle({ finish: finish || undefined })} />
-          <Show when={!model().disc}>
-            <h2 class="sk-heading">Color</h2>
-            <Swatches label="Color" value={look().finish ? look().color : undefined} colors={CartStage.colors} onChange={color => restyle({ finish: look().finish ?? "opaque", color })} />
+        <h2 class="sk-panel-title">{custom() ? "Customize" : "Inspect"}</h2>
+        <div class="sk-panel-scroll" onPointerDown={event => {
+          const scroll = (event.target as HTMLElement).closest<HTMLElement>(".sk-style-row") ?? event.currentTarget;
+          drag = { id: event.pointerId, x: event.clientX, y: event.clientY, scroll, left: scroll.scrollLeft, top: event.currentTarget.scrollTop };
+        }} onPointerMove={scroll} onPointerUp={() => { drag = undefined; }} onPointerCancel={() => { drag = undefined; }}>
+          <Show when={custom()} fallback={<>
+            <h1 class="sk-inspect-name">{look().name || game()?.name || draft().name}</h1>
+            <Row icon="gamepad" caption="Platform" label={platformName(draft().platform)} />
+            <Row icon="refresh" caption="Last played" label={lastPlayed()} />
+            <Row icon="folder" caption="File" label={decodeURI(draft().path)} />
+            <Achievements path={draft().path} />
+          </>}>
+            <Customize path={draft().path} name={game()?.name ?? draft().name} disc={model().disc} />
           </Show>
-          <Row icon="refresh" caption="Last played" label={lastPlayed()} />
-          <Row icon="folder" caption="File" label={decodeURI(draft().path)} />
-          <Achievements path={draft().path} />
+          <OptionStrip label="Emulator" value={draft().selectedEmulator} options={emulators()} onChange={value => shell.selectEmulator(value)} />
         </div>
-        <ActionButton class="sk-remove-game" icon="delete" label="Remove Game" focusable onClick={() => setRemoval("confirm")} />
+        <div class="sk-art-actions">
+          <ActionButton tone="cyan" icon="refresh" label={scraping() ? "Scraping…" : "Rescrape"} focusable onClick={() => void scrape()} />
+          <ActionButton class="sk-restore" icon="restore" label="Restore Original Art" focusable onClick={() => { if (!scraping()) setRestore(true); }} />
+          <ActionButton class="sk-remove-game" tone="red" icon="delete" label="Remove Game" focusable onClick={() => setRemoval("confirm")} />
+        </div>
         <div class="sk-panel-buttons">
           <ActionButton action="back" tone="red" label="Close" focusable onClick={() => shell.closeInspect()} />
-          <div class="sk-spacer" />
-          <ActionButton action="confirm" icon="play" tone="green" label="Play" focusable data-autofocus onClick={() => void shell.launch()} />
+          <ActionButton action="details" label={custom() ? "Inspect" : "Customize"} focusable onClick={swap} />
+          <ActionButton class="sk-play" action="confirm" icon="play" tone="green" label="Play" focusable data-autofocus={!custom()} onClick={() => void shell.launch()} />
         </div>
       </section>
+      <Dialog open={restore()} title="Restore Original Art?" onClose={() => setRestore(false)} buttons={<>
+        <ActionButton label="Cancel" focusable data-autofocus onClick={() => setRestore(false)} />
+        <ActionButton tone="cyan" label="Restore" focusable onClick={() => void scrape(true)} />
+      </>}>
+        <p>Reset the material, color, foil and cover adjustments for {look().name || game()?.name || draft().name} and rescrape the artwork?</p>
+      </Dialog>
       <Dialog open={removal() !== "closed"} title="Remove Game?" onClose={cancel} buttons={<>
         <ActionButton label="Cancel" focusable data-autofocus onClick={cancel} />
         <ActionButton tone="red" icon="delete" label={removal() === "busy" ? "Removing…" : "Remove"} focusable onClick={() => void remove()} />

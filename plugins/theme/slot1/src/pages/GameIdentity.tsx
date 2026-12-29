@@ -25,8 +25,8 @@ export function GameIdentity(props: { path: string; name: string }) {
     <div class="sk-name-row">
       <input id="sk-name" aria-label="Display Name" value={CartStage.look(props.path)?.name ?? props.name}
         onChange={event => rename(event.currentTarget.value.trim())} />
-      <button type="button" aria-label="Reset display name" onClick={() => rename("")}><Icon name="refresh" color="var(--sk-red)" /></button>
-      <button type="button" data-autofocus aria-label="Favourite" aria-pressed={favorite()} onClick={() => void toggle("user.favorite")}><Icon name="star" /></button>
+      <button type="button" aria-label="Reset display name" onClick={() => rename("")}><Icon name="refresh" color="#ef4b57" /></button>
+      <button type="button" data-autofocus aria-label="Favourite" aria-pressed={favorite() ? "true" : "false"} onClick={() => void toggle("user.favorite")}><Icon name="star" /></button>
       <button type="button" aria-label="Hide" onClick={() => void toggle("user.hidden")}><Icon name="hide" /></button>
     </div>
   </div>;
