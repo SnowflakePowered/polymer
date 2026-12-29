@@ -69,10 +69,14 @@ export function ActionButton(props: { action?: ActionName; icon?: IconName; tone
   </button>;
 }
 
-export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unknown; onAction?: (action: InputAction) => boolean }>) {
+export function Page(props: ParentProps<{ class?: string; focusWhen?: () => unknown; repeatDelay?: (count: number) => number; onAction?: (action: InputAction) => boolean }>) {
   let root!: HTMLElement;
   const navigation = useNavigation();
-  useInputScope(() => ({ root, navigation: true, handle: action => props.onAction?.(action) ?? false }));
+  useInputScope(() => ({
+    root, navigation: true,
+    controller: props.repeatDelay && { repeatRoot: () => root, repeatDelay: props.repeatDelay, dominantAxisThreshold: 12000 },
+    handle: action => props.onAction?.(action) ?? false,
+  }));
   const overlay = createMemo(() => navigation.hasOverlay());
   createTrackedEffect(() => {
     props.focusWhen?.();
