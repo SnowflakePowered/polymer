@@ -200,6 +200,22 @@ export class Shell extends ShellCore<ShellState> {
     this.navigate("/", true);
   }
 
+  async removeGame() {
+    const { draft, launchableId } = this.state;
+    if (!draft) return;
+    const { library } = window.Polymer;
+    const item = await library.launchables.find(draft.path);
+    if (!item || item.id !== launchableId) throw new Error("This game has changed. Open Inspect again.");
+    const game = await library.games.get(item.parentBinaryId ?? item.binaryId);
+    if (!game) throw new Error("This game is no longer in the library.");
+    await library.games.delete(game.id);
+    const paths = new Set(game.launchables.map(entry => entry.uri));
+    this.update(state => { state.recent = state.recent.filter(entry => !paths.has(entry.path)); });
+    this.closeInspect();
+    this.choosePlatform(this.state.platform);
+    await this.refreshPlatforms();
+  }
+
   selectEmulator(value: string) {
     const { draft, launchableId } = this.state;
     if (!draft || !launchableId) return;
