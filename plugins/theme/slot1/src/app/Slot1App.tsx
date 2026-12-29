@@ -33,6 +33,12 @@ function ProgressBar(props: { label: string; percent: number | null }) {
 
 function Toasts() {
   const shell = useShell();
+  const scraping = createMemo(() => shell.state.games.filter(game => game.scraping));
+  const scrapePercent = () => {
+    const total = scraping().reduce((sum, game) => sum + game.scraping!.total, 0);
+    const completed = scraping().reduce((sum, game) => sum + game.scraping!.completed, 0);
+    return total ? Math.round(completed * 100 / total) : null;
+  };
   const visible = createMemo(() => Object.values(shell.state.notifications).filter(item => !item.dismissed).slice(-3));
   createTrackedEffect(() => {
     const settled = visible().filter(item => item.state !== "running");
@@ -40,7 +46,15 @@ function Toasts() {
     const timer = setTimeout(() => settled.forEach(item => shell.notifications.dismiss(item.id)), TOAST_MS);
     return () => clearTimeout(timer);
   });
-  return <div class="sk-toasts"><For each={visible()}>{item =>
+  return <div class="sk-toasts">
+    <Show when={scraping().length}>
+      <div class="sk-toast" data-state="running">
+        <span>Scraping game library</span>
+        <strong>{scraping().length === 1 ? scraping()[0].name : `${scraping().length} games`}</strong>
+        <ProgressBar label="Scraping game library" percent={scrapePercent()} />
+      </div>
+    </Show>
+    <For each={visible()}>{item =>
     <div class="sk-toast" data-state={item.state}>
       <Show when={item.icon}>{icon => <img src={icon()} alt="" />}</Show>
       <span>{item.title}</span><strong>{item.message}</strong>
