@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { Portal } from "@solidjs/web";
 import { useTextEntry, useTextInputQueue } from "@polymer-fe/solid/text-input";
 import type { TextInputRequest } from "@polymer-fe/frontend";
 import type { TextInputSource } from "@polymer-fe/frontend/text-input";
@@ -34,7 +35,7 @@ export function Keyboard(props: { request: TextInputRequest; onFinish(result: En
   const bottomLabel = (command: KeyCommand) => command === "shift" ? SHIFT_LABELS[state().shift]
     : command === "symbols" ? state().symbols ? "abc" : "#+=" : { space: "Space", backspace: "Delete", submit: "Done" }[command as string];
   const charLabel = (key: KeyDefinition) => { state(); return entry.label(key); };
-  return <div class="sk-osk-scrim"><div ref={root} class="sk-osk" role="dialog" aria-label={props.request.title || "Keyboard"}>
+  return <Portal><div class="sk-osk-scrim" data-system={systemKeyboard() || undefined}><div ref={root} class="sk-osk" role="dialog" aria-label={props.request.title || "Keyboard"}>
     <div class="sk-osk-top">
       <div class="sk-osk-preview">
         <Show when={props.request.title}><small>{props.request.title}</small></Show>
@@ -48,8 +49,13 @@ export function Keyboard(props: { request: TextInputRequest; onFinish(result: En
         <Show when={props.request.error}>{error => <small class="sk-osk-error">{error()}</small>}</Show>
       </div>
       <Show when={props.request.maxLength}>{max => <span class="sk-osk-count">{state().text.length}/{max()}</span>}</Show>
-      <div class="sk-osk-hints"><For each={navigation.origin() === "controller" ? PAD_HINTS : KEY_HINTS}>{([action, label]) =>
-        <span class="sk-osk-hint"><Glyph action={action} />{label}</span>}</For></div>
+      <Show when={!systemKeyboard()} fallback={<div class="sk-row-actions">
+        <ActionButton label="Cancel" onClick={() => finish("cancel")} />
+        <ActionButton label="Done" tone="cyan" onClick={() => finish("submit")} />
+      </div>}>
+        <div class="sk-osk-hints"><For each={navigation.origin() === "controller" ? PAD_HINTS : KEY_HINTS}>{([action, label]) =>
+          <span class="sk-osk-hint"><Glyph action={action} />{label}</span>}</For></div>
+      </Show>
     </div>
     <For keyed={false} each={systemKeyboard() ? [] : state().symbols ? SYMBOLS : LETTERS}>{row =>
       <div class="sk-osk-row"><For keyed={false} each={row()}>{key =>
@@ -58,7 +64,7 @@ export function Keyboard(props: { request: TextInputRequest; onFinish(result: En
       <button type="button" class="sk-key" data-command={key.command} style={{ "flex-grow": key.span }}
         data-active={key.command === "shift" && state().shift !== "off" || key.command === "symbols" && state().symbols || undefined}
         onClick={() => press({ command: key.command })}>{bottomLabel(key.command)}</button>}</For></div></Show>
-  </div></div>;
+  </div></div></Portal>;
 }
 
 /** Answers the text and message requests `source` raises: a running game, or a text field a controller activated. */

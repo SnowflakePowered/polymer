@@ -1,7 +1,7 @@
 import { For, Show, createTrackedEffect, createEffect, createMemo, createSignal, onSettled, untrack, type ParentProps } from "solid-js";
 import { createRouter, memoryHistory, useLocation } from "@solidjs/router";
 import { InputActionSource } from "@polymer-fe/frontend/input-actions";
-import { windowCaption } from "@polymer-fe/frontend/platform";
+import { android, windowCaption } from "@polymer-fe/frontend/platform";
 import { NavigationProvider, useInputScope, useNavigation } from "@polymer-fe/solid/navigation";
 import { Slot1Navigation, useSounds } from "../ui/sounds";
 import { ActionButton, Dialog } from "../ui/controls";
@@ -148,7 +148,15 @@ function Frame(props: ParentProps) {
   });
   const [inset, setInset] = createSignal(EDGE);
   const [height, setHeight] = createSignal(window.innerHeight - EDGE);
-  const measure = () => setHeight(window.innerHeight - EDGE);
+  let width = window.innerWidth;
+  const measure = () => {
+    const typing = android && width === window.innerWidth && window.innerHeight < height()
+      && document.activeElement?.matches("input, textarea");
+    width = window.innerWidth;
+    if (!typing) setHeight(window.innerHeight - EDGE);
+    document.documentElement.style.setProperty("--sk-height", typing ? `${height()}px` : "100vh");
+    document.getElementById("root")!.style.height = typing ? `${height()}px` : "";
+  };
   let frame = 0, revealed = false;
   const reveal = (show: boolean) => {
     if (show === revealed) return;
