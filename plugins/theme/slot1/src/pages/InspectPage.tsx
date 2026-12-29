@@ -2,6 +2,7 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useAchievements } from "@polymer-fe/solid/achievements";
 import { createResource } from "@polymer-fe/solid/state";
+import { SaveProfiles, type Profile } from "../app/saveProfiles";
 import { platformName, useShell } from "../app/shell";
 import { SaveProfileStrip } from "../ui/SaveProfileStrip";
 import { ActionButton, Dialog, OptionStrip, Page, Row } from "../ui/controls";
@@ -13,18 +14,22 @@ function GameProfile(props: { platform: string; suspended: boolean }) {
   const shell = useShell();
   const [selection, { mutate }] = createResource(() => shell.state.launchableId, id => shell.profiles.forGame(id, props.platform));
   const current = () => selection()?.options.find(item => item.volumes[0]?.id === selection()?.id);
+  const select = async (launchableId: string, options: Profile[], id: string | null) => {
+    await shell.profiles.select(launchableId, id);
+    if (selection()?.launchableId === launchableId) mutate({ launchableId, options, id });
+  };
   return <Show when={selection.state === "ready" && selection()}
     fallback={<Show when={selection.error}><Row icon="save" label="Couldn’t load save profiles" /></Show>}>
     {data => <>
       <Show when={data().id && !current()}><Row icon="save" label="Save profile unavailable. Select another." /></Show>
-      <SaveProfileStrip label="Save profile" options={data().options} value={current() ?? data().options[0]} onChange={item => {
-        const { launchableId, options } = data();
-        const id = item === options[0] ? null : item.volumes[0].id;
-        if (props.suspended && id !== data().id) return shell.fail(new Error("Resume and close the game before changing save profiles."));
-        void shell.profiles.select(launchableId, id).then(() => {
-          if (selection()?.launchableId === launchableId) mutate({ launchableId, options, id });
-        }).catch(shell.fail);
-      }} />
+      <SaveProfileStrip label="Save profile" platform={props.platform} options={data().options} value={current() ?? data().options[0]}
+        onCreate={props.suspended ? undefined : ({ volumes, id }) => select(data().launchableId, SaveProfiles.choices(volumes, props.platform), id)}
+        onChange={item => {
+          const { launchableId, options } = data();
+          const id = item === options[0] ? null : item.volumes[0].id;
+          if (props.suspended && id !== data().id) return shell.fail(new Error("Resume and close the game before changing save profiles."));
+          void select(launchableId, options, id).catch(shell.fail);
+        }} />
     </>}
   </Show>;
 }

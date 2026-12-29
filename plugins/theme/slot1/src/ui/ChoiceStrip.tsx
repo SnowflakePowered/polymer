@@ -1,4 +1,4 @@
-import { For, createEffect, createSignal, type Accessor } from "solid-js";
+import { For, Show, createEffect, createSignal, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { useInputScope } from "@polymer-fe/solid/navigation";
 
@@ -8,11 +8,13 @@ export function ChoiceStrip<T>(props: {
   value: T;
   name(value: T): string;
   onChange(value: T): void;
+  add?: { label: string; open(button: HTMLButtonElement): void };
   children(value: T, index: Accessor<number>): JSX.Element;
 }) {
   let row!: HTMLDivElement;
   const [focus, setFocus] = createSignal<number>();
   const focused = () => props.options[focus() ?? -1] ?? props.value;
+  const adding = () => !!props.add && focus() === props.options.length;
   const reveal = (button?: HTMLElement) => {
     if (!button) return;
     const rect = button.getBoundingClientRect(), bounds = row.getBoundingClientRect();
@@ -33,14 +35,19 @@ export function ChoiceStrip<T>(props: {
     return true;
   } }));
   return <div class="sk-styles" data-nav-group="">
-    <div class="sk-style-heading"><span class="sk-slider-label">{props.label}</span><span>{props.name(focused())}</span></div>
+    <div class="sk-style-heading"><span class="sk-slider-label">{props.label}</span><span>{adding() ? props.add?.label : props.name(focused())}</span></div>
     <div ref={row} class="sk-style-row" role="radiogroup" aria-label={props.label}>
       <For each={props.options}>{(id, index) => <button type="button" role="radio" aria-label={props.name(id)} aria-checked={props.value === id ? "true" : "false"}
-        tabindex={focused() === id ? 0 : -1} style={{ "animation-delay": `${index() * 20}ms` }}
+        tabindex={!adding() && focused() === id ? 0 : -1} style={{ "animation-delay": `${index() * 20}ms` }}
         onFocus={event => { setFocus(index()); reveal(event.currentTarget); }} onBlur={() => setFocus(undefined)}
         onClick={() => props.onChange(id)}>
         {props.children(id, index)}
       </button>}</For>
+      <Show when={props.add}>{add => <button type="button" aria-label={add().label} aria-haspopup="dialog" tabindex={adding() ? 0 : -1}
+        onFocus={event => { setFocus(props.options.length); reveal(event.currentTarget); }} onBlur={() => setFocus(undefined)}
+        onClick={event => add().open(event.currentTarget)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /></svg>
+      </button>}</Show>
     </div>
   </div>;
 }
