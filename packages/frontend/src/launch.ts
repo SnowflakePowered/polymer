@@ -117,11 +117,12 @@ export class GameLauncher {
     return { launchableId: launchable.id, draft };
   }
 
-  async launch(launchableId: string, game: PackageConfiguration): Promise<LaunchRequest> {
+  async launch(launchableId: string, game: PackageConfiguration, storage?: ConfigurationSelection["storage"]): Promise<LaunchRequest> {
     const emulator = game.candidates.find(item => item.id === game.selectedEmulator) || game.candidates[0];
     if (!emulator) throw new Error(`No emulator is available for ${game.name}`);
     const selection: ConfigurationSelection = {
       emulator: emulator.id,
+      ...(storage && { storage }),
       groups: emulator.groups.map(group => ({
         name: group.name,
         ports: group.ports.map(port => ({ index: port.index, layout: port.selectedLayout })),

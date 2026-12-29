@@ -1,14 +1,12 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
-import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
+import type { StorageSave } from "@polymer-fe/frontend";
 import { formatBytes } from "@polymer-fe/frontend/format";
 import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { platformName, useShell } from "../app/shell";
-import { ChoiceStrip } from "../ui/ChoiceStrip";
-import { ActionButton, Dialog, Icon, OptionStrip, Row } from "../ui/controls";
-
-type Profile = { name: string; volumes: ConsoleStorageVolume[] };
-const colors = ["#c83a4b", "#276ec3", "#158555", "#b5660c", "#8541ac", "#097e86", "#b92d6a", "#705348"];
+import { SaveProfiles, type Profile } from "../app/saveProfiles";
+import { SaveProfileStrip } from "../ui/SaveProfileStrip";
+import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
 
 const when = (timestamp: string) => new Date(timestamp).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -29,9 +27,8 @@ export function SavesSection() {
   const [chosenPlatform, setPlatform] = createSignal("");
   const platform = () => platforms().includes(chosenPlatform()) ? chosenPlatform() : platforms()[0] ?? "";
   const profiles = createMemo<Profile[]>(() => {
-    const system = (volumes() ?? []).filter(volume => volume.platform === platform());
-    const cards = system.filter(volume => volume.kind !== "battery").map(volume => ({ name: SaveLibrary.profileName(volume), volumes: [volume] }));
-    const battery = system.filter(volume => volume.kind === "battery");
+    const cards = SaveProfiles.choices(volumes() ?? [], platform());
+    const battery = (volumes() ?? []).filter(volume => volume.platform === platform() && volume.kind === "battery");
     if (battery.length) cards.push({ name: "Battery saves", volumes: battery });
     return cards;
   });
@@ -52,15 +49,7 @@ export function SavesSection() {
   return <Show when={volumes()} fallback={<Row icon="save" label={volumes.error?.message ?? "Loading profiles…"} />}>
     <Show when={platforms().length} fallback={<Row icon="save" label="Saves appear here after you play a game." />}>
       <OptionStrip label="System" value={platform()} options={platforms().map(value => ({ value, label: platformName(value) }))} onChange={setPlatform} />
-      <ChoiceStrip label="Profile" options={profiles()} value={profile()} name={item => item.name} onChange={item => setProfile(item)}>
-        {item => {
-          const volume = item.volumes[0];
-          const color = [...volume.id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % colors.length;
-          return <span class="sk-profile-avatar" style={{ background: colors[color] }} aria-hidden="true">
-            <Show when={volume.kind !== "battery"} fallback={<Icon name="save" />}>{[...item.name][0]?.toUpperCase()}</Show>
-          </span>;
-        }}
-      </ChoiceStrip>
+      <SaveProfileStrip label="Profile" options={profiles()} value={profile()} onChange={item => setProfile(item)} />
       <Show when={saves.state === "ready" && saves()?.length} fallback={<Row icon="save" label={saves.error?.message ?? (saves.loading ? "Loading saves…" : "No saves yet.")} />}>
         <For each={saves()}>{entry => <Row icon="save" image={entry.save.icon} caption={describe(entry.save)} label={entry.save.title}>
           <ActionButton tone="cyan" label="Checkpoints" focusable onClick={() => setCheckpoints(entry)} />

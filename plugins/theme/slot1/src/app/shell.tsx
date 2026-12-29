@@ -7,6 +7,7 @@ import { ShellCore } from "@polymer-fe/solid/shell";
 import type { ConfigurationLayoutOption, EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { GameLauncher } from "@polymer-fe/frontend/launch";
 import { platformName } from "@polymer-fe/frontend/platform";
+import { SaveProfiles } from "./saveProfiles";
 import { CartStage } from "../ui/cart";
 import { Appearance, type AppearanceSettings } from "../ui/appearance";
 import departure from "../../public/fonts/DepartureMono-Regular.ttf?inline";
@@ -65,6 +66,7 @@ export const WIPE_MS = 300;
 export { platformName };
 
 export class Shell extends ShellCore<ShellState> {
+  readonly profiles = new SaveProfiles();
   private preparation: AbortController | null = null;
   private settingsWrite: Promise<{ emulator: EmulatorConfiguration; values: EmulatorConfiguration["userConfiguration"] } | void> = Promise.resolve();
 
@@ -172,7 +174,9 @@ export class Shell extends ShellCore<ShellState> {
     this.update(state => { state.phase = { kind: "launching", name: draft.name }; });
     try {
       await this.settingsWrite;
-      const [request] = await Promise.all([this.games.launch(launchableId, structuredClone(snapshot(draft))), transition ?? this.coverLaunch()]);
+      const game = structuredClone(snapshot(draft));
+      const launch = this.profiles.storage(launchableId, game.platform).then(storage => this.games.launch(launchableId, game, storage));
+      const [request] = await Promise.all([launch, transition ?? this.coverLaunch()]);
       if (signal?.aborted) return window.Polymer.emulator.discard(request);
       this.update(state => { state.request = request; });
     } catch (error) {

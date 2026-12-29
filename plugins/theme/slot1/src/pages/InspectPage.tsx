@@ -1,11 +1,33 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { useAchievements } from "@polymer-fe/solid/achievements";
+import { createResource } from "@polymer-fe/solid/state";
 import { platformName, useShell } from "../app/shell";
+import { SaveProfileStrip } from "../ui/SaveProfileStrip";
 import { ActionButton, Dialog, OptionStrip, Page, Row } from "../ui/controls";
 import { CartStage } from "../ui/cart";
 import { Customize } from "./Customize";
 import { EmulatorSettings } from "./EmulatorSettings";
+
+function GameProfile(props: { platform: string; suspended: boolean }) {
+  const shell = useShell();
+  const [selection, { mutate }] = createResource(() => shell.state.launchableId, id => shell.profiles.forGame(id, props.platform));
+  const current = () => selection()?.options.find(item => item.volumes[0]?.id === selection()?.id);
+  return <Show when={selection.state === "ready" && selection()}
+    fallback={<Show when={selection.error}><Row icon="save" label="Couldn’t load save profiles" /></Show>}>
+    {data => <>
+      <Show when={data().id && !current()}><Row icon="save" label="Save profile unavailable. Select another." /></Show>
+      <SaveProfileStrip label="Save profile" options={data().options} value={current() ?? data().options[0]} onChange={item => {
+        const { launchableId, options } = data();
+        const id = item === options[0] ? null : item.volumes[0].id;
+        if (props.suspended && id !== data().id) return shell.fail(new Error("Resume and close the game before changing save profiles."));
+        void shell.profiles.select(launchableId, id).then(() => {
+          if (selection()?.launchableId === launchableId) mutate({ launchableId, options, id });
+        }).catch(shell.fail);
+      }} />
+    </>}
+  </Show>;
+}
 
 function Achievements(props: { path: string }) {
   const game = useAchievements(() => props.path);
@@ -135,6 +157,7 @@ export function InspectPage() {
             <Show when={custom()} fallback={<>
               <h1 class="sk-inspect-name">{look().name || game()?.name || draft().name}</h1>
               <Row icon="gamepad" caption="Platform" label={platformName(draft().platform)} />
+              <GameProfile platform={draft().platform} suspended={!!game()?.suspended} />
               <Row icon="refresh" caption="Last played" label={lastPlayed()} />
               <Row icon="folder" caption="File" label={decodeURI(draft().path)} />
               <Achievements path={draft().path} />
