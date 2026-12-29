@@ -23,6 +23,7 @@ function Achievements(props: { path: string }) {
 
 export function InspectPage() {
   const shell = useShell();
+  let panel!: HTMLElement;
   const draft = () => shell.state.draft;
   const game = createMemo(() => shell.state.games.find(entry => entry.path === draft()?.path));
   const [removal, setRemoval] = createSignal<"closed" | "confirm" | "busy">("closed");
@@ -51,6 +52,14 @@ export function InspectPage() {
   return <Page onAction={action => {
     if (action.type === "back") { shell.closeInspect(); return true; }
     if (action.type === "confirm") { void shell.launch(); return true; }
+    if (action.type === "move" && action.direction === "up" && document.activeElement?.closest(".sk-panel-buttons")) {
+      panel.querySelector<HTMLButtonElement>(".sk-remove-game")?.focus();
+      return true;
+    }
+    if (action.type === "move" && action.direction === "down" && document.activeElement?.matches(".sk-remove-game")) {
+      panel.querySelector<HTMLButtonElement>("[data-autofocus]")?.focus();
+      return true;
+    }
     return false;
   }}>
     <Show when={draft()}>{draft => <div class="sk-sheet">
@@ -59,7 +68,7 @@ export function InspectPage() {
           style={{ width: `${100 * CartStage.density}%`, height: `${100 * CartStage.density}%`, "transform-origin": "top left", transform: `scale(${1 / CartStage.density})` }}
           camera-orbit={pose().orbit} orientation={pose().orientation} />
       </div>
-      <section class="sk-panel sk-inspect-panel">
+      <section ref={panel} class="sk-panel sk-inspect-panel">
         <h2 class="sk-panel-title">Inspect</h2>
         <div class="sk-panel-scroll">
           <h1 class="sk-inspect-name">{game()?.name ?? draft().name}</h1>
@@ -73,9 +82,9 @@ export function InspectPage() {
           </Show>
           <Row icon="refresh" caption="Last played" label={lastPlayed()} />
           <Row icon="folder" caption="File" label={decodeURI(draft().path)} />
-          <Row icon="delete" label="Remove Game" onActivate={() => setRemoval("confirm")} />
           <Achievements path={draft().path} />
         </div>
+        <ActionButton class="sk-remove-game" icon="delete" label="Remove Game" focusable onClick={() => setRemoval("confirm")} />
         <div class="sk-panel-buttons">
           <ActionButton action="back" tone="red" label="Close" focusable onClick={() => shell.closeInspect()} />
           <div class="sk-spacer" />
