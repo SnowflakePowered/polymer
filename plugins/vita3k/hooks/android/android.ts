@@ -14,7 +14,9 @@ export function android(hook: HookApi, channel: HookChannel | undefined, { input
     const TOUCH_DEVICE = 1;
     const FULL = 32767;
     const PAUSED_BY_USER = 1;
-    const DATA = "/storage/emulated/0/Android/data/gg.polymer.frontend/files/vita3k";
+    const host = java.call("android.app.Application", "getProcessName", "()Ljava/lang/String;").split(":")[0];
+    const user = Math.floor(java.call("android.os.Process", "myUid", "()I") / 100_000);
+    const DATA = `/storage/emulated/${user}/Android/data/${host}/files/vita3k`;
     const [DOWN, UP, MOVE] = [0, 1, 2];
     java.call("org.libsdl.app.SDL", "loadLibrary", "(Ljava/lang/String;)V", "Vita3K");
     const native = (name: string) => hook.symbol(hook.module("libVita3K.so"), `Java_org_vita3k_emulator_${name}`);
