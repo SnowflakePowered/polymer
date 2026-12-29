@@ -1,0 +1,44 @@
+@layer horizon {
+.hz-screen.horizon-apps { padding: 0 3.75vw; --app-gap: max(5px, .78125vw); }
+.horizon-apps .hz-screen-header, .horizon-apps .hz-hints { position: relative; z-index: 3; background: var(--hz-surface); }
+.horizon-apps .hz-screen-header { flex: none; min-height: 0; height: max(3.5rem, 12.22vh); padding: 0 2.5vw; gap: .75rem; }
+.horizon-apps .hz-screen-header > svg { width: 1.35em; height: 1.35em; }
+.horizon-apps .hz-screen-header h1 { font-size: clamp(1.3rem, 2.35vw, 2rem); white-space: nowrap; }
+.horizon-apps-sort { display: flex; align-items: center; gap: .5em; background: transparent; border: 0; padding: .5em; color: var(--hz-action); font-size: clamp(.95rem, 1.65vw, 1.45rem); border-radius: var(--hz-radius); }
+.horizon-apps-sort::before { content: ""; order: 1; border: .32em solid transparent; border-top-color: currentColor; margin-top: .32em; }
+.horizon-apps-grid {
+  position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--app-gap); align-content: start;
+  padding: max(3.1rem, 5.47vw) 3.52vw 1.5rem;
+}
+.horizon-apps-grid .hz-empty-state { grid-column: 1 / -1; }
+.horizon-app {
+  display: grid; place-items: center; width: 100%; min-width: 0; aspect-ratio: 1; padding: 0;
+  background: var(--hz-panel); border: 1px solid var(--hz-divider); border-radius: 3px;
+  --hz-ring-gap: min(5px, .75vw); --hz-ring-fill: var(--hz-panel);
+}
+.horizon-app > img { width: 76%; height: 76%; object-fit: contain; pointer-events: none; }
+.horizon-app[data-focus-ring] { z-index: 2; box-shadow: 0 3px 8px var(--hz-shadow); }
+.horizon-app:not([data-focus-ring])::after { content: none; }
+.horizon-app:active { transform: scale(.96); }
+.horizon-app-name {
+  position: absolute; bottom: calc(100% + .75em); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; justify-content: center; max-width: min(var(--label-width), 41.56vw);
+  width: max-content; padding: .42em .9em; border-radius: .35em; pointer-events: none;
+  font-size: clamp(1rem, 1.875vw, 1.75rem); line-height: 1.2; color: var(--hz-action);
+  background: var(--hz-raised); box-shadow: 0 2px 8px var(--hz-shadow);
+}
+.horizon-app-name::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -.45em; border: .45em solid transparent; border-top-color: var(--hz-raised); }
+.horizon-app-name .hz-scrolling-text { min-width: 0; }
+.horizon-apps .hz-hints { height: max(3.5rem, 11.67vh); gap: 2.5vw; font-size: clamp(.875rem, 1.72vw, 1.5rem); }
+:root[data-color-mode=light] .horizon-apps .hz-hints .hz-button-glyph { background: var(--hz-muted); border-radius: 25%; filter: none; }
+@media (max-aspect-ratio: 6/5) {
+  .horizon-apps-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .horizon-apps .hz-screen-header, .horizon-apps .hz-hints { height: 4rem; }
+  .horizon-app-name { max-width: min(var(--label-width), 65vw); }
+}
+@media (max-width: 480px) {
+  .horizon-apps-sort .horizon-apps-filter { display: none; }
+  .horizon-apps .hz-hints { font-size: .85rem; }
+}
+}

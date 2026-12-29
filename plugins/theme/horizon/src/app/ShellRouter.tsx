@@ -13,6 +13,7 @@ import { ControllersPage } from "../features/controllers/ControllersPage";
 import { MappingPage } from "../features/controllers/MappingPage";
 import { LibraryPage } from "../features/library/LibraryPage";
 import { HomePage } from "../features/home/HomePage";
+import { AppsPage } from "../features/apps/AppsPage";
 import { GameDetailsPage } from "../features/details/GameDetailsPage";
 import { GameLayout } from "../features/game/GameLayout";
 import { PlayPage } from "../features/game/PlayPage";
@@ -23,6 +24,7 @@ import { InputProvider } from "./InputProvider";
 import { useShell } from "./shell-context";
 
 const history = memoryHistory("/home");
+const android = window.Polymer.android;
 
 const sidebarLayout = css({ display: "flex", height: "100%", color: "text", bg: "surface" });
 
@@ -52,6 +54,7 @@ const Router = createRouter({
       { path: "/settings", component: SettingsPage },
     ] },
     { path: "/home", component: HomePage },
+    ...(android ? [{ path: "/apps", component: () => <AppsPage android={android} /> }] : []),
     { path: "/controllers/order", component: () => { const shell = useShell(); return <ControllerReorder onClose={() => shell.navigate("/controllers", true)} />; } },
     { path: "/game", component: GameLayout, children: [
       { path: "/launching", component: () => null },

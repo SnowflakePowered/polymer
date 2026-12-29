@@ -1,9 +1,10 @@
 import type { JSX } from "@solidjs/web";
 import { useTone, type Tone } from "./theme";
 
-export type IconName = "user" | "friends" | "network" | "library" | "saves" | "storage" | "settings" | "back" | "play" | "info" | "close" | "gamepad" | "keyboard" | "volume" | "theme" | "key" | "trash" | "search" | "disc" | "pause";
+export type IconName = "user" | "friends" | "network" | "library" | "apps" | "saves" | "storage" | "settings" | "back" | "play" | "info" | "close" | "gamepad" | "keyboard" | "volume" | "theme" | "key" | "trash" | "search" | "disc" | "pause";
 
 const paths: Record<IconName, () => JSX.Element> = {
+  apps: () => <path fill="currentColor" stroke="none" d="M2 2h5v5H2zM9.5 2h5v5h-5zM17 2h5v5h-5zM2 9.5h5v5H2zM9.5 9.5h5v5h-5zM17 9.5h5v5h-5zM2 17h5v5H2zM9.5 17h5v5h-5zM17 17h5v5h-5z" />,
   user: () => <><path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z" /><path d="M4.5 21a7.5 7.5 0 0 1 15 0" /></>,
   friends: () => <><path d="M9 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM17 6.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M14 15a5 5 0 0 1 7.5 4.3" /></>,
   network: () => <><path d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></>,
