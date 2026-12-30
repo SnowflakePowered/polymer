@@ -124,7 +124,8 @@ val guiBuild by tasks.registering(GuiBuild::class) {
         environment("WRY_ANDROID_LIBRARY", "polymer_gui")
         environment("WRY_ANDROID_KOTLIN_FILES_OUT_DIR", wry.absolutePath)
         environment("GN_ARGS", "use_custom_libcxx=false")
-        environment("CXXSTDLIB_aarch64_linux_android", "c++_static")
+        environment("CXXSTDLIB", "c++_static")
+        if (windows) environment("HOST_CXXSTDLIB", "")
         if (System.getenv("RUSTY_V8_ARCHIVE") == null) {
             environment("RUSTY_V8_MIRROR", v8Mirror)
             environment("RUSTY_V8_MIRROR_TAG", "v158.1.0-ndk")
