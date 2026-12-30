@@ -104,14 +104,14 @@ export class SaveMenu {
     });
     for (const member of volume.members) menu.load(member);
     return {
-      title: volume.label,
+      title: volume.label, detail: true,
       get text() {
         if (volume.members.some(member => !menu.saves.has(member.id))) return "Loading…";
         return volume.members.some(member => menu.saves.get(member.id)?.length) ? undefined : "No saves yet.";
       },
       get entries(): MenuEntry[] {
         return volume.members.flatMap(member => (menu.saves.get(member.id) ?? []).map((save): MenuEntry => ({
-          kind: "submenu", label: save.title, open: () => menu.savePage(member, save),
+          kind: "submenu", label: save.title, icon: save.icon, open: () => menu.savePage(member, save),
         })));
       },
     };
