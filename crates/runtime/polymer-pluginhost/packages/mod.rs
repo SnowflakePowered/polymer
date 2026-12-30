@@ -131,6 +131,7 @@ impl PackageManager {
     /// Fetches the plugin index and the releases it lists.
     pub async fn refresh(&self) -> Result<(), PackageManagerError> {
         let _work = self.state.work.lock().await;
+        polymer_deno::SystemInfo::require_internet()?;
         let (published, ()) = tokio::join!(self.fetch(), self.refresh_resources());
         *self.state.published.lock() = published?;
         Ok(())

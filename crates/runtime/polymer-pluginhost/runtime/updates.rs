@@ -1,5 +1,6 @@
 use super::{PluginCancellationToken, PluginInvocationError, PluginRuntimeHandle, RuntimeState};
 use crate::emulator::EmulatorPluginInstance;
+use polymer_deno::SystemInfo;
 use polymer_library::jobs::{
     Job, JobError, JobKind, JobOutcome, JobRunner, JobSpec, JobStore, JobSubject,
 };
@@ -82,6 +83,23 @@ impl PluginRuntimeHandle {
     }
 
     pub async fn resume_updates(&self) -> Result<(), JobError> {
+        if SystemInfo::require_internet().is_ok() {
+            return self.start_updates().await;
+        }
+        let state = Arc::downgrade(&self.state);
+        tokio::spawn(async move {
+            SystemInfo::wait_for_internet().await;
+            if let Some(state) = state.upgrade()
+                && !state.shutdown.load(Ordering::Acquire)
+                && let Err(error) = (Self { state }).start_updates().await
+            {
+                tracing::warn!(%error, "could not resume emulator updates");
+            }
+        });
+        Ok(())
+    }
+
+    async fn start_updates(&self) -> Result<(), JobError> {
         let Some(jobs) = self.jobs() else {
             return Ok(());
         };
@@ -101,6 +119,7 @@ impl PluginRuntimeHandle {
     }
 
     pub async fn refresh_contents(&self, plugin_id: &str) -> Result<Job, JobError> {
+        SystemInfo::require_internet()?;
         self.instance(plugin_id)
             .map_err(|e| JobError::InvalidData(e.to_string()))?;
         let jobs = self
@@ -144,6 +163,7 @@ impl PluginRuntimeHandle {
         job: Option<Arc<polymer_library::jobs::JobHandle>>,
         cancellation: PluginCancellationToken,
     ) -> Result<(), PluginInvocationError> {
+        SystemInfo::require_internet().map_err(PluginInvocationError::worker)?;
         let plugin = self.instance(plugin_id)?;
         let candidates = self
             .invoke_generic(
@@ -156,6 +176,7 @@ impl PluginRuntimeHandle {
             .await?
             .value;
         for candidate in candidates.as_array().into_iter().flatten() {
+            SystemInfo::require_internet().map_err(PluginInvocationError::worker)?;
             if candidate["kind"] != "contents" {
                 return Err(PluginInvocationError::worker("expected a contents update"));
             }

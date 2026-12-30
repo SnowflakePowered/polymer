@@ -17,13 +17,47 @@ pub static OS_IDENTIFIER: LazyLock<String> = LazyLock::new(|| {
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-struct SystemInfo {
+pub struct SystemInfo {
     os_identifier: &'static str,
     graphics_apis: &'static [GraphicsHook],
     pid: u32,
 }
 
 impl SystemInfo {
+    pub fn require_internet() -> std::io::Result<()> {
+        use std::io::{Error, ErrorKind};
+        #[cfg(any(windows, target_os = "android"))]
+        let online = Self::network().is_some_and(|state| state.internet);
+        #[cfg(not(any(windows, target_os = "android")))]
+        let online = [
+            ("0.0.0.0:0", "192.0.2.1:443"),
+            ("[::]:0", "[2001:db8::1]:443"),
+        ]
+        .into_iter()
+        .any(|(local, remote)| {
+            std::net::UdpSocket::bind(local)
+                .and_then(|socket| socket.connect(remote))
+                .is_ok()
+        });
+        online
+            .then_some(())
+            .ok_or_else(|| Error::new(ErrorKind::NotConnected, "No internet connection"))
+    }
+
+    pub async fn wait_for_internet() {
+        #[cfg(windows)]
+        polymer_os_windows::SystemStatus::on_network_change(|| {
+            crate::controls::Controls::status_changed(true)
+        });
+        loop {
+            let changed = NETWORK_CHANGED.notified();
+            if Self::require_internet().is_ok() {
+                return;
+            }
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(60), changed).await;
+        }
+    }
+
     fn current() -> Self {
         #[cfg(windows)]
         let graphics_apis = polymer_os_windows::GraphicsSupport::available();
@@ -122,6 +156,8 @@ impl SystemInfo {
         });
     }
 }
+
+pub(crate) static NETWORK_CHANGED: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 #[cfg(target_os = "android")]
 static BATTERY: std::sync::Mutex<Option<BatteryStatus>> = std::sync::Mutex::new(None);
