@@ -462,6 +462,8 @@ impl ShellApplication {
             #[cfg(target_os = "android")]
             if state.game_host.has_active_game() {
                 schedule(now + Duration::from_millis(8));
+            } else if !state.logins.is_empty() {
+                schedule(now + Duration::from_millis(100));
             }
             if state.game_host.has_capture_work() {
                 state.process_capture();
