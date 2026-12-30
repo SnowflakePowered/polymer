@@ -6,7 +6,7 @@ import { WALLPAPERS } from "./wallpaper";
 const KEY = "polymer.orbis.home";
 export const SLOTS = 10;
 export const APPLICATIONS = "folder:applications";
-const SYSTEM_ITEMS = window.Polymer.android ? [APPLICATIONS, "system:settings"] : ["system:settings"];
+const SYSTEM_ITEMS = [...(window.Polymer.android ? [APPLICATIONS] : []), "system:content", "system:settings"];
 
 export type Item = string | null;
 export type HomePage = { id: string; wallpaper: string; overrideFor?: string; slots: Item[] };

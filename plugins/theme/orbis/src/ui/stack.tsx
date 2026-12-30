@@ -4,7 +4,7 @@ import { Portal } from "@solidjs/web";
 import { useInputScope, useNavigation, type InputAction } from "@polymer-fe/solid/navigation";
 import { useShell } from "../app/shell";
 import { Motion, Presence } from "solid-motion";
-import { CornerButton } from "./controls";
+import { CornerButton, Page } from "./controls";
 import { TouchScroll } from "./scroll";
 import { useSounds } from "./sounds";
 
@@ -126,4 +126,20 @@ export function PageStack(props: { pages: Pages; corner: boolean; onBack(): void
     </div>
     <Show when={(props.corner || props.pages.layers().length > 1) && !current().page.barred}><CornerButton ref={button => { corner = button; }} focusable onClick={props.onBack} /></Show>
   </div>;
+}
+
+export function StackPage(props: { pages: Pages; children?: JSX.Element; class?: string }) {
+  const shell = useShell(), pages = props.pages;
+  const back = () => { if (!pages.back()) shell.navigate("/", true); };
+  return <Page class={props.class ?? "ob-settings"} controller={{
+    repeatRoot: () => pages.current().root,
+    repeatDelay: count => count === 0 ? 300 : count < 10 ? 80 : 40,
+    dominantAxisThreshold: 79 * 256,
+  }} onAction={action => {
+    if (action.type === "back") back();
+    return action.type === "back";
+  }}>
+    {props.children}
+    <PageStack pages={pages} corner onBack={back} />
+  </Page>;
 }

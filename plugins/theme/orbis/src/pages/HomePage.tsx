@@ -194,6 +194,7 @@ export function HomePage() {
     const app = home.layout.application(item);
     if (app) { sounds.play("decide"); void window.Polymer.android?.launchIntent(app).catch(shell.fail); }
     else if (HomeLayout.isFolder(item)) { sounds.play("decide"); home.enter(item); }
+    else if (item === "system:content") shell.navigate("/content");
     else if (item === "system:settings") shell.navigate("/settings");
     else launch(item);
   };
