@@ -6,6 +6,7 @@ const descriptions: Record<string, string> = {
   leaflet: "Create collections, organize games and manage the folders on Home.",
   log: "Return to games you’ve played recently.",
   picnic: "Browse every game in your library across all platforms.",
+  amber: "Manage saved games and installed titles across your consoles.",
   settings: "Personalize your home screen, adjust the grid and dock, and manage your library and controllers.",
 };
 
@@ -14,7 +15,7 @@ const pictures = import.meta.glob<string>("./ui/*.png", { eager: true, import: "
 export class Pods {
   static readonly items = [
     ["silk", "Themes"], ["flutter", "Search"], ["leaflet", "Folders"],
-    ["log", "Recently played"], ["picnic", "All games"], ["settings", "Settings"],
+    ["log", "Recently played"], ["picnic", "All games"], ["settings", "Settings"], ["amber", "Data management"],
   ] as const;
 
   static tiles(): Tile[] {

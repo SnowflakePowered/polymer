@@ -185,7 +185,7 @@
 .sample:last-child .sample-art { width: var(--hover-art); height: var(--hover-art); border-radius: var(--hover-radius-art); }
 .silk-menu.pods { justify-content: center; align-items: center; }
 .pods .sheet-title { color: white; pointer-events: auto; }
-.pods .sheet-list { flex-direction: row; gap: 24em; padding: 24em; pointer-events: auto; }
+.pods .sheet-list { font-size: min(1em, 0.14vw); flex-direction: row; gap: 24em; padding: 24em; pointer-events: auto; }
 .pods .sheet-row { width: 60em; height: 60em; border-radius: 12em; background-size: cover; border: 0; }
 .pods .sheet-row[data-current]::after { background-image: inherit; background-size: cover; }
 .scroll[data-up] { top: 48em; bottom: auto; padding: 0 0 10em; height: 32em; background: none; }
