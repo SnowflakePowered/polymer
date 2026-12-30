@@ -33,6 +33,22 @@ export function android(hook: HookApi, channel: HookChannel | undefined, { input
         java.call(instance(), "overlayPadData", "(IIIIIII)Z", event.player, pad.digital1, pad.digital2, ...pad.sticks);
     }, input);
 
+    let routed: number[] = [];
+    instance();
+    const rumble = hook.symbol(hook.module("libarmsx3-jni.so"), "Java_com_armsx3_core_ARMSX3_getPadRumble");
+    const intercepted = rumble && hook.intercept(rumble, ["pointer", "pointer", "i32"], "i32",
+        ([, , player]) => routed.includes(player) ? 0 : hook.next);
+    const polling = intercepted && hook.pollRumble?.(pads.length, players => {
+        routed = [];
+        const levels = pads.map(() => 0);
+        if (players.length && java.call(instance(), "getState", "()I") === RUNNING) {
+            for (const player of players) levels[player] = java.call(instance(), "getPadRumble", "(I)I", player);
+        }
+        routed = players;
+        return levels;
+    });
+    if (!polling) hook.log("ARMSX3 rumble unavailable");
+
     channel?.handle((request) => {
         const { paused, suspend } = JSON.parse(String.fromCharCode(...request));
         const state = java.call(instance(), "getState", "()I");
