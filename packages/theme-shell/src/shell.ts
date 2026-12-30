@@ -5,6 +5,7 @@ import { InputActionSource } from "@polymer-fe/frontend/input-actions";
 import { GameLauncher, LaunchCancelled, type LaunchDownload, type LaunchIssueKind } from "@polymer-fe/frontend/launch";
 import { NavigationRouter, type InputAction } from "@polymer-fe/frontend/navigation";
 import { PauseRegistry } from "@polymer-fe/frontend/pause";
+import { SaveLibrary } from "@polymer-fe/frontend/saves";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/startup";
@@ -24,6 +25,7 @@ import type { InstalledTheme, ThemeStorage } from "./themes";
 export interface ShellPreferences extends ScreenPreferences {
   theme: string;
   volume: number;
+  saveProfiles?: Readonly<Record<string, string>>;
   load(): Promise<void>;
   save(): Promise<void>;
 }
@@ -423,7 +425,9 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       if (!await this.launcher.confirmLaunch()) return;
       const { launchableId, draft } = await this.launcher.resolve(path, emulator);
       platform = draft.platform;
-      this.play(await this.launcher.launch(launchableId, draft), title || draft.name, cover);
+      const profile = this.preferences.saveProfiles?.[launchableId];
+      const storage = await SaveLibrary.launchStorage(platform, profile);
+      this.play(await this.launcher.launch(launchableId, draft, storage), title || draft.name, cover);
       cover = undefined;
     } catch (error) {
       if (error instanceof LaunchCancelled) return;

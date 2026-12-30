@@ -3,6 +3,7 @@ import type { Library, Tile } from "./library";
 import type { Collection, Preferences } from "./preferences";
 import { EmulatorSettings } from "./emulator";
 import { Pods } from "./pods";
+import { SaveProfiles } from "./save-profiles";
 import { Settings } from "./settings";
 
 export type EditPage = MenuPage & { modal: true };
@@ -73,6 +74,8 @@ export class Editor {
         modal: true, title: "Edit artwork", get entries() { return editor.artwork(tile); },
       }) },
     ];
+    const launch = tile.game?.launchables.find(item => item.uri === tile.selected?.path);
+    if (launch) actions.push({ kind: "submenu", label: "Save profile", open: () => new SaveProfiles(launch, this.prefs, this.actions) });
     if (this.prefs.names[tile.id]) actions.push({ kind: "action", label: "Restore original name", run: () => {
       delete this.prefs.names[tile.id];
       this.actions.change();
