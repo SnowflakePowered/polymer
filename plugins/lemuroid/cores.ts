@@ -142,7 +142,7 @@ export class Cores {
 
     static async install({ source, id, version, label, category }: CoreUpdate, directory: PluginCacheDirectory): Promise<void> {
         const archive = caches.downloads.open(`${source.file}.zip`, { read: false });
-        await download(`${BUILDBOT}${source.file}.zip`, archive, { maxByteLength: 512 * 1024 ** 2 });
+        await download(`${BUILDBOT}${source.file}.zip?version=${encodeURIComponent(version)}`, archive, { maxByteLength: 512 * 1024 ** 2 });
         await unarchive(archive, directory);
         const binary = directory.open(source.file, { read: false });
         if (!binary.size || await binary.digest("crc32") !== version.split("-").at(-1)) {
