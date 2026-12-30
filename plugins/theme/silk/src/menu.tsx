@@ -81,7 +81,7 @@ export class SilkMenu extends MenuStyle {
   visibleRows(page: MenuPage) {
     const h = this.display.height / this.unit;
     switch (this.layout(page)) {
-      case "pods": return 7;
+      case "pods": return page.entries.length;
       case "drawer": return Math.floor(h / (page.title === "Sort by" ? 66 : 74));
       case "context": {
         const sliders = page.entries.filter(row => row.kind === "slider").length;
@@ -164,7 +164,7 @@ export class SilkMenu extends MenuStyle {
         transition={{ duration: 0.12, delay: 0.23, ease: [0.4, 0, 0.2, 1] }}>
         {preview && preview.icon}
         <BackButton home={layout === "settings"} back={initial.back} />
-        <span class="page-title">{frame().page.title}</span>
+        <span class="page-title">{frame().page.title}{layout === "pods" && " · " + frame().entries[frame().cursor].label}</span>
         {(modal || mix) && <div class="mix-apply" onClick={() => mix ? mix.commit() : initial.back()}><Hint name="Y" /><Glyph name="check" /></div>}
       </Motion.div>
       {"players" in page ? <PlayerSlots players={(frame().page as OrderPage).players}

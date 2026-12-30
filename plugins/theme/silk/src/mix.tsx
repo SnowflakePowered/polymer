@@ -117,7 +117,7 @@ export class ThemeMix implements MenuPage {
         const wallpaper = sample.wallpaper(false, true);
         return <div class="mix-sample" ref={el => sample.apply(el)}
           style={{ "background-image": wallpaper ? 'url("' + wallpaper + '")' : undefined }}>
-          {Pods.tiles().map((tile, i) => {
+          {Pods.tiles().slice(0, folders.length).map((tile, i) => {
             const folder = sample.asset("smart_folders/" + folders[i] + "/icon");
             return <div data-folder={folder ? "" : undefined}><img src={folder ?? tile.art!} /></div>;
           })}

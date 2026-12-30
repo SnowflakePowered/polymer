@@ -245,6 +245,9 @@ class Silk extends ThemeShell<Screen, Home> {
       case "Themes": this.screen.play("select"); return this.downloadThemes();
       case "Main menu": return this.mainMenu();
       case "Settings": return this.mainMenu("Settings", 1);
+      case "Data management":
+        this.screen.play("select");
+        return this.open({ title: name, entries: this.dataManagementEntries() });
       case "Pods": return this.pods(slot);
       case "Search": return this.search();
       case "Folders": return this.open({ title: "Folders", entries: this.editor.folders() });
@@ -498,7 +501,7 @@ class Silk extends ThemeShell<Screen, Home> {
     if (title === "Settings") {
       const sections = [
         ...this.displayEntries(),
-        Settings.section("Library & data", () => [Settings.section("Folders", () => this.editor.folders()), ...system.slice(0, 4)]),
+        Settings.section("Library & data", () => [Settings.section("Folders", () => this.editor.folders()), ...system.slice(0, 2)]),
         Settings.section("Integrations", () => this.integrations.entries()),
         Settings.section("System & advance", () => [
           volume.kind === "slider" ? { ...volume, value: Math.round(this.screen.volume * 100) } : volume,

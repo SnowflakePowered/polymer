@@ -205,14 +205,7 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
           [
             { kind: "submenu", label: "Library folders", open: () => shell.libraryFolders() },
             { kind: "submenu", label: "Firmware and keys", open: () => new FirmwareMenu({ refresh: () => shell.refresh(), failed }).page() },
-            { kind: "submenu", label: "Saves", open: () => new SaveMenu({ refresh: () => shell.refresh(), failed, name: submit => {
-              const parent = shell.overlay;
-              shell.keyboard("New profile", "", 32, (result, text) => {
-                shell.overlay = parent;
-                if (result === "submit") submit(text);
-              });
-            } }).page() },
-            { kind: "submenu", label: "System storage", open: () => shell.storageMenu().page() },
+            ...shell.dataManagementEntries(),
             { kind: "submenu", label: "Controller order", open: () => shell.orderMenu([]) },
             { kind: "submenu", label: "Controller mapping", open: () => shell.mappingMenu() },
             { kind: "submenu", label: "Plugins", open: () => ({
@@ -264,6 +257,23 @@ export abstract class ThemeShell<S extends ShellScreen = ShellScreen, V extends 
       close: () => this.overlay?.close(),
       failed: (title, error) => this.message(title, error),
     }, mappings).page();
+  }
+
+  protected dataManagementEntries(): MenuEntry[] {
+    return [
+      { kind: "submenu", label: "Saves", open: () => new SaveMenu({
+        refresh: () => this.refresh(),
+        failed: (title, error) => this.message(title, error),
+        name: submit => {
+          const parent = this.overlay;
+          this.keyboard("New profile", "", 32, (result, text) => {
+            this.overlay = parent;
+            if (result === "submit") submit(text);
+          });
+        },
+      }).page() },
+      { kind: "submenu", label: "System storage", open: () => this.storageMenu().page() },
+    ];
   }
 
   private storageMenu() {
