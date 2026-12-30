@@ -77,6 +77,10 @@ h1, h2, h3, p { margin: 0; font-weight: normal; }
 .sk-top { position: absolute; top: 1rem; left: 1rem; right: 1rem; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
 .sk-top > * { pointer-events: auto; }
 .sk-top-group { display: flex; align-items: center; gap: 0.6rem; }
+@media (max-aspect-ratio: 3/2) {
+  .sk-top { align-items: flex-start; }
+  .sk-top-group { flex-direction: column; align-items: flex-start; }
+}
 .sk-account { padding-left: 0.3rem; }
 .sk-account img { width: 1.8rem; height: 1.8rem; border-radius: calc(var(--sk-radius) - 0.2rem); object-fit: cover; }
 .sk-platforms { position: absolute; top: 2.2rem; left: 50%; display: flex; align-items: center; font-size: min(100vw / 19.2, var(--sk-height) / 10.8); transform: translate(-50%, -50%); }
