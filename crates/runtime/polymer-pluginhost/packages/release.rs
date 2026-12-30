@@ -58,6 +58,7 @@ impl PackageManager {
                 Some((listing.clone(), PackageListing::newest(listing)?.clone()))
             })
             .ok_or_else(|| PackageManagerError::Unavailable(id.to_owned()))?;
+        polymer_deno::SystemInfo::require_internet()?;
         let file = self.download_release(&release.url).await?;
         let manager = self.clone();
         tokio::task::spawn_blocking(move || manager.inspect(listing, release, file)).await?

@@ -130,6 +130,7 @@ impl Provider<'_> {
     }
 
     async fn refresh(&self) -> Result<(), Error> {
+        polymer_deno::SystemInfo::require_internet()?;
         let installed = self.call("onListResources", vec![], None).await?;
         let query = json!({"kind":"resource", "installed":installed});
         let index = self.call("onCheckUpdates", vec![query], None).await?;
@@ -401,6 +402,9 @@ impl PackageManager {
     pub(super) async fn refresh_resources(&self) {
         let _lock = self.state.resource_work.lock().await;
         for provider in self.providers() {
+            if polymer_deno::SystemInfo::require_internet().is_err() {
+                break;
+            }
             if let Err(error) = provider.refresh().await {
                 tracing::warn!(plugin = provider.plugin.id(), %error, "could not refresh resources");
             }
@@ -436,6 +440,9 @@ impl PackageManager {
 
     pub async fn change_resource(&self, key: &str, remove: bool) -> Result<(), Error> {
         let _lock = self.state.resource_work.lock().await;
+        if !remove {
+            polymer_deno::SystemInfo::require_internet()?;
+        }
         let (owner, id) = key
             .strip_prefix("resource:")
             .and_then(|s| s.split_once(':'))

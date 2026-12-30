@@ -50,6 +50,9 @@ impl Controls {
     }
 
     pub(crate) fn status_changed(network: bool) {
+        if network {
+            crate::sys::NETWORK_CHANGED.notify_waiters();
+        }
         Self::notify(PolymerNotification::SystemStatusChanged { network });
     }
 

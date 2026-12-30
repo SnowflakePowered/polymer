@@ -1,4 +1,5 @@
 use super::{PackageListing, PackageManager, PackageManagerError, PreparedRelease};
+use polymer_deno::SystemInfo;
 use std::{collections::BTreeSet, time::Duration};
 use tokio::time::Instant;
 
@@ -12,7 +13,12 @@ impl PackageManager {
             if let Some(checked) = checked {
                 tokio::time::sleep_until(checked + Self::CHECK_INTERVAL).await;
             }
-            if let Err(error) = self.auto_update().await {
+            SystemInfo::wait_for_internet().await;
+            let result = self.auto_update().await;
+            if SystemInfo::require_internet().is_err() {
+                continue;
+            }
+            if let Err(error) = result {
                 tracing::warn!(%error, "could not update plugins");
             }
             *self.state.checked.lock() = Some(Instant::now());
@@ -37,12 +43,14 @@ impl PackageManager {
         &self,
         included: impl Fn(&PackageListing) -> bool,
     ) -> Result<Vec<String>, PackageManagerError> {
+        SystemInfo::require_internet()?;
         let mut updated = Vec::new();
         let mut failure = None;
         for package in self.list().await? {
             if !package.updates_unattended() || !included(&package) {
                 continue;
             }
+            SystemInfo::require_internet()?;
             let outcome = if package.owner.is_some() {
                 self.change_resource(&package.id, false).await.map(|_| true)
             } else {
