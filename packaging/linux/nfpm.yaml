@@ -19,6 +19,10 @@ contents:
     type: symlink
   - src: packaging/linux/polymer.desktop
     dst: /usr/share/applications/polymer.desktop
+  - src: assets/icons/polymer.png
+    dst: /usr/share/icons/hicolor/256x256/apps/polymer.png
+  - src: assets/polymer-squircle.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/polymer.svg
 
 scripts:
   postinstall: packaging/linux/postinstall.sh
