@@ -41,6 +41,7 @@ export class Preferences implements ShellPreferences {
 
   orders: Record<string, Order> = {};
   names: Record<string, string> = {};
+  saveProfiles: Record<string, string> = {};
   covers: Record<string, string> = {};
   folders: Collection[] = [];
   pins: string[] = [];
