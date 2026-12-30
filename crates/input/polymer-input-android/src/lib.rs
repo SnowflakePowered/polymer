@@ -19,6 +19,7 @@ pub struct AndroidInputBackend {
 
 struct Device {
     id: DeviceId,
+    face: [GamepadButton; 4],
     state: DeviceState,
     hat: [i8; 2],
 }
@@ -41,12 +42,12 @@ impl AndroidInputBackend {
             .clone()
     }
 
-    fn button(keycode: u32) -> Option<GamepadButton> {
+    fn button(keycode: u32, face: [GamepadButton; 4]) -> Option<GamepadButton> {
         Some(match keycode {
-            ndk_sys::AKEYCODE_BUTTON_A => GamepadButton::A,
-            ndk_sys::AKEYCODE_BUTTON_B => GamepadButton::B,
-            ndk_sys::AKEYCODE_BUTTON_X => GamepadButton::X,
-            ndk_sys::AKEYCODE_BUTTON_Y => GamepadButton::Y,
+            ndk_sys::AKEYCODE_BUTTON_A => face[0],
+            ndk_sys::AKEYCODE_BUTTON_B => face[1],
+            ndk_sys::AKEYCODE_BUTTON_X => face[2],
+            ndk_sys::AKEYCODE_BUTTON_Y => face[3],
             ndk_sys::AKEYCODE_BUTTON_L1 => GamepadButton::L,
             ndk_sys::AKEYCODE_BUTTON_R1 => GamepadButton::R,
             ndk_sys::AKEYCODE_BUTTON_THUMBL => GamepadButton::LeftStick,
@@ -60,6 +61,28 @@ impl AndroidInputBackend {
             ndk_sys::AKEYCODE_DPAD_RIGHT => GamepadButton::DpadRight,
             _ => return None,
         })
+    }
+
+    fn face_buttons(descriptor: &str, name: &str) -> [GamepadButton; 4] {
+        use GamepadButton::{A, B, X, Y};
+        const LAYOUTS: &[([u8; 16], bool, bool)] =
+            include!(concat!(env!("OUT_DIR"), "/layouts.rs"));
+        let mut face = [A, B, X, Y];
+        for identity in [descriptor, name] {
+            let mut guid = [0; 16];
+            let len = identity.len().min(guid.len());
+            guid[..len].copy_from_slice(&identity.as_bytes()[..len]);
+            if let Some(&(_, ab, xy)) = LAYOUTS.iter().find(|(id, ..)| *id == guid) {
+                if ab {
+                    face.swap(0, 1);
+                }
+                if xy {
+                    face.swap(2, 3);
+                }
+                break;
+            }
+        }
+        face
     }
 
     pub(crate) fn connected(
@@ -94,6 +117,7 @@ impl AndroidInputBackend {
             device,
             Device {
                 id,
+                face: Self::face_buttons(descriptor, name),
                 state: DeviceState::default(),
                 hat: [0; 2],
             },
@@ -118,12 +142,13 @@ impl AndroidInputBackend {
         else {
             return false;
         };
+        let face = entry.face;
         let gamepad = &mut entry.state.gamepad;
         match keycode {
             ndk_sys::AKEYCODE_BUTTON_L2 => gamepad.left_trigger = if down { u16::MAX } else { 0 },
             ndk_sys::AKEYCODE_BUTTON_R2 => gamepad.right_trigger = if down { u16::MAX } else { 0 },
             _ => {
-                let Some(button) = Self::button(keycode) else {
+                let Some(button) = Self::button(keycode, face) else {
                     return false;
                 };
                 if down {
