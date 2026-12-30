@@ -36,7 +36,7 @@ export type ShellState = {
   splash: { path: string; name: string } | null;
   audio: { available: boolean; volume: number; muted: boolean };
   notifications: Record<string, Notification>;
-  menu: "pause" | "states" | "shader" | "order" | "exit" | null;
+  menu: "pause" | "states" | "shaders" | "preset" | "resolution" | "custom" | "order" | "exit" | null;
   shader: PlatformShader;
   covered: boolean;
 };
