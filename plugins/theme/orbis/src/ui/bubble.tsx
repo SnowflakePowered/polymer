@@ -5,6 +5,7 @@ import { HomeLayout, SLOTS, type Item } from "../home/layout";
 
 const FOLDER_ICONS = [[-40, -34], [0, -34], [40, -34], [-60, 0], [-20, 0], [20, 0], [60, 0], [-40, 34], [0, 34], [40, 34]] as const;
 const SYSTEM: Record<string, { name: string; icon: string }> = {
+  "system:content": { name: "Content Manager", icon: "/icons/content.png" },
   "system:settings": { name: "Settings", icon: "/icons/settings.png" },
 };
 const PLAIN = "#e9eef4";
@@ -19,7 +20,7 @@ export function useItem(item: () => Item) {
   const game = createMemo(() => app() ? undefined : shell.game(item()));
   const name = () => HomeLayout.isFolder(item()) ? shell.home.layout.folderName(item()!)
     : app()?.label ?? SYSTEM[item()!]?.name ?? game()?.name ?? "";
-  const image = () => app()?.icon || (item() === "system:settings" && shell.themes.active()?.settings) || SYSTEM[item()!]?.icon || gameImage(game());
+  const image = () => app()?.icon || (item() === "system:settings" && shell.themes.active()?.settings) || (item() === "system:content" && shell.themes.active()?.contentManager) || SYSTEM[item()!]?.icon || gameImage(game());
   return { app, game, name, image };
 }
 

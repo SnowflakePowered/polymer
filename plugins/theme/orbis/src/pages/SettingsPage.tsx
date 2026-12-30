@@ -4,14 +4,12 @@ import { useControllerDevices, useLibrarySources, usePlatformConfigurations, use
 import type { LibrarySource, ManagedControllerDevice } from "@polymer-fe/frontend";
 import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
-import { ActionButton, Arrow, Dialog, Icon, LinkRow, OptionStrip, Page, Row, type IconName } from "../ui/controls";
+import { ActionButton, Arrow, Dialog, Icon, LinkRow, OptionStrip, Row, type IconName } from "../ui/controls";
 import { FONTS, Font } from "../app/font";
 import { useSounds } from "../ui/sounds";
-import { PageStack, Pages, type Detail, type DetailProps } from "../ui/stack";
+import { StackPage, Pages, type Detail, type DetailProps } from "../ui/stack";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 import { KEYBOARD, SourcePage } from "./MappingSection";
-import { SavesSection } from "./SavesSection";
-import { StorageSection } from "./StorageSection";
 import { PluginsSection } from "./PluginsSection";
 import { ThemePage } from "./ThemePage";
 import { AccountsSection } from "./AccountsSection";
@@ -103,8 +101,6 @@ const SECTIONS: { id: string; title: string; icon: IconName; content: (props: De
   { id: "library", title: "Library", icon: "folder", content: () => <Library /> },
   { id: "platforms", title: "Platforms", icon: "library", content: () => <Platforms /> },
   { id: "controllers", title: "Controllers", icon: "gamepad", content: open => <Controllers {...open} /> },
-  { id: "saves", title: "Saves", icon: "save", content: () => <SavesSection /> },
-  { id: "storage", title: "Storage", icon: "storage", content: () => <StorageSection /> },
   { id: "accounts", title: "Accounts", icon: "account", content: () => <AccountsSection /> },
   { id: "home", title: "Home screen", icon: "library", content: () => <HomeScreen /> },
   { id: "appearance", title: "Appearance", icon: "palette", content: open => <Appearance {...open} /> },
@@ -119,23 +115,11 @@ function Backdrop() {
 }
 
 export function SettingsPage() {
-  const shell = useShell();
   const [query] = useSearchParams<{ section?: string }>();
   const sections: Detail = { id: "settings", title: "Settings", content: pages => <For each={SECTIONS}>{item =>
     <button type="button" class="ob-row ob-settings-entry" data-autofocus={item.id === query.section || undefined} onClick={() => pages.onOpen(item)}>
       <Icon name={item.icon} /><span class="ob-row-text">{item.title}</span><Arrow />
     </button>}</For> };
   const pages = new Pages(sections, ...untrack(() => SECTIONS.filter(item => item.id === query.section)));
-  const back = () => { if (!pages.back()) shell.navigate("/", true); };
-  return <Page class="ob-settings" controller={{
-    repeatRoot: () => pages.current().root,
-    repeatDelay: count => count === 0 ? 300 : count < 10 ? 80 : 40,
-    dominantAxisThreshold: 79 * 256,
-  }} onAction={action => {
-    if (action.type === "back") back();
-    return action.type === "back";
-  }}>
-    <Backdrop />
-    <PageStack pages={pages} corner onBack={back} />
-  </Page>;
+  return <StackPage pages={pages}><Backdrop /></StackPage>;
 }

@@ -176,7 +176,7 @@ export class Shell extends ShellCore<ShellState> {
       this.update(state => { state.splash = null; });
       const blocked = GameLauncher.isBlocked(error);
       const platform = this.state.prepared[game.path]?.draft.platform ?? game.platform;
-      this.navigate(blocked && platform ? `/settings?section=storage&platform=${encodeURIComponent(platform)}` : "/", true);
+      this.navigate(blocked && platform ? `/content?platform=${encodeURIComponent(platform)}` : "/", true);
     }
   }
 

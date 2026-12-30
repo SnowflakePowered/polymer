@@ -52,6 +52,7 @@ export class VitaManifest {
     return {
       pages, music, preview, thumbnail: image(info, "m_packageImageFilePath") ?? preview,
       start: image(info, "m_startPreviewFilePath") ?? image(child(root, "StartScreenProperty"), "m_filePath"),
+      contentManager: image(child(home, "m_contentManager"), "m_iconFilePath") ?? image(home, "m_contentManager") ?? resolve("ContentManager.png"),
       settings: image(child(home, "m_settings"), "m_iconFilePath") ?? image(home, "m_settings")
         ?? image(home, "m_settingsIconFilePath") ?? resolve("Settings.png"),
       dot: image(home, "m_basePageFilePath"), currentDot: image(home, "m_curPageFilePath"),

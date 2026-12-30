@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content Manager · Orbis layout reference</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 32px auto 80px; padding: 0 16px; max-width: 992px; background: #f6f7fa; color: #23283b; font: 16px/1.55 system-ui }
+h1, h2 { line-height: 1.2; margin: 1em 0 .4em }
+nav { display: flex; flex-wrap: wrap; gap: 18px; margin: 18px 0 10px; align-items: center }
+select { font: inherit; padding: 5px }
+nav label:last-child { margin-left: auto }
+#frame { container-type: inline-size; aspect-ratio: 960/544; overflow: hidden }
+#screen { width: 960px; height: 544px; transform-origin: top left; position: relative; color: white; font: 28px Arial,sans-serif; background: linear-gradient(#262633,#2c2c3b 25%,#363647 50%,#4b4d64 75%,#52546b 88%) }
+header { height: 32px; background: linear-gradient(#353535,#020202); text-align: right; font-size: 24px; padding-right: 14px }
+header::after { content: ""; display: inline-block; width: 40px; height: 15px; border: 2px solid #ccc; background: linear-gradient(#d0ef82,#60ad11); margin-left: 12px }
+#title { text-align: center; font: bold 32px/64px Arial; background: linear-gradient(#93969a,#373a47 25%,#484c5d 63%,#626677 88%,#aaaeb7); text-shadow: 0 2px 4px #252635 }
+#list { height: 448px; overflow-y: auto; scrollbar-width: none; padding-bottom: 32px }
+#back { position: absolute; bottom: 0; width: 70px; height: 70px; border-radius: 0 64px 0 0; background: linear-gradient(135deg,#ffffff70,#0003); padding: 13px 0 0 7px; font-size: 46px }
+.line, .inner, .meter, .record { display: flex; align-items: center; margin: auto }
+.meter { width: 760px; height: 160px }
+.bar { display: flex; width: 654px; height: 22px; box-shadow: 0 2px 12px #0009 }
+.line { width: 840px; height: 80px; box-shadow: inset 0 1px #0006,inset 0 3px #0002,inset 0 4px #ffffff1a }
+.active { background: linear-gradient(#ffffff42,#ffffff28 26%,#ffffff08 35%,#ffffff14) }
+.inner { width: 760px; height: 80px; gap: 8px }
+.swatch { width: 92px; height: 14px; mask-image: linear-gradient(transparent,#0008 42%,black 43% 57%,#0008 58%,transparent) }
+.active .swatch { margin-left: 10px }
+.amount { margin-left: auto; width: 106px; font-size: 20px; text-align: right }
+.record { width: 856px; height: 70px; position: relative; padding: 0 108px; font-size: 26px; border-bottom: 1px solid #ffffff33 }
+.record span { width: 500px }
+.record small { margin-left: auto; text-align: right; font-size: 20px; width: 130px }
+.record input { appearance: none; width: 46px; height: 46px; position: absolute; left: 39px; margin: 0; border: 2px solid #ffffff88; border-radius: 7px }
+.record input:checked::after { content: "✓"; color: white; font: 36px/40px Arial; padding-left: 7px }
+.icon { width: 780px; height: 74px; padding: 0; gap: 18px }
+.icon i { width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(at 38% 23%,#87dcfc,#1787cd 60%,#123562) }
+.guides :is(.inner,.meter,.record,.amount,.bar,.record span,.record small) { outline: 1px dashed #8cffff }
+.guides :is(.line,.record:not(.icon))::before { position: absolute; left: 0; width: 960px; height: inherit; outline: 1px solid #ffcd6c; outline-offset: -1px; pointer-events: none; content: "" }
+.guides .record:not(.icon)::before { left: -52px }
+.guides .line { position: relative }
+.guides .line::before { left: -60px }
+.guides .line:not(.active)::before { display: none }
+table { border-collapse: collapse; width: 100%; font-size: 15px }
+td,th { border-bottom: 1px solid #cdd2df; text-align: left; padding: 9px 10px 9px 0; vertical-align: top }
+code { color: #3b5087 }
+a { color: #2458ac }
+</style>
+<h1>Manage Content on Memory Card</h1>
+<p>Vita Content Manager · NPXS10026 · 960 × 544. Scroll inside the preview to inspect the rows. Values are illustrative.</p>
+<nav>
+  <label>Layout <select id="layout">
+    <option>Memory card overview</option>
+    <option>Detail rows</option>
+    <option>Selection rows</option>
+    <option>Application rows</option>
+  </select></label>
+  <label><input id="guides" type="checkbox"> Show layout and focus bounds</label>
+</nav>
+<div id="frame">
+  <div id="screen">
+    <header>12:34</header>
+    <div id="title"></div>
+    <div id="list" tabindex="0"></div>
+    <div id="back" aria-hidden="true">↶</div>
+  </div>
+</div>
+<p id="note"></p>
+<p>Blue guides show content bounds. Gold shows focus bounds. The status strip, back button, fonts, gradients and example records are approximations. No firmware assets are embedded.</p>
+<h2>Recovered layout</h2>
+<p>These IDs come from the PAF resource tree in <code>vs0/app/NPXS10026/resource.rco</code>. Coordinates below use the screen’s top left. The original layout uses centered coordinates with positive Y pointing up.</p>
+<table>
+<tr><th>PAF ID</th><th>Element</th><th>Geometry in pixels</th></tr>
+<tr><td><code>c50d20f8</code></td><td>Entry page</td><td>84 high title, then two 760 × 190 buttons with a 20 gap. The first button’s label is <code>f9149e84</code>. The second opens Copy Content.</td></tr>
+<tr><td><code>9573096e</code><br><code>5e9535b3</code></td><td>Backdrop and chrome</td><td>Full background. A corner button and a 64 high title centered at PAF Y +208 put the title at screen Y 32–96. White 32 bold, centered, ellipsized.</td></tr>
+<tr><td><code>4966024f</code></td><td>Usage meter</td><td>760 × 160 centered. A 654 × 22 strip plus a 106 × 80 value slot. Eight colored planes start at zero width. The translucent ninth plane declares 684, wider than its parent. The preview scales the segments to fit 654.</td></tr>
+<tr><td><code>a6d2d8e3</code></td><td>Selectable category</td><td>760 × 80 content, 840 × 80 button, 960 × 80 focus. Separator 840 wide. Marker 92 × 14 at X 110, label at X 210. White regular 28 with wrapping and ellipsis.</td></tr>
+<tr><td><code>211d7a41</code></td><td>Information row</td><td>Same content size without a button. Marker and label shift left 10. Both row types have a right-aligned 20 px value and a 32 × 32 busy indicator with 8 px balls.</td></tr>
+<tr><td><code>7c53e9d9</code><br><code>af5404f1</code></td><td>Detail and selection</td><td>856 × 70 with 960 × 70 focus. Label starts 108 from the left, 500 wide at 26. Two 130 wide metadata fields end 108 from the right at 20. Selection adds a 46 × 46 checkbox centered 62 from the left.</td></tr>
+<tr><td><code>f3415f76</code></td><td>Application</td><td>780 × 74 with a non-tappable 64 × 64 icon and a 656 wide single-line label at offset 82.</td></tr>
+</table>
+<h2>What the resources establish</h2>
+<p>The <a href="https://manuals.playstation.net/document/en/psvita/cm/content_mc.html">Vita guide</a> shows the meter above Applications and its platform breakdown. The first row begins at approximately Y 256. The resource stores reusable templates, leaving the list order, calculated widths, button callbacks and exact scroll behavior to runtime code. The other three previews isolate templates found in the same app. Their use in a specific save or backup workflow is unconfirmed.</p>
+<h2>Proposed Orbis flow</h2>
+<p>Open the overview directly. Use selectable rows for Saved Data and NAND, then list systems and profiles before showing individual entries. Keep the current launch profile selection separate. Reuse the existing checkpoint, copy and delete actions on the selected save. Show a capacity ratio only when the entries share a known capacity and the totals do not double-count shared storage.</p>
+<script>
+const byId = id => document.getElementById(id)
+const screenBox = byId('screen'), list = byId('list'), layout = byId('layout')
+const colors = ['#0090ff','#38a01e','#dc2828','#af1ed2','#f5781e','#f0dc1e','#18b793','#8c8c8c','#ffffff24']
+const rows = [
+  ['Applications',684,0],['PS Vita',474],['PSP™/Other',57],['PlayStation®',153],
+  ['Music',8,1],['Photo',66,2],['Video',116,3],['Email',90,4],['Theme',14,5],
+  ['System Use',8,6],['Other',32,7],['Free Space',197,8]
+]
+const names = ['Saved Data','Detail rows','Selection rows','Application rows']
+function render() {
+  const mode = layout.selectedIndex
+  byId('title').textContent = mode ? names[mode] : 'Manage Content on Memory Card'
+  byId('note').textContent = mode ? 'Template study with sample entries. The heading and data are placeholders.' :
+    'The first four labels follow Sony’s screenshot. Later rows and their color assignments are illustrative. Subtotals do not add to the meter twice.'
+  if (!mode) {
+    const segments = rows.filter(row => row.length === 3).map(([name,size,color]) =>
+      `<div title="${name}" style="flex:${size};background:${colors[color]}"></div>`).join('')
+    list.innerHTML = `<div class="meter"><div class="bar">${segments}</div><div class="amount">1215 MB</div></div>` +
+      rows.map(([name,size,color]) => `<div class="line ${color == null || color < 6 ? 'active' : ''}"><div class="inner">
+        <i class="swatch" style="background:${colors[color] || 'transparent'};${color == null ? 'visibility:hidden' : ''}"></i>
+        ${name}<div class="amount">${size} MB</div></div></div>`).join('')
+  } else {
+    list.innerHTML = Array.from({length: 8}, (_, i) => mode === 3 ?
+      `<div class="record icon"><i></i><span>Application ${i+1}</span></div>` :
+      `<label class="record active">${mode === 2 ? '<input type="checkbox">' : ''}<span>Profile ${i+1}</span><small>12/0${i+1}/2026<br>${8+i} MB</small></label>`).join('')
+  }
+  list.scrollTop = 0
+}
+new ResizeObserver(([entry]) => screenBox.style.transform = 'scale(' + entry.contentRect.width / 960 + ')').observe(byId('frame'))
+byId('guides').onchange = event => screenBox.classList.toggle('guides', event.target.checked)
+layout.onchange = render
+render()
+</script>
+</html>

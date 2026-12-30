@@ -8,6 +8,7 @@ import { DownloadDialog, Splash } from "../ui/splash";
 import { ActionButton, Dialog } from "../ui/controls";
 import { TextInputPrompt } from "../pages/game/Keyboard";
 import { HomePage } from "../pages/HomePage";
+import { ContentManager } from "../pages/ContentManager";
 import { SettingsPage } from "../pages/SettingsPage";
 import { GamePage } from "../pages/game/GamePage";
 import { QuickMenu } from "../pages/QuickMenu";
@@ -47,7 +48,7 @@ function Frame(props: ParentProps) {
   const shell = useShell();
   const location = useLocation();
   const playing = () => location.pathname === "/game";
-  const settings = () => location.pathname === "/settings";
+  const applet = () => location.pathname === "/settings" || location.pathname === "/content";
   const sounds = useSounds();
   const [focused, setFocused] = createSignal(true);
   let music!: HTMLAudioElement;
@@ -61,10 +62,10 @@ function Frame(props: ParentProps) {
     void music.play().catch(error => console.warn("orbis: music", error));
   });
   const [captioned, setCaptioned] = createSignal(false);
-  createEffect(() => location.pathname, path => { if (path === "/settings") sounds.play("open"); }, { defer: true });
+  createEffect(applet, open => { if (open) sounds.play("open"); }, { defer: true });
   useInputScope(() => ({ root: document.body, handle: action => {
     if (action.type !== "confirm" || playing() || shell.state.splash) return false;
-    shell.navigate(settings() ? "/" : "/settings");
+    shell.navigate(applet() ? "/" : "/settings");
     return true;
   } }));
   createTrackedEffect(() => { document.documentElement.style.fontSize = `${(shell.home.unit() * 16).toFixed(3)}px`; });
@@ -100,11 +101,11 @@ function Frame(props: ParentProps) {
       window.removeEventListener("mousemove", hover);
     };
   });
-  return <div class="ob-screen" data-editing={shell.home.editing() && !playing() && !settings() ? "" : undefined}>
+  return <div class="ob-screen" data-editing={shell.home.editing() && !playing() && !applet() ? "" : undefined}>
     <audio ref={music} loop hidden />
     {props.children}
     <Show when={!playing()}>
-      <StatusBar captioned={captioned()} onNavigate={() => { if (settings()) shell.navigate("/", true); }} />
+      <StatusBar captioned={captioned()} onNavigate={() => { if (applet()) shell.navigate("/", true); }} />
       <Show when={!captioned() && !shell.state.covered}><Notifications /></Show>
     </Show>
     <Splash />
@@ -131,6 +132,7 @@ const Router = createRouter({
   history,
   routes: [
     { path: "/", component: HomePage },
+    { path: "/content", component: ContentManager },
     { path: "/settings", component: SettingsPage },
     { path: "/game", component: GamePage },
   ],

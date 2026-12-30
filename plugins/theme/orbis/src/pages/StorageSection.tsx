@@ -1,19 +1,19 @@
-import { For, Show, createEffect, createSignal } from "solid-js";
-import { useSearchParams } from "@solidjs/router";
+import { For, Show, createSignal } from "solid-js";
 import type { ConsoleStorageVolume, Job, StorageArtifact, StorageRemovalPlan } from "@polymer-fe/frontend";
 import { formatBytes } from "@polymer-fe/frontend/format";
 import { platformName } from "@polymer-fe/frontend/platform";
 import { DEPOTS, useNandStorage } from "@polymer-fe/solid/storage";
 import { useShell } from "../app/shell";
-import { ActionButton, Dialog, OptionStrip, Progress, Row } from "../ui/controls";
+import { ContentEntry } from "./ContentEntry";
+import { ActionButton, Dialog, Progress, Row } from "../ui/controls";
 
-const describe = (artifact: StorageArtifact) => [DEPOTS[artifact.depotType], artifact.version, formatBytes(artifact.byteLength)].filter(Boolean).join(" · ");
+const describe = (artifact: StorageArtifact) => [DEPOTS[artifact.depotType], artifact.version].filter(Boolean).join(" · ");
 
-function Volume(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstrap: boolean; storage: ReturnType<typeof useNandStorage> }) {
+export function StorageSection(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstrap: boolean; storage: ReturnType<typeof useNandStorage> }) {
   const shell = useShell();
+  const [selected, setSelected] = createSignal<StorageArtifact>();
   const [plan, setPlan] = createSignal<StorageRemovalPlan>();
   const [recovering, setRecovering] = createSignal(false);
-  createEffect(() => props.volume, volume => { void props.storage.inspect(volume); });
   const checked = () => props.storage.inspection(props.volume.id);
   const total = () => (checked()?.artifacts ?? []).reduce((sum, artifact) => sum + artifact.byteLength, 0);
   const launching = () => {
@@ -38,40 +38,37 @@ function Volume(props: { volume: ConsoleStorageVolume; installs: Job[]; bootstra
     <h2 class="ob-heading">Installed titles</h2>
     <Show when={checked()} fallback={<Row icon="storage" busy label="Checking storage…" />}>{inspected =>
       <Show when={inspected().artifacts.length} fallback={<Row icon="storage" label="No titles installed" />}>
-        <For each={inspected().artifacts}>{artifact => <Row icon={artifact.depotType === "system" ? "settings" : "gamepad"} image={artifact.icons[0]} caption={describe(artifact)} label={artifact.label}>
-          <ActionButton tone="red" label="Uninstall" focusable onClick={() => void props.storage.planRemoval(props.volume, [artifact.id]).then(setPlan)} />
-        </Row>}</For>
+        <For each={inspected().artifacts}>{artifact =>
+          <ContentEntry title={artifact.label} caption={describe(artifact)} bytes={artifact.byteLength} image={artifact.icons[0]}
+            icon={artifact.depotType === "system" ? "settings" : "gamepad"} open={() => setSelected(artifact)} />
+        }</For>
       </Show>
     }</Show>
+    <Show when={selected()} keyed>{artifact =>
+      <Dialog open title={artifact.label} onClose={() => setSelected(undefined)} buttons={<>
+        <ActionButton tone="gray" label="Close" focusable data-autofocus onClick={() => setSelected(undefined)} />
+        <ActionButton tone="red" label="Uninstall" focusable onClick={() => {
+          setSelected(undefined);
+          void props.storage.planRemoval(props.volume, [artifact.id]).then(setPlan);
+        }} />
+      </>}>
+        <p>{describe(artifact)}</p>
+        <p>{artifact.id}</p>
+        <p>{formatBytes(artifact.byteLength)}</p>
+      </Dialog>
+    }</Show>
     <Dialog open={recovering()} title="Recover storage?" onClose={() => setRecovering(false)} buttons={<>
-      <ActionButton tone="gray" label="Cancel" focusable onClick={() => setRecovering(false)} />
-      <ActionButton tone="yellow" label="Recover" focusable data-autofocus onClick={() => { setRecovering(false); void props.storage.recover(props.volume); }} />
+      <ActionButton tone="gray" label="Cancel" focusable data-autofocus onClick={() => setRecovering(false)} />
+      <ActionButton tone="yellow" label="Recover" focusable onClick={() => { setRecovering(false); void props.storage.recover(props.volume); }} />
     </>}><p>Discard uncommitted changes to {props.volume.label ?? platformName(props.volume.platform)}? Installed titles and saves are kept.</p></Dialog>
     <Dialog open={!!plan()} title="Uninstall" onClose={() => { if (!props.storage.busy()) setPlan(undefined); }} buttons={<>
-      <ActionButton tone="gray" label="Cancel" focusable onClick={() => setPlan(undefined)} />
-      <Show when={plan()?.affected.length} fallback={<ActionButton tone="red" label="Uninstall" focusable data-autofocus onClick={() => { const removal = plan()!; setPlan(undefined); void props.storage.uninstall(props.volume, removal); }} />}>
-        <ActionButton tone="red" label="Include dependents" focusable data-autofocus onClick={() => void props.storage.planRemoval(props.volume, [...plan()!.requested, ...plan()!.affected]).then(setPlan)} />
+      <ActionButton tone="gray" label="Cancel" focusable data-autofocus onClick={() => setPlan(undefined)} />
+      <Show when={plan()?.affected.length} fallback={<ActionButton tone="red" label="Uninstall" focusable onClick={() => { const removal = plan()!; setPlan(undefined); void props.storage.uninstall(props.volume, removal); }} />}>
+        <ActionButton tone="red" label="Include dependents" focusable onClick={() => void props.storage.planRemoval(props.volume, [...plan()!.requested, ...plan()!.affected]).then(setPlan)} />
       </Show>
     </>}>
       <p>Remove {plan()?.requested.join(", ")} from this storage?</p>
       <Show when={plan()?.affected.length}><p>These titles depend on it and must be removed too: {plan()!.affected.join(", ")}.</p></Show>
     </Dialog>
   </>;
-}
-
-export function StorageSection() {
-  const shell = useShell();
-  const storage = useNandStorage(shell.fail);
-  const requested = useSearchParams<{ platform?: string }>()[0].platform;
-  const [chosen, setChosen] = createSignal(requested ?? "");
-  const systems = () => [...new Set([...storage.platforms(), ...(requested ? [requested] : [])])];
-  const system = () => systems().includes(chosen()) ? chosen() : systems()[0] ?? "";
-  return <Show when={storage.volumes()} fallback={<Row icon="storage" label="Checking system storage…" />}>
-    <Show when={systems().length} fallback={<Row icon="storage" label="System storage is created when you install a title or set up a console." />}>
-      <OptionStrip label="System" value={system()} options={systems().map(value => ({ value, label: platformName(value) }))} onChange={setChosen} />
-      <Show when={storage.volume(system())} keyed fallback={<Row icon="storage" label="This system's storage appears when its first install finishes." />}>{current =>
-        <Volume volume={current} installs={storage.installsFor(system(), current.id)} bootstrap={storage.canBootstrap(system())} storage={storage} />
-      }</Show>
-    </Show>
-  </Show>;
 }
