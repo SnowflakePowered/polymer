@@ -1,6 +1,8 @@
+import { ImageGridComponent } from "../render/grid";
 import type { GameData } from "../data/library";
 import { Binder } from "../render/binding";
-import { Component, type Screen } from "../render/component";
+import { ViewRoot } from "../render/layers";
+import type { Component, Screen } from "../render/component";
 import { HelpComponent, type HelpPrompt } from "../render/help";
 import { ThemeElement, type ThemeView } from "../theme/model";
 
@@ -14,8 +16,10 @@ export abstract class View {
   protected components = new Map<string, Component>();
 
   constructor(protected screen: Screen, host: HTMLElement) {
-    this.root = new Component(screen, "view", "view");
+    this.root = new ViewRoot(screen, "view", "view");
     this.root.set("size", [1, 1]);
+    this.root.node.style.fontKerning = "none";
+    this.root.node.style.fontVariantLigatures = "none";
     host.appendChild(this.root.node);
   }
 
@@ -31,6 +35,7 @@ export abstract class View {
     for (const [name, element] of view.elements) {
       if (!include(name, element)) continue;
       const component = this.screen.create(name, element);
+      if (component instanceof ImageGridComponent) component.configure(view);
       component.defaultZIndex = View.zIndex(name, element);
       this.components.set(name, component);
       this.root.add(component);
@@ -62,6 +67,10 @@ export abstract class View {
 
   protected bindExtras(binder: Binder) {
     this.components.forEach(component => { if (component.extra) component.bind(binder); });
+  }
+
+  suspend(active: boolean) {
+    this.root.suspend(active);
   }
 
   dispose() {

@@ -1,17 +1,16 @@
 import { Color } from "@polymer-fe/theme-shell/color";
 import { ThemeFiles } from "../theme/files";
-import type { PropertyValue } from "../theme/model";
 import { Component, type Rect } from "./component";
-import { ImageComponent, ImageInfo } from "./image";
+import { ImageInfo } from "./image";
 import { TextComponent } from "./text";
 
 export class RectangleComponent extends Component {
   protected paint(autoWidth: boolean, autoHeight: boolean) {
     super.paint(autoWidth, autoHeight);
     const style = this.node.style;
-    style.backgroundColor = Color.css(this.number("color", 0));
-    const border = this.number("borderSize", 0);
-    style.border = border ? `${border}px solid ${Color.css(this.number("borderColor", 0))}` : "";
+    style.backgroundColor = Color.css(this.number("centerColor", this.number("color", 0)));
+    const border = this.number("borderSize", this.state.has("edgeColor") ? 1 : 0);
+    style.border = border ? `${border}px solid ${Color.css(this.number("borderColor", this.number("edgeColor", 0)))}` : "";
     style.boxSizing = "border-box";
     const radius = this.number("roundCorners", 0);
     style.borderRadius = radius ? `${radius < 1 ? radius * Math.min(this.box.w, this.box.h) : radius}px` : "";
@@ -56,6 +55,8 @@ export class NinePatchComponent extends Component {
       const [sy, sh] = [source[1][row], source[1][row + 1] - source[1][row]];
       const [tx, tw] = [target[0][column], Math.max(0, target[0][column + 1] - target[0][column])];
       const [ty, th] = [target[1][row], Math.max(0, target[1][row + 1] - target[1][row])];
+      cell.style.display = sw && sh && tw && th ? "" : "none";
+      if (!sw || !sh || !tw || !th) return;
       const [scaleX, scaleY] = [sw > 0 ? tw / sw : 0, sh > 0 ? th / sh : 0];
       const style = cell.style;
       style.left = `${tx}px`; style.top = `${ty}px`; style.width = `${tw}px`; style.height = `${th}px`;
@@ -139,15 +140,5 @@ export class DateTimeComponent extends TextComponent {
     const [, year, month, day, hour = "00", minute = "00", second = "00"] = match;
     const parts: Record<string, string> = { Y: year, m: month, d: day, H: hour, M: minute, S: second, y: year.slice(2) };
     return this.string("format", "%m/%d/%Y").replace(/%([YmdHMSy])/g, (_, key: string) => parts[key]);
-  }
-}
-
-export class VideoComponent extends ImageComponent {
-  protected source() {
-    return this.string("snapshot") || this.string("defaultSnapshot");
-  }
-
-  protected changed(name: string, value: PropertyValue) {
-    super.changed(name === "snapshot" || name === "defaultSnapshot" ? "path" : name, value);
   }
 }

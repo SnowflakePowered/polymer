@@ -17,6 +17,8 @@ const easings: Record<string, (t: number) => number> = {
   easeoutcubic: t => 1 - (1 - t) ** 3,
   easeoutquint: t => 1 - (1 - t) ** 5,
   easeinout: t => t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2,
+  easeinoutquint: t => t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2,
+  easeinoutcubic: t => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2,
   bump: t => Math.sin(t * Math.PI),
 };
 

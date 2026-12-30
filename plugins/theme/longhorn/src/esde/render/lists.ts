@@ -4,7 +4,8 @@ import type { ThemeElement } from "../../theme/model";
 import { Component } from "../../render/component";
 import { ImageComponent, ImageInfo } from "../../render/image";
 import type { Updatable } from "../data";
-import { ESDE_FONT, EsdeMarquee, EsdeText } from "./elements";
+import { Marquee } from "../../render/marquee";
+import { ESDE_FONT, EsdeText } from "./elements";
 
 export type EsdeEntry = { name: string; favorite?: () => boolean; suspended?: () => boolean; image: (types: string) => string; load?: () => Promise<void> };
 
@@ -361,7 +362,7 @@ export class EsdeTextList extends EsdePrimary {
   private rows: HTMLElement[] = [];
   private selector = document.createElement("div");
   private texture = this.selector.appendChild(document.createElement("div"));
-  private readonly marquee = new EsdeMarquee();
+  private readonly marquee = new Marquee();
 
   private static luminance(color: number) {
     const channel = (shift: number) => {

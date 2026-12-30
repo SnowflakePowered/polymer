@@ -30,9 +30,8 @@ export class ShaderEffects {
     });
   }
 
-  /** The last enabled shader that runs a GLSL file, which draws in place of the CSS approximations once it compiles. */
-  program() {
-    return [...this.effects].reverse().find(effect => /\.glsl$/i.test(effect.values.get("path") ?? "")) ?? null;
+  programs() {
+    return this.effects.filter(effect => /\.glsl$/i.test(effect.values.get("path") ?? ""));
   }
 
   private static size(value: string | undefined, height: number) {

@@ -11494,6 +11494,7 @@ dependencies = [
  "polymer-mipmap",
  "polymer-protocol",
  "polymer-renderer",
+ "polymer-shader",
  "polymer-statistics",
  "polymer-surface",
  "tracing",

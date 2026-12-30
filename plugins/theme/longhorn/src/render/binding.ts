@@ -14,12 +14,16 @@ export interface Bindable {
 
 export class GlobalBinding implements Bindable {
   readonly kind = "global";
+  static get architecture() {
+    const cpu = window.Polymer.sys.osIdentifier.split("-").at(-1) ?? "";
+    return ({ x64: "x86_64", arm64: "aarch64" } as Record<string, string>)[cpu] ?? cpu;
+  }
 
   constructor(private screen: { width: number; height: number }) {}
 
   get(name: string): Bound {
     const values: Record<string, Bound> = {
-      help: true, clock: false, architecture: "x86_64", cheevos: false, cheevosUser: "", netplay: "false",
+      help: true, clock: true, architecture: GlobalBinding.architecture, cheevos: false, cheevosUser: "", netplay: "false",
       network: !!DeviceStatus.shared.network?.connected, battery: DeviceStatus.shared.battery !== null, screenWidth: this.screen.width, width: this.screen.width,
       screenHeight: this.screen.height, height: this.screen.height, vertical: this.screen.height > this.screen.width,
     };

@@ -14,6 +14,7 @@ use polymer_composition::{
     CompositionScene, ShellCompositionGroup, ShellRasterChunk, SurfaceLayer, window_of,
 };
 use polymer_mipmap::MipTextures;
+use polymer_shader::ShaderTextures;
 use std::{error::Error, ops::ControlFlow};
 use vello::{AaConfig, AaSupport, RenderParams, Renderer, RendererOptions, wgpu};
 use winit::raw_window_handle::{AndroidDisplayHandle, HasWindowHandle, RawDisplayHandle};
@@ -26,6 +27,7 @@ pub(crate) struct Device {
     renderer: Renderer,
     banners: BannerTextures,
     mips: MipTextures,
+    effects: ShaderTextures,
     pub(crate) videos: Videos,
 }
 
@@ -57,8 +59,60 @@ impl Device {
             renderer,
             banners: BannerTextures::default(),
             mips: MipTextures::default(),
+            effects: ShaderTextures::default(),
             videos: Videos::default(),
         })
+    }
+
+    fn render_captures(&mut self, scene: &CompositionScene) -> Result<(), Box<dyn Error>> {
+        self.effects.begin_frame();
+        self.effects
+            .retain_captures(|key| scene.captures.iter().any(|capture| capture.key == key));
+        for capture in &scene.captures {
+            let mut encoded = vello::Scene::new();
+            VelloScenePainter::new(&mut encoded)
+                .append_scene(capture.scene.clone(), Affine::IDENTITY);
+            self.draw_banners(&encoded);
+            let texture = self
+                .effects
+                .capture_texture(capture.key)
+                .filter(|texture| {
+                    (texture.width(), texture.height()) == (capture.width, capture.height)
+                })
+                .unwrap_or_else(|| {
+                    self.device.create_texture(&wgpu::TextureDescriptor {
+                        label: Some("Polymer shell capture"),
+                        size: wgpu::Extent3d {
+                            width: capture.width,
+                            height: capture.height,
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: wgpu::TextureFormat::Rgba8Unorm,
+                        usage: wgpu::TextureUsages::STORAGE_BINDING
+                            | wgpu::TextureUsages::TEXTURE_BINDING
+                            | wgpu::TextureUsages::COPY_SRC,
+                        view_formats: &[],
+                    })
+                });
+            self.renderer.render_to_texture(
+                &self.device,
+                &self.queue,
+                &encoded,
+                &texture.create_view(&Default::default()),
+                &RenderParams {
+                    base_color: peniko::Color::TRANSPARENT,
+                    width: capture.width,
+                    height: capture.height,
+                    antialiasing_method: AaConfig::Area,
+                },
+            )?;
+            self.effects
+                .capture(&self.device, &self.queue, capture.key, texture);
+        }
+        Ok(())
     }
 
     /// Draws the banners, models and mipmapped images `scene` places, and points each one's
@@ -75,6 +129,11 @@ impl Device {
                     .prepare(&self.device, &self.queue, image)
                     .or_else(|| self.mips.prepare(&self.device, &self.queue, image))
             });
+            let prepared = self
+                .effects
+                .prepare(&self.device, &self.queue, image, prepared, || {
+                    self.mips.texture(image)
+                });
             if let Some(texture) = prepared {
                 self.renderer.override_image(
                     image,
@@ -86,7 +145,11 @@ impl Device {
                     }),
                 );
             }
-            if playing || self.banners.is_rendered(image) || self.mips.texture(image).is_some() {
+            if playing
+                || self.effects.is_rendered(image)
+                || self.banners.is_rendered(image)
+                || self.mips.texture(image).is_some()
+            {
                 self.renderer.mark_override_image_dirty(image);
             }
         }
@@ -283,6 +346,7 @@ impl Presenter {
         for image in self.gpu.mips.begin_frame(scene.mip_generation) {
             self.gpu.renderer.override_image(&image, None);
         }
+        self.gpu.render_captures(scene)?;
         let mut blurred = scene
             .composition_groups
             .iter()
@@ -343,7 +407,9 @@ impl Presenter {
             None => self
                 .damage
                 .update(scene, surfaces, &reblurred, |image| {
-                    banners.is_animated(image) || self.gpu.videos.updated(image)
+                    banners.is_animated(image)
+                        || self.gpu.effects.is_animated(image)
+                        || self.gpu.videos.updated(image)
                 })
                 .into_iter()
                 .reduce(|region, other| region.union(other)),
@@ -352,7 +418,11 @@ impl Presenter {
             self.render(scene, surfaces, None, &view, region, 1)?;
         }
         let released = self.gpu.banners.release_stale();
-        for image in released.into_iter().chain(self.gpu.mips.release_stale()) {
+        for image in released
+            .into_iter()
+            .chain(self.gpu.mips.release_stale())
+            .chain(self.gpu.effects.release_stale())
+        {
             self.gpu.renderer.override_image(&image, None);
         }
         if overlay.is_none() && quads.is_some() && self.last_quads == quads {
@@ -622,7 +692,9 @@ impl Presenter {
             .plane(slot)
             .damage
             .update(scene, &[], reblurred, |image| {
-                banners.is_animated(image) || self.gpu.videos.updated(image)
+                banners.is_animated(image)
+                    || self.gpu.effects.is_animated(image)
+                    || self.gpu.videos.updated(image)
             });
         for region in self.layers.plane(slot).regions(regions, visible) {
             if region.area() <= 0. {
