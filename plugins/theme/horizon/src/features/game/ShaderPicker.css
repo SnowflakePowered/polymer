@@ -1,10 +1,15 @@
 @layer horizon {
 .horizon-shader-panel { display: flex; min-height: 0; flex-direction: column; gap: .25rem; }
 .horizon-shader-heading { margin: 0 0 .75rem; font-size: 1.35rem; font-weight: 400; }
-.horizon-shader-results { display: flex; max-height: 45vh; flex-direction: column; gap: .25rem; margin-top: .5rem; overflow-y: auto; scrollbar-width: none; }
+.horizon-shader-browser { position: fixed; inset: 0; z-index: var(--hz-overlay-layer); display: flex; flex-direction: column; padding: 0 4vw; background: var(--hz-surface); color: var(--hz-text); }
+.horizon-shader-browser header { display: flex; flex: none; align-items: center; gap: 1rem; min-height: 4.5rem; border-bottom: 1px solid var(--hz-divider); }
+.horizon-shader-browser h2 { margin: 0; font-size: var(--hz-title); font-weight: 400; }
+.horizon-shader-browser .hz-field { flex: none; margin: 1rem 0 .5rem; grid-template-columns: auto minmax(0, 1fr); }
+.horizon-shader-results { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: .25rem; margin-top: .5rem; overflow-y: auto; scrollbar-width: none; }
 .horizon-shader-results .hz-description { margin: .75rem 1rem; }
 .horizon-shader-result { display: flex; min-height: 3.25rem; flex: none; flex-direction: column; align-items: flex-start; justify-content: center; gap: .15rem; padding: .5rem 1rem; border: 0; border-radius: 0; color: var(--hz-text); background: transparent; font: inherit; text-align: left; cursor: pointer; }
-.horizon-shader-result:hover { background: var(--hz-panel); }
+.horizon-shader-result:hover, .horizon-shader-result:focus, .horizon-shader-result[data-focus-ring] { background: var(--hz-panel); }
+.horizon-shader-result > * { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .horizon-shader-result small { color: var(--hz-muted); font-size: .8em; }
 .horizon-shader-result[aria-current="true"] { box-shadow: inset 4px 0 var(--hz-brand); }
 }
