@@ -31,7 +31,7 @@ export function SaveProfileStrip(props: {
     setBusy(true);
     setError("");
     try {
-      await props.onCreate(await SaveProfiles.create(props.platform, label));
+      await props.onCreate(await SaveProfiles.create(props.platform, label, props.value?.volumes[0]));
       setButton(undefined);
       requestAnimationFrame(() => row?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
     } catch (reason) {

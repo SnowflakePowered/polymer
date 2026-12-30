@@ -59,14 +59,20 @@ function createSaveProfiles() {
     await reload();
     setProfileId(id);
   };
+  const sources = createMemo(() => [...new Map(all().map(v => [v.platform + ":" + v.kind, v])).values()]);
   const newProfile = (copy?: SaveEntry) => setNaming({
     title: "New profile", label: "", confirm: "Create",
-    platforms: copy ? undefined : [...new Set(all().map(volume => volume.platform))].map(value => ({ value, label: platformName(value) })),
+    platforms: copy ? undefined : sources().map(source => {
+      const mixed = sources().some(v => v.platform === source.platform && v.kind !== source.kind);
+      const suffix = source.kind === "battery" ? " (battery)" : " (memory card)";
+      return { value: source.id, label: platformName(source.platform) + (mixed ? suffix : "") };
+    }),
     submit: (label, value) => run(async () => {
-      const source = copy?.volume ?? editable().find(volume => volume.platform === value);
-      if (!source || source.kind === "battery") {
-        const profile = await BatteryProfile.create(value, label);
-        setPlatform(value);
+      const source = copy?.volume ?? sources().find(v => v.id === value);
+      if (!source) throw new Error("Select a platform.");
+      if (source.kind === "battery") {
+        const profile = await BatteryProfile.create(source.platform, label);
+        setPlatform(source.platform);
         await refresh(profile.id);
         return;
       }
