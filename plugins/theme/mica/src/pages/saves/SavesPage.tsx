@@ -2,7 +2,7 @@ import { For, Show, createEffect, createMemo, createSignal, untrack } from "soli
 import { createResource } from "@polymer-fe/solid/state";
 import type { ConsoleStorageVolume, StorageSave } from "@polymer-fe/frontend";
 import { formatBytes } from "@polymer-fe/frontend/format";
-import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
+import { BatteryProfile, type SaveVolume, SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { useShell } from "../../app/shell";
 import { Button, ConfirmModal, ContextMenu, EmptyState, Field, Icon, Modal, Page, PagedSettings, Tabs, TextField, Throbber, type MenuAction } from "../../ui";
 import { platformName } from "../library/platform";
@@ -14,7 +14,7 @@ const when = (timestamp: string) => {
   const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   return days === 0 ? `Today, ${time}` : days === 1 ? `Yesterday, ${time}` : `${date.toLocaleDateString()}, ${time}`;
 };
-const profileName = (volume?: ConsoleStorageVolume) => volume ? SaveLibrary.profileName(volume) : "Default";
+const profileName = (volume?: SaveVolume | ConsoleStorageVolume) => volume ? SaveLibrary.profileName(volume) : "Default";
 
 function SaveIcon(props: { save: StorageSave }) {
   return <Show when={props.save.icon} fallback={<Icon name="disc" color="#9aa0a8" />}>{icon => <img src={icon()} alt="" />}</Show>;
@@ -71,18 +71,25 @@ function SaveModal(props: { entry: Entry | null; subtitle: string; busy: boolean
   </>}</Show>;
 }
 
-function Saves(props: { platform: string; volumes: ConsoleStorageVolume[]; busy: boolean; run(action: () => Promise<unknown>): Promise<void>; reload(): unknown }) {
+function Saves(props: { platform: string; volumes: SaveVolume[]; busy: boolean; run(action: () => Promise<unknown>): Promise<void>; reload(): unknown }) {
   const [profileId, setProfileId] = createSignal<string | null>(null);
   const [open, setOpen] = createSignal<Entry | null>(null);
   const [menu, setMenu] = createSignal<"profile" | "copy" | "deleteProfile" | "deleteSave" | null>(null);
   const [naming, setNaming] = createSignal<Naming | null>(null);
   const profiles = () => props.volumes.filter(volume => volume.kind !== "battery");
-  const batteries = () => props.volumes.filter(volume => volume.kind === "battery");
-  const profile = () => profiles().find(volume => volume.id === profileId()) ?? profiles()[0];
-  const [saves, { refetch }] = createResource<Entry[], ConsoleStorageVolume | ConsoleStorageVolume[]>(() => profile() ?? batteries(), source => SaveLibrary.entries(Array.isArray(source) ? source : [source]));
+  const selected = () => props.volumes.find(volume => volume.id === profileId()) ?? props.volumes.find(v => v.kind === "battery" && v.active) ?? props.volumes[0];
+  const profile = () => profiles().find(volume => volume.id === selected()?.id);
+  const [saves, { refetch }] = createResource(selected, source => SaveLibrary.entries([source]));
+  const select = (id: string) => props.run(async () => {
+    const volume = props.volumes.find(item => item.id === id);
+    if (volume?.kind === "battery") await BatteryProfile.select(volume);
+    setProfileId(id);
+  });
   const refresh = async (next?: string) => { await Promise.resolve(props.reload()); if (next) setProfileId(next); await refetch(); };
   const create = (then?: (volume: ConsoleStorageVolume) => Promise<unknown>) => setNaming({ title: "New profile", label: "", confirm: "Create", submit: label => props.run(async () => {
-    const volume = await SaveLibrary.create(profile()!.kind as "saveRepo" | "memoryCard", props.platform, label);
+    const current = profile();
+    if (!current) return refresh((await BatteryProfile.create(props.platform, label)).id);
+    const volume = await SaveLibrary.create(current.kind, props.platform, label);
     await then?.(volume);
     await refresh(volume.id);
   }) });
@@ -98,9 +105,10 @@ function Saves(props: { platform: string; volumes: ConsoleStorageVolume[]; busy:
   ];
   const describe = (entry: Entry) => [entry.save.description, formatBytes(entry.save.byteLength), when(entry.save.modified), `${entry.save.versions} checkpoint${entry.save.versions === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   return <div class="mc-saves" data-saves-platform={props.platform}>
-    <Show when={profiles().length > 1}><Tabs tabs={profiles().map(volume => ({ id: volume.id, title: profileName(volume) }))} active={profile()!.id} onChange={setProfileId} /></Show>
+    <Show when={props.volumes.length > 1}><Tabs tabs={props.volumes.map(volume => ({ id: volume.id, title: profileName(volume) }))} active={selected().id} onChange={select} /></Show>
+    <Show when={selected()?.kind === "battery"}><div class="mc-actions"><Button onClick={() => create()}>New profile</Button><span>Playing as {profileName(selected())}</span></div></Show>
     <Show when={profile()}><div class="mc-actions"><Button onClick={() => setMenu("profile")}>{profileName(profile())} · Profile options</Button></div></Show>
-    <Show when={saves()} fallback={<Throbber />}>{list => <Show when={list().length} fallback={<EmptyState title="No saves" body={profile() ? `${profileName(profile())} has no saves yet.` : "Saves appear here after you play a game."} />}>
+    <Show when={!saves.loading && saves()} fallback={<Throbber />}>{list => <Show when={list().length} fallback={<EmptyState title="No saves" body={`${profileName(selected())} has no saves yet.`} />}>
       <For each={list()}>{entry => <Field label={entry.save.title} description={describe(entry)} icon={<SaveIcon save={entry.save} />} onActivate={() => setOpen(entry)} />}</For>
     </Show>}</Show>
     <SaveModal entry={menu() === "copy" || menu() === "deleteSave" ? null : open()} busy={props.busy} canCopy={!!profile() && open()?.volume.kind !== "battery"}

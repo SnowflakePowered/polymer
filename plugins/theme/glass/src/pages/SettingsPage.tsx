@@ -7,6 +7,7 @@ import { emulatorName } from "@polymer-fe/frontend/emulators";
 import { platformName, useShell } from "../app/shell";
 import { ACCENT, Alert, Button, Toggle, Dropdown, Glass, Icon, Row, Sheet, TrafficLights, dragArea, type IconName } from "../ui/controls";
 import { ControlsPane } from "./controls/ControlsPane";
+import { SavesPage } from "./SavesPage";
 import { StoragePage } from "./StoragePage";
 import { OrderSheet } from "./controls/OrderSheet";
 import wood from "../assets/openemu/wood.webp";
@@ -86,6 +87,7 @@ const TABS: { id: string; title: string; icon: IconName; content: () => JSX.Elem
   { id: "library", title: "Library", icon: "folder", content: () => <Library /> },
   { id: "cores", title: "Cores", icon: "extension", content: () => <Cores /> },
   { id: "firmware", title: "Firmware", icon: "key", content: () => <SystemFiles /> },
+  { id: "saves", title: "Saves", icon: "save", content: () => <SavesPage /> },
   { id: "storage", title: "Storage", icon: "storage", content: () => <StoragePage /> },
   { id: "controls", title: "Controls", icon: "gamepad", content: () => <Controls /> },
   { id: "appearance", title: "Appearance", icon: "palette", content: () => <Appearance /> },

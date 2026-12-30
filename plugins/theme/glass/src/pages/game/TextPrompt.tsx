@@ -24,7 +24,7 @@ const LAYOUT: KeyboardLayout = {
 };
 const CONTROLS: Partial<Record<ActionName, KeyCommand>> = { back: "cancel", details: "backspace", option: "space", previous: "left", next: "right", confirm: "submit" };
 
-function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
+export function Keyboard(props: { request: TextInputRequest; onFinish(result: EntryResult, text: string): void }) {
   let root!: HTMLDivElement;
   const { entry, state, finish, press, systemKeyboard, field } = useTextEntry(
     () => props.request,

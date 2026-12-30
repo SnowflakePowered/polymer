@@ -1,5 +1,6 @@
 import { PauseRegistry } from "./pause";
 import type { AchievementSession, AchievementUnlock, ConfigurationApi, ConfigurationSelection, EmulatorApi, EmulatorNotReady, GameActive, Job, JobsApi, LaunchInstance, LaunchOptions, LaunchRequest, LibraryApi, PackageConfiguration } from "./polymer";
+import { BatteryProfile } from "./saves";
 
 export const DUAL_SCREEN_PLATFORMS = ["NINTENDO_3DS", "NINTENDO_N3DS"];
 export const POINTER_PLATFORMS = ["NINTENDO_WII", "NINTENDO_WIIU"];
@@ -120,6 +121,8 @@ export class GameLauncher {
   async launch(launchableId: string, game: PackageConfiguration, storage?: ConfigurationSelection["storage"]): Promise<LaunchRequest> {
     const emulator = game.candidates.find(item => item.id === game.selectedEmulator) || game.candidates[0];
     if (!emulator) throw new Error(`No emulator is available for ${game.name}`);
+    const batteryProfile = storage?.battery ? undefined : await BatteryProfile.selection(game.platform);
+    if (batteryProfile) storage = { ...storage, batteryProfile };
     const selection: ConfigurationSelection = {
       emulator: emulator.id,
       ...(storage && { storage }),

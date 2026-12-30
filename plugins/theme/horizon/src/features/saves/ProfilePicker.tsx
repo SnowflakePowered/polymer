@@ -1,31 +1,29 @@
 import { For, Show, createEffect, createSignal, untrack } from "solid-js";
-import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
+import type { SaveVolume } from "@polymer-fe/frontend/saves";
 import { platformName } from "@polymer-fe/frontend/platform";
 import { SaveLibrary } from "@polymer-fe/frontend/saves";
 import { ActionHints, Button, DialogParts, OverlayPortal, Spinner, useNavigation } from "../../ui";
 import "./ProfilePicker.css";
 
 const colors = ["#c83a4b", "#276ec3", "#158555", "#b5660c", "#8541ac", "#097e86", "#b92d6a", "#705348"];
-export const profileName = (volume: ConsoleStorageVolume) => SaveLibrary.profileName(volume);
+export const profileName = (volume: Parameters<typeof SaveLibrary.profileName>[0]) => SaveLibrary.profileName(volume);
 
 export class SaveProfile {
-  readonly volumes: ConsoleStorageVolume[] = [];
+  readonly volumes: SaveVolume[] = [];
 
   constructor(readonly name: string) {}
 
-  static list(volumes: ConsoleStorageVolume[]) {
+  static list(volumes: SaveVolume[]) {
     const profiles: SaveProfile[] = [];
     const named = new Map<string, SaveProfile>();
     for (const volume of volumes) {
       const name = profileName(volume);
-      const battery = volume.kind === "battery";
-      const key = battery ? "" : name;
-      let profile = named.get(key);
+      let profile = named.get(name);
       if (!profile) {
         profile = new SaveProfile(name);
-        named.set(key, profile);
+        named.set(name, profile);
         profiles.push(profile);
-      } else if (!battery && profile.volumes.some(item => item.platform === volume.platform)) {
+      } else if (volume.kind !== "battery" && profile.volumes.some(item => item.kind !== "battery" && item.platform === volume.platform)) {
         profile = new SaveProfile(`${name} · ${platformName(volume.platform)}`);
         profiles.push(profile);
       }
@@ -53,7 +51,7 @@ export function ProfilePicker(props: {
     setFocused(profile);
     queueMicrotask(() => initial()?.focus());
   }, { defer: true });
-  const options = () => focused()?.volumes[0].kind !== "battery" && focused();
+  const options = () => focused()?.volumes.some(item => item.kind !== "battery") && focused();
   const hints = () => [
     ...props.canAdd && navigation.origin() === "controller" ? [{ action: "confirm" as const, label: "Add profile" }] : [],
     ...options() ? [{ action: "details" as const, label: "Options" }] : [],

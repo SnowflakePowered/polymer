@@ -1,7 +1,6 @@
-import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
-import { SaveLibrary } from "@polymer-fe/frontend/saves";
+import { BatteryProfile, SaveLibrary, type SaveVolume } from "@polymer-fe/frontend/saves";
 
-export type Profile = { name: string; volumes: ConsoleStorageVolume[] };
+export type Profile = { name: string; volumes: SaveVolume[] };
 
 const devices: Record<string, string> = {
   NINTENDO_3DS: "ctrnand", NINTENDO_N3DS: "ctrnand", NINTENDO_WII: "nand", NINTENDO_WIIU: "mlc",
@@ -19,28 +18,36 @@ export class SaveProfiles {
 
   static async create(platform: string, name: string) {
     const storage = window.Polymer.consolestorage.Storage;
-    const volumes = await storage.list();
+    if (!devices[platform]) {
+      const profile = await BatteryProfile.create(platform, name);
+      return { volumes: await SaveLibrary.volumes(platform), id: profile.id };
+    }
+    const volumes = await SaveLibrary.volumes();
     const profiles = SaveProfiles.choices(volumes, platform);
     if ((!profiles.length && name.toLowerCase() === "default") || profiles.some(profile => profile.name.toLowerCase() === name.toLowerCase())) {
       throw new Error("A profile with this name already exists.");
     }
     const kind = await storage.supports("memoryCard", platform) ? "memoryCard" : "saveRepo";
-    if (kind === "saveRepo" && !volumes.some(volume => volume.platform === platform && volume.kind === "nand")) {
+    if (kind === "saveRepo" && !(await storage.list()).some(volume => volume.platform === platform && volume.kind === "nand")) {
       await SaveLibrary.create("nand", platform, `${window.Polymer.machine(platform)?.name ?? platform} NAND`);
     }
-    if (!profiles.length) volumes.push(await SaveLibrary.create(kind, platform, "Default"));
+    if (!profiles.length) await SaveLibrary.create(kind, platform, "Default");
     const profile = await SaveLibrary.create(kind, platform, name);
-    volumes.push(profile);
-    return { volumes: volumes.filter(volume => volume.kind !== "nand"), id: profile.id };
+    return { volumes: await SaveLibrary.volumes(), id: profile.id };
   }
 
-  static choices(volumes: ConsoleStorageVolume[], platform: string): Profile[] {
-    return volumes.filter(volume => volume.platform === platform && (volume.kind === "memoryCard" || volume.kind === "saveRepo"))
+  static choices(volumes: SaveVolume[], platform: string): Profile[] {
+    return volumes.filter(volume => volume.platform === platform)
       .map(volume => ({ name: SaveLibrary.profileName(volume), volumes: [volume] }));
   }
 
   async forGame(launchableId: string, platform: string) {
-    if (!SaveProfiles.supports(platform)) return;
+    if (!SaveProfiles.supports(platform)) {
+      if (!await window.Polymer.consolestorage.Storage.supports("battery", platform)) return;
+      const volumes = await SaveLibrary.volumes(platform);
+      const options = SaveProfiles.choices(volumes, platform);
+      return { launchableId, options, id: volumes.find(v => v.platform === platform && v.kind === "battery" && v.active && v.label !== "Default")?.id ?? null };
+    }
     const [volumes, id] = await Promise.all([SaveLibrary.volumes(), this.selected(launchableId)]);
     const options = SaveProfiles.choices(volumes, platform);
     if (!options.length) options.push({ name: "Default", volumes: [] });

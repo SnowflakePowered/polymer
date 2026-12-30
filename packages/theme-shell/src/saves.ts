@@ -1,17 +1,18 @@
 import type { ConsoleStorageVolume, StorageSave, StorageSaveCommit } from "@polymer-fe/frontend";
 import { formatBytes } from "@polymer-fe/frontend/format";
 import { platformName } from "@polymer-fe/frontend/platform";
-import { SaveLibrary, SAVE_OPERATIONS } from "@polymer-fe/frontend/saves";
+import { BatteryProfile, type SaveVolume, SaveLibrary, SAVE_OPERATIONS } from "@polymer-fe/frontend/saves";
 import type { MenuEntry, MenuPage } from "./menu";
 
 
 export type SaveHost = Readonly<{
   refresh(): void;
+  name(submit: (name: string) => void): void;
   failed(title: string, error: unknown): void;
 }>;
 
 export class SaveMenu {
-  private volumes: ConsoleStorageVolume[] | null = null;
+  private volumes: SaveVolume[] | null = null;
   private saves = new Map<string, StorageSave[]>();
   private history = new Map<string, StorageSaveCommit[]>();
 
@@ -70,7 +71,7 @@ export class SaveMenu {
       },
       get entries(): MenuEntry[] {
         if (!current()) return [];
-        const targets = volume.kind === "battery" ? [] : (menu.volumes ?? []).filter(other => other.platform === volume.platform && other.kind === volume.kind && other.id !== volume.id);
+        const targets = volume.kind === "battery" ? [] : (menu.volumes ?? []).filter(other => other.kind !== "battery").filter(other => other.platform === volume.platform && other.kind === volume.kind && other.id !== volume.id);
         return [
           { kind: "submenu", label: "Restore checkpoint", open: () => menu.checkpointPage(volume, save) },
           ...targets.map((target): MenuEntry => ({ kind: "action", label: `Copy to ${SaveLibrary.profileName(target)}`, run: () => void menu.run("Copy save", () => volume.saves.copyTo(save.id, target).then(() => menu.load(target))) })),
@@ -95,12 +96,44 @@ export class SaveMenu {
     };
   }
 
+  private batteryPage(volume: BatteryProfile, volumes: SaveVolume[]): MenuPage {
+    const menu = this;
+    void menu.run("Select profile", async () => {
+      await BatteryProfile.select(volume);
+      for (const item of volumes) if (item.kind === "battery") item.active = item === volume;
+    });
+    for (const member of volume.members) menu.load(member);
+    return {
+      title: volume.label,
+      get text() {
+        if (volume.members.some(member => !menu.saves.has(member.id))) return "Loading…";
+        return volume.members.some(member => menu.saves.get(member.id)?.length) ? undefined : "No saves yet.";
+      },
+      get entries(): MenuEntry[] {
+        return volume.members.flatMap(member => (menu.saves.get(member.id) ?? []).map((save): MenuEntry => ({
+          kind: "submenu", label: save.title, open: () => menu.savePage(member, save),
+        })));
+      },
+    };
+  }
+
   private platformPage(platform: string): MenuPage {
     const menu = this;
     return {
       title: platformName(platform), detail: true,
       get entries(): MenuEntry[] {
-        return (menu.volumes ?? []).filter(volume => volume.platform === platform).map((volume): MenuEntry => ({ kind: "submenu", label: SaveLibrary.profileName(volume), open: () => menu.volumePage(volume) }));
+        const volumes = (menu.volumes ?? []).filter(volume => volume.platform === platform);
+        const entries = volumes.map((volume): MenuEntry => {
+          if (volume.kind !== "battery") return { kind: "submenu", label: SaveLibrary.profileName(volume), open: () => menu.volumePage(volume) };
+          return { kind: "submenu", label: volume.label + (volume.active ? " · Active" : ""), open: () => menu.batteryPage(volume, volumes) };
+        });
+        if (volumes.some(v => v.kind === "battery")) entries.push({ kind: "action", label: "Add profile", run: () => menu.host.name(name => {
+          void menu.run("New profile", async () => {
+            await BatteryProfile.create(platform, name);
+            menu.volumes = await SaveLibrary.volumes();
+          });
+        }) });
+        return entries;
       },
     };
   }
