@@ -16,9 +16,9 @@ export class SaveProfiles {
     return !!devices[platform];
   }
 
-  static async create(platform: string, name: string) {
+  static async create(platform: string, name: string, source?: SaveVolume) {
     const storage = window.Polymer.consolestorage.Storage;
-    if (!devices[platform]) {
+    if (source?.kind === "battery" || !devices[platform]) {
       const profile = await BatteryProfile.create(platform, name);
       return { volumes: await SaveLibrary.volumes(platform), id: profile.id };
     }
@@ -37,8 +37,12 @@ export class SaveProfiles {
   }
 
   static choices(volumes: SaveVolume[], platform: string): Profile[] {
-    return volumes.filter(volume => volume.platform === platform)
-      .map(volume => ({ name: SaveLibrary.profileName(volume), volumes: [volume] }));
+    const matches = volumes.filter(volume => volume.platform === platform);
+    const mixed = matches.some(v => v.kind === "battery") && matches.some(v => v.kind !== "battery");
+    return matches.map(volume => ({
+      name: SaveLibrary.profileName(volume) + (mixed && volume.kind === "battery" ? " (battery)" : ""),
+      volumes: [volume],
+    }));
   }
 
   async forGame(launchableId: string, platform: string) {
@@ -51,7 +55,8 @@ export class SaveProfiles {
     const [volumes, id] = await Promise.all([SaveLibrary.volumes(), this.selected(launchableId)]);
     const options = SaveProfiles.choices(volumes, platform);
     if (!options.length) options.push({ name: "Default", volumes: [] });
-    return { launchableId, options, id };
+    const battery = volumes.find(v => v.platform === platform && v.kind === "battery" && v.active && v.label !== "Default");
+    return { launchableId, options, id: battery?.id ?? id };
   }
 
   private async selected(launchableId: string) {
