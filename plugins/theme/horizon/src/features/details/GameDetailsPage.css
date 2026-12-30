@@ -5,10 +5,6 @@
 .horizon-details-header { display: flex; flex: none; min-width: 0; align-items: center; gap: 1rem; min-height: 5rem; border-bottom: 1px solid var(--hz-divider); }
 .horizon-details-title { flex: none; white-space: nowrap; margin: 0; font-size: var(--hz-title); font-weight: 400; }
 .horizon-details-header p { flex: 1 1 0; min-width: 0; margin: 0 0 0 auto; text-align: right; overflow-wrap: anywhere; color: var(--hz-muted); font-size: .85em; }
-.horizon-details-footer { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--hz-divider); }
-.horizon-details-footer .hz-hints { margin-left: auto; height: auto; padding: 0; border: 0; }
-.horizon-details-footer > span { display: inline-flex; align-items: center; gap: .5rem; }
-.horizon-details-start { margin-right: auto; }
 .horizon-details-missing { display: grid; height: 100%; place-items: center; background: var(--hz-surface); }
 @media (max-width: 700px) { .horizon-details-shell { padding: .5rem; } .hz-dialog.horizon-details-page { padding: 0 1rem; } .horizon-details-header p span { display: none; } }
 }

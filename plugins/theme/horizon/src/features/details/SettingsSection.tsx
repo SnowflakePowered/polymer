@@ -11,7 +11,6 @@ import "./SettingsSection.css";
 
 export function SettingsSection(props: {
   game: PackageConfiguration;
-  onDown(): void;
   emulator: EmulatorConfiguration;
   selectEmulator(value: string | null): void;
   updateEmulator(change: (emulator: EmulatorConfiguration) => void): void;
@@ -30,7 +29,7 @@ export function SettingsSection(props: {
   const active = () => categories().find((category) => category.key === selected()) || categories()[0];
   const group = () => props.emulator.configuration?.groups.find((item) => `configuration:${item.key}` === active().key);
 
-  return <SettingsLayout label="Game settings categories" value={active().key} items={categories().map(item => ({ value: item.key, label: item.title }))} onValueChange={setSelected} onDown={props.onDown}>
+  return <SettingsLayout label="Game settings categories" value={active().key} items={categories().map(item => ({ value: item.key, label: item.title }))} onValueChange={setSelected}>
     <h2>{active().title}</h2>
     <Show when={active().key === "emulation"}>
       <SettingRow>
