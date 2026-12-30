@@ -1,3 +1,4 @@
+import { Marquee } from "../../render/marquee";
 import { Color } from "@polymer-fe/theme-shell/color";
 import { ThemeFiles } from "../../theme/files";
 import type { ThemeElement } from "../../theme/model";
@@ -58,6 +59,7 @@ export class EsdeImage extends ImageComponent implements Updatable {
     this.opaque = Number(this.tint.style.opacity || 1);
     this.tint.style.opacity = String(this.opaque * this.faded);
     this.tint.style.filter = this.filter();
+    this.texture.style.filter = "";
     const timing = { "data-animation-speed": "speed", "data-animation-direction": "direction", "data-animation-iterations": "iterationCount" };
     for (const node of [this.tint, this.texture]) {
       for (const [attribute, property] of Object.entries(timing)) {
@@ -69,91 +71,9 @@ export class EsdeImage extends ImageComponent implements Updatable {
   }
 }
 
-export class EsdeMarquee {
-  private readonly inner = document.createElement("span");
-  private readonly label = document.createElement("span");
-  private readonly copy = document.createElement("span");
-  private readonly reference = document.createElement("span");
-  private observer: ResizeObserver | null = null;
-  private host: HTMLElement | null = null;
-  private key = "";
-  private text = "";
-  private frame = 0;
-  private cycle = 0;
-
-  get scrolling() {
-    return this.cycle > 0;
-  }
-
-  show(host: HTMLElement, text: string, speed: number, delay: number, gap: number) {
-    const key = JSON.stringify([text, speed, delay, gap]);
-    if (host === this.host && key === this.key) {
-      if (this.inner.parentNode !== host) {
-        host.textContent = "";
-        host.appendChild(this.inner);
-      }
-      return;
-    }
-    this.stop();
-    this.host = host;
-    this.key = key;
-    this.text = text;
-    const column = host.style.flexDirection === "column";
-    this.inner.style.cssText = `display:inline-block;flex:none;white-space:pre${column ? ";align-self:flex-start" : ""}`;
-    this.label.style.display = "inline-block";
-    this.label.textContent = text;
-    this.reference.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
-    this.reference.textContent = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    this.inner.replaceChildren(this.label, this.reference);
-    host.textContent = "";
-    host.appendChild(this.inner);
-    let started = 0, rate = 0;
-    const alignment = host.style.justifyContent;
-    const tick = (now: number) => {
-      if (this.inner.parentNode !== host) return this.stop();
-      const local = (now - started) % this.cycle;
-      this.inner.style.transform = `translateX(${local < delay ? 0 : -(local - delay) * rate / 1000}px)`;
-      this.frame = requestAnimationFrame(tick);
-    };
-    const measure = () => {
-      if (this.inner.parentNode !== host) return this.stop();
-      const width = this.label.offsetWidth, size = this.reference.offsetWidth;
-      const scroll = width > host.clientWidth && size > 0 && speed > 0;
-      cancelAnimationFrame(this.frame);
-      this.cycle = 0;
-      this.inner.style.transform = "";
-      if (column) this.inner.style.alignSelf = scroll ? "flex-start" : "";
-      else host.style.justifyContent = scroll ? "flex-start" : alignment;
-      if (!scroll) return this.copy.remove();
-      rate = size * 0.247 * speed;
-      const spacing = size * 0.247 * gap;
-      this.copy.style.cssText = `display:inline-block;padding-left:${spacing}px`;
-      this.copy.textContent = text;
-      this.inner.appendChild(this.copy);
-      this.cycle = delay + (width + spacing) / rate * 1000;
-      started = performance.now();
-      this.frame = requestAnimationFrame(tick);
-    };
-    this.observer = new ResizeObserver(measure);
-    for (const node of [host, this.label, this.reference]) this.observer.observe(node);
-    this.frame = requestAnimationFrame(measure);
-  }
-
-  stop() {
-    cancelAnimationFrame(this.frame);
-    this.observer?.disconnect();
-    this.observer = null;
-    if (this.host && this.inner.parentNode === this.host) this.host.textContent = this.text;
-    this.host = null;
-    this.key = "";
-    this.cycle = 0;
-    this.inner.style.transform = "";
-  }
-}
-
 export class EsdeVideo extends EsdeImage {
-  private readonly frame = document.createElement("div");
-  private readonly video = document.createElement("video");
+  protected readonly frame = document.createElement("div");
+  protected readonly video = document.createElement("video");
   private paths: readonly string[] = [];
   private clip = "";
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -164,9 +84,7 @@ export class EsdeVideo extends EsdeImage {
 
   applyTheme(element: ThemeElement) {
     super.applyTheme(element);
-    this.paths = [element.string("path"), element.string("default")].map(path => path && ThemeFiles.url(path));
-    this.set("path", "");
-    this.set("default", element.string("defaultImage"));
+    this.configure(element);
     this.frame.style.cssText = "position:absolute;overflow:hidden;display:none";
     this.video.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%";
     this.video.addEventListener("loadedmetadata", () => this.invalidate());
@@ -176,13 +94,23 @@ export class EsdeVideo extends EsdeImage {
     this.node.appendChild(this.frame);
   }
 
+  protected configure(element: ThemeElement) {
+    this.paths = [element.string("path"), element.string("default")].map(path => path && ThemeFiles.url(path));
+    this.set("path", "");
+    this.set("default", element.string("defaultImage"));
+  }
+
   update(data: EsdeData) {
     super.update(data);
     const [fixed, fallback] = this.paths;
     const source = fixed || EsdeMedia.url(EsdeMedia.game(data, this), "video") || fallback;
+    this.playClip(source);
+  }
+
+  protected playClip(source: string) {
     if (source === this.clip) return;
-    this.clip = source;
     this.reset();
+    this.clip = source;
     this.schedule();
   }
 
@@ -225,7 +153,7 @@ export class EsdeVideo extends EsdeImage {
     }
   }
 
-  private fade() {
+  protected fade() {
     if (this.frame.style.display === "") return;
     this.frame.style.display = "";
     const duration = this.number("fadeInTime", 1) * 1000, started = performance.now();
@@ -237,7 +165,7 @@ export class EsdeVideo extends EsdeImage {
     step(started);
   }
 
-  private ended() {
+  protected ended() {
     if (++this.iterations < this.number("iterationCount", 0)) return void this.video.play().catch(() => undefined);
     const done = this.string("onIterationsDone", "nothing");
     if (done === "nothing") return;
@@ -245,11 +173,12 @@ export class EsdeVideo extends EsdeImage {
     if (done === "defaultImage") this.set("path", "");
   }
 
-  private reset() {
+  protected reset() {
     clearTimeout(this.timer);
     cancelAnimationFrame(this.fading);
     this.frame.style.display = "none";
     this.video.removeAttribute("src");
+    this.clip = "";
   }
 
   stop(restore: boolean) {
@@ -281,10 +210,14 @@ export class EsdeVideo extends EsdeImage {
 }
 
 export class EsdeText extends TextComponent implements Updatable {
+  fontSize() {
+    return this.number("fontSize", 0.035) * Math.min(this.screen.width, this.screen.height);
+  }
+
   private scroller: ReturnType<typeof setTimeout> | undefined;
   private labelObserver?: ResizeObserver;
   private offset = 0;
-  private readonly marquee = new EsdeMarquee();
+  private readonly marquee = new Marquee();
 
   static letterCase(text: string, mode: string) {
     if (mode === "uppercase") return text.toUpperCase();

@@ -1,8 +1,9 @@
+import { ImageGridComponent } from "../render/grid";
 import type { GameData, SystemData } from "../data/library";
 import { Binder, GlobalBinding } from "../render/binding";
 import type { Screen } from "../render/component";
 import type { HelpPrompt } from "../render/help";
-import { ImageGridComponent, type ListComponent } from "../render/lists";
+import { type ListComponent } from "../render/lists";
 import { View } from "./view";
 
 const labels: Readonly<Record<string, string>> = {
@@ -15,7 +16,7 @@ const textFields: Readonly<Record<string, string>> = {
   md_developer: "developer", md_publisher: "publisher", md_genre: "genre", md_players: "players", md_description: "desc", md_name: "name",
 };
 
-const builtins = new Set(["background", "gamelist", "gamegrid", "logo", "help"]);
+const builtins = new Set(["background", "gamelist", "gamegrid", "gamecarousel", "logo", "help"]);
 
 export class GamelistView extends View {
   private list: ListComponent | null = null;
@@ -30,9 +31,13 @@ export class GamelistView extends View {
     const hasLogo = !!view.element("logo")?.string("path");
     this.build(view, (name, element) => element.extra > 0 || builtins.has(name)
       || (name === "logoText" && !hasLogo) || (name.startsWith("md_") && element.has("pos")), theme.view("screen"));
+    const description = this.components.get("md_description");
+    if (description && !description.get("autoScroll")) description.set("autoScroll", "vertical");
+    const title = this.components.get("md_name");
+    if (title && title.get("singleLineScroll") === undefined && !title.get("autoScroll")) title.set("singleLineScroll", true);
     for (const [name, label] of Object.entries(labels)) this.components.get(name)?.set("text", label);
     this.components.get("logoText")?.set("text", system.fullName);
-    this.list = (this.components.get("gamegrid") ?? this.components.get("gamelist")) as ListComponent | undefined ?? null;
+    this.list = (this.components.get("gamegrid") ?? this.components.get("gamecarousel") ?? this.components.get("gamelist")) as ListComponent | undefined ?? null;
     void system.filtered().then(games => {
       this.games = games;
       this.list?.setEntries(games.map(game => ({ name: game.game.title, folder: false, binder: this.binder(game), load: () => game.load() })), cursor);
@@ -45,7 +50,7 @@ export class GamelistView extends View {
   }
 
   protected prompts(): readonly HelpPrompt[] {
-    return [[this.list instanceof ImageGridComponent ? "up/down/left/right" : "up/down", "choose"], ["a", "launch"], ["b", "back"], ["y", "favorite"], ["x", "search"], ["start", "menu"]];
+    return [[this.list instanceof ImageGridComponent ? "up/down/left/right" : this.list?.vertical === false ? "left/right" : "up/down", "choose"], ["a", "launch"], ["b", "back"], ["y", "favorite"], ["x", "search"], ["start", "menu"]];
   }
 
   private binder(game: GameData) {
@@ -67,7 +72,10 @@ export class GamelistView extends View {
     set("md_image", "path", media("image"));
     set("md_thumbnail", "path", media("thumbnail"));
     set("md_marquee", "path", media("marquee"));
-    set("md_video", "snapshot", media("image"));
+    for (const key of ["fanart", "titleshot", "screenshot", "boxback", "cartridge"]) set("md_" + key, "path", media(key));
+    const video = this.components.get("md_video");
+    video?.set("snapshot", media(video.string("snapshotSource", "image")));
+    video?.set("clip", media("video"));
     set("md_rating", "value", Number(game.get("rating") ?? 0));
     set("md_releasedate", "value", media("releasedate"));
     set("md_lastplayed", "value", media("lastplayed"));
@@ -81,7 +89,10 @@ export class GamelistView extends View {
   }
 
   refreshed(game: GameData | null) {
-    if (game && game === this.games[this.cursor]) this.apply(game);
+    if (!game) return;
+    const index = this.games.indexOf(game);
+    if (index >= 0) this.list?.refresh(index);
+    if (index === this.cursor) this.apply(game);
   }
 
   handle(action: string, direction?: string) {

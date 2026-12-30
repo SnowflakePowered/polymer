@@ -63,10 +63,23 @@ export class GlslEffect {
   private static load(url: string) {
     let program = GlslEffect.programs.get(url);
     if (program) return program;
-    program = fetch(url).then(response => {
+    const sourceText = url === "identity" ? Promise.resolve(`
+#ifdef VERTEX
+attribute vec2 VertexCoord;
+attribute vec2 TexCoord;
+uniform mat4 MVPMatrix;
+varying vec2 uv;
+void main() { uv = TexCoord; gl_Position = MVPMatrix * vec4(VertexCoord, 0., 1.); }
+#else
+precision mediump float;
+varying vec2 uv;
+uniform sampler2D source;
+void main() { gl_FragColor = texture2D(source, uv); }
+#endif`) : fetch(url).then(response => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.text();
-    }).then(async source => {
+    });
+    program = sourceText.then(async source => {
       const version = source.match(/^\s*#version[^\n]*\n/)?.[0] ?? "";
       const body = source.slice(version.length);
       const module = window.Polymer.glsl.createShaderModule({ label: url, vertex: `${version}#define VERTEX\n${body}`, fragment: `${version}${FRAGMENT}${body}${EPILOGUE}` });
@@ -103,7 +116,7 @@ export class GlslEffect {
     });
   }
 
-  draw(frame: GlslFrame) {
+  draw(frame: GlslFrame, input?: HTMLElement) {
     const { shader, program } = this;
     if (!shader || !program) return;
     const { width, height } = frame;
@@ -117,7 +130,8 @@ export class GlslEffect {
     }
     for (const [name, type] of program.uniforms) {
       const builtin = BUILTIN[(ALIASES[name] ?? name) as keyof typeof BUILTIN];
-      if (builtin) shader.setUniform(name, builtin(frame));
+      if (type === "sampler2D" && input) shader.setSampler(name, input);
+      else if (builtin) shader.setUniform(name, builtin(frame));
       else if (type !== "sampler2D") shader.setUniform(name, GlslEffect.parameter(type, frame.parameters.get(name)));
     }
   }
@@ -138,7 +152,31 @@ export class GlslEffect {
   }
 
   dispose() {
+    this.path = "";
     this.shader?.detach();
     this.image.remove();
+  }
+}
+
+export class ShaderCapture {
+  private static slots = new Set<number>();
+  private slot = 0;
+  readonly node = document.createElement("div");
+
+  constructor() {
+    while (ShaderCapture.slots.has(this.slot)) this.slot++;
+    ShaderCapture.slots.add(this.slot);
+    this.node.style.cssText = `position:absolute;overflow:hidden;pointer-events:none;top:-20000px;left:${-20000 - this.slot * 8192}px`;
+    document.body.appendChild(this.node);
+  }
+
+  size(width: number, height: number) {
+    this.node.style.width = `${width}px`;
+    this.node.style.height = `${height}px`;
+  }
+
+  dispose() {
+    this.node.remove();
+    ShaderCapture.slots.delete(this.slot);
   }
 }

@@ -1,3 +1,4 @@
+import { Color } from "@polymer-fe/theme-shell/color";
 import type { PropertyValue, Storyboard, ThemeElement } from "../theme/model";
 import { elementProperties } from "../theme/properties";
 import { StoryboardAnimator, type Animatable } from "./animator";
@@ -26,6 +27,7 @@ export class Component implements Animatable {
   protected readonly state = new Map<string, PropertyValue>();
   protected box = { x: 0, y: 0, w: 0, h: 0 };
   protected padding: Rect = [0, 0, 0, 0];
+  private reflection?: HTMLElement;
   private storyboards = new Map<string, Storyboard>();
   private animator: StoryboardAnimator | null = null;
   protected effects: ShaderEffects | null = null;
@@ -163,8 +165,16 @@ export class Component implements Animatable {
     return false;
   }
 
-  hasStoryboard(event: string): boolean {
-    return this.storyboards.has(event) || this.children.some(child => child.hasStoryboard(event));
+  hasStoryboard(event: string, property?: string): boolean {
+    const storyboard = this.storyboards.get(event);
+    if (storyboard && (!property || storyboard.animations.some(animation => animation.property === property))) return true;
+    return this.children.some(child => child.hasStoryboard(event, property));
+  }
+
+  protected deselect() {
+    this.children.forEach(child => child.deselect());
+    this.animator?.stop(true);
+    this.animator = null;
   }
 
   select(event: string): boolean {
@@ -179,7 +189,12 @@ export class Component implements Animatable {
     return true;
   }
 
+  suspend(active: boolean) {
+    this.children.forEach(child => child.suspend(active));
+  }
+
   stop(restore: boolean) {
+    Component.dirty.delete(this);
     this.children.forEach(child => child.stop(restore));
     this.animator?.stop(restore);
     this.animator = null;
@@ -208,11 +223,22 @@ export class Component implements Animatable {
     let w = size ? size[0] * cw : undefined, h = size ? size[1] * ch : undefined;
     if (this.state.has("w")) w = this.number("w", 0) * cw;
     if (this.state.has("h")) h = this.number("h", 0) * ch;
+    if (this.bool("fitImage", false)) {
+      const image = this.parent?.children.find(child => child.type === "image");
+      if (image?.size[0]) {
+        w = image.size[0];
+        h = image.size[1];
+        x = cx + (cw - w) / 2;
+        y = cy + (ch - h) / 2;
+      }
+    }
     const offset = this.pair("offset");
     if (offset) {
       x += offset[0] * this.screen.width;
       y += offset[1] * this.screen.height;
     }
+    x += this.number("offsetX", 0) * this.screen.width;
+    y += this.number("offsetY", 0) * this.screen.height;
     const flow = this.parent?.flow;
     if (flow) {
       [x, y] = [0, 0];
@@ -234,8 +260,43 @@ export class Component implements Animatable {
     }
     this.paint(mw === undefined, mh === undefined);
     const ordered = [...this.children].sort((a, b) => a.zIndex - b.zIndex);
-    if (ordered.some((child, index) => this.node.children[index] !== child.node)) ordered.forEach(child => this.node.appendChild(child.node));
+    this.arrange(ordered);
     ordered.forEach(child => child.layout());
+  }
+
+  protected arrange(ordered: Component[]) {
+    if (ordered.some((child, index) => this.node.children[index] !== child.node)) ordered.forEach(child => this.node.appendChild(child.node));
+  }
+
+  protected paintReflection(source: HTMLElement, height: number, text = "") {
+    const [top, bottom] = this.pair("reflexion") ?? [0, 0];
+    if (!top && !bottom) {
+      this.reflection?.remove();
+      this.reflection = undefined;
+      return;
+    }
+    const mirror = this.reflection ??= document.createElement("div");
+    if (mirror.parentNode !== this.node) this.node.appendChild(mirror);
+    const mask = `linear-gradient(to top, rgba(0,0,0,${top}), rgba(0,0,0,${bottom}))`;
+    mirror.style.cssText = `position:absolute;left:0;top:${height}px;width:100%;height:100%;pointer-events:none;transform:scaleY(-1);mask-image:${mask}`;
+    if (source === this.node) {
+      const label = document.createElement("div");
+      label.style.cssText = source.style.cssText;
+      Object.assign(label.style, { left: "0", top: "0", transform: "none", opacity: "1" });
+      label.textContent = text;
+      mirror.replaceChildren(label);
+    } else mirror.replaceChildren(source.cloneNode(true));
+  }
+
+  fontSize() {
+    const pixels = this.number("fontSize", 0.035) * Math.min(this.screen.width, this.screen.height);
+    return Math.max(1, Math.floor(pixels));
+  }
+
+  protected glow(style: CSSStyleDeclaration) {
+    const [x, y] = this.pair("glowOffset") ?? [0, 0];
+    const radius = this.number("glowSize", 2);
+    style.textShadow = radius && this.state.has("glowColor") ? `${x}px ${y}px ${radius}px ${Color.css(this.number("glowColor", 0))}` : "";
   }
 
   protected transform() {

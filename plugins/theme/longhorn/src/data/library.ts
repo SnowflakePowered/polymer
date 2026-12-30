@@ -6,6 +6,11 @@ import { themeFolders } from "@polymer-fe/theme-shell/systems";
 import { esdeFolders } from "./systems";
 
 const mediaKeys = ["media.boxart.front", "media.boxart.back", "media.boxart.full", "media.logo", "media.background", "media.label.disc", "media.label.cart", "media.screenshot", "media.titlescreen", "media.video"];
+const artwork: Readonly<Record<string, string>> = {
+  image: "media.boxart.front", thumbnail: "media.boxart.front", boxart: "media.boxart.front", boxback: "media.boxart.back",
+  marquee: "media.logo", wheel: "media.logo", video: "media.video", fanart: "media.background", titleshot: "media.titlescreen",
+  screenshot: "media.screenshot", cartridge: "media.label.cart", disc: "media.label.disc", boxartfull: "media.boxart.full",
+};
 const sharedKeys = ["user.favorite", "user.hidden", "play.count", "play.last", "play.time", "play.suspended", "play.suspended.version"];
 const metadataKeys = [...mediaKeys, ...sharedKeys, "meta.description", "meta.publisher", "meta.genre", "meta.releasedate", "meta.developer", "meta.players", "meta.rating"];
 
@@ -42,6 +47,10 @@ export class GameData implements Bindable {
     return Number(this.scalar(key)) || 0;
   }
 
+  get hidden() {
+    return this.scalar("user.hidden") === "true";
+  }
+
   get favorite() {
     return this.scalar("user.favorite") === "true";
   }
@@ -56,7 +65,14 @@ export class GameData implements Bindable {
 
   async refresh() {
     const game = await window.Polymer.library.games.get(this.game.id);
-    if (game) this.game = game;
+    if (!game) return;
+    this.game = game;
+    if (this.loading) {
+      await this.loading;
+      this.media.clear();
+      this.loading = null;
+      await this.load();
+    }
   }
 
   static duration(seconds: number) {
@@ -82,19 +98,18 @@ export class GameData implements Bindable {
   }
 
   get(name: string): Bound {
-    const image = this.media.get("media.boxart.front") ?? "";
-    const marquee = this.media.get("media.logo") ?? "";
+    if (Object.hasOwn(artwork, name)) return this.url(artwork[name]);
     const rating = Number.parseFloat(this.scalar("meta.rating"));
     const values: Record<string, Bound> = {
-      name: this.game.title, image, thumbnail: image, boxart: image, marquee, wheel: marquee,
+      name: this.game.title,
       desc: this.scalar("meta.description"), genre: this.scalar("meta.genre"), publisher: this.scalar("meta.publisher"),
       developer: this.scalar("meta.developer"), players: this.scalar("meta.players"),
       releasedate: GameData.date(this.scalar("meta.releasedate")), rating: Number.isNaN(rating) ? 0 : rating,
       stars: Number.isNaN(rating) ? "" : "★".repeat(Math.round(rating * 5)),
-      favorite: this.favorite, hidden: this.scalar("user.hidden") === "true", kidgame: false,
+      favorite: this.favorite, hidden: this.hidden, kidgame: false,
       playcount: String(this.number("play.count")), lastplayed: GameData.stamp(this.number("play.last")),
       gametime: GameData.duration(this.number("play.time")), folder: false, virtualfolder: false, placeholder: false,
-      video: "", fanart: "", titleshot: "", manual: "", hasManual: false, tags: "", cheevos: false, savestate: this.suspended,
+      manual: "", hasManual: false, tags: "", cheevos: false, savestate: this.suspended,
       gunGame: false, wheelGame: false, directory: "", path: this.path, system: this.system,
     };
     return name in values ? values[name] : null;
@@ -108,6 +123,7 @@ export class SystemData implements Bindable {
   private cached: Theme | null = null;
   private esdeThemes = new Map<string, EsdeTheme>();
   private loaded: Promise<GameData[]> | null = null;
+  private stats = { played: 0, gamesPlayed: 0, gameTime: "", lastPlayedDateTime: "", hidden: 0, mostPlayed: "", lastPlayedDate: "" };
   favorites = 0;
   filter = "";
 
@@ -128,7 +144,7 @@ export class SystemData implements Bindable {
   private variables(screen: { width: number; height: number }): Record<string, string> {
     const ratio = Theme.ratio(screen.width, screen.height);
     return {
-      "global.help": "true", "global.clock": "false", "global.architecture": this.settings.arch, "global.cheevos": "false",
+      "global.help": "true", "global.clock": "true", "global.architecture": this.settings.arch, "global.cheevos": "false",
       "global.netplay": "false", "screen.width": String(screen.width), "screen.height": String(screen.height),
       "screen.ratio": ratio, "screen.vertical": String(screen.height > screen.width), "system.cheevos": "false",
       "system.netplay": "false", "system.savestates": "true", "system.sortedBy": this.spec?.manufacturer ?? "",
@@ -167,9 +183,49 @@ export class SystemData implements Bindable {
   }
 
   games() {
-    this.loaded ??= window.Polymer.library.games.list({ platforms: [this.platform], sort: "title", limit: 5000, metadataKeys })
-      .then(result => result.games.map(game => new GameData(game, this)).sort((a, b) => Number(b.favorite) - Number(a.favorite)));
+    this.loaded ??= this.readGames();
     return this.loaded;
+  }
+
+  private async readGames() {
+    const games: GameData[] = [];
+    while (games.length < this.count) {
+      const page = await window.Polymer.library.games.list({ platforms: [this.platform], sort: "title", offset: games.length, limit: 5000, metadataKeys });
+      games.push(...page.games.map(game => new GameData(game, this)));
+      if (!page.games.length || games.length >= page.total) break;
+    }
+    this.updateStats(games);
+    return games.sort((a, b) => Number(b.favorite) - Number(a.favorite));
+  }
+
+  private updateStats(games: GameData[]) {
+    let played = 0, gamesPlayed = 0, seconds = 0, hidden = 0, last = 0, longest = 0, launches = 0, mostPlayed = "", frequent = "";
+    for (const game of games) {
+      if (game.hidden) hidden++;
+      const count = game.number("play.count"), time = game.number("play.time");
+      if (count > 0) gamesPlayed++;
+      played += count;
+      seconds += time;
+      last = Math.max(last, game.number("play.last"));
+      if (time > longest) { longest = time; mostPlayed = game.game.title; }
+      if (count > launches) { launches = count; frequent = game.game.title; }
+    }
+    const date = new Date(last);
+    const parts = [Math.floor(seconds / 86400), Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, Math.floor(seconds % 60)];
+    const gameTime = seconds ? parts.slice(seconds >= 86400 ? 0 : seconds >= 3600 ? 1 : 2).map(n => String(n).padStart(2, "0")).join(":") : "";
+    this.stats = {
+      played, gamesPlayed, gameTime, hidden, mostPlayed: mostPlayed || frequent,
+      lastPlayedDate: last ? date.toLocaleDateString() : "", lastPlayedDateTime: last ? date.toLocaleString() : "",
+    };
+  }
+
+  async randomMedia(type: string, previous = "") {
+    const key = artwork[type];
+    const candidates = (await this.games()).filter(game => game.has(key) && !game.hidden && (!previous || game.url(key) !== previous));
+    const game = candidates[Math.floor(Math.random() * candidates.length)];
+    if (!game) return previous;
+    await game.load();
+    return game.url(key);
   }
 
   /** The games whose title contains the search filter. */
@@ -187,7 +243,10 @@ export class SystemData implements Bindable {
   async changed(rootBinaryId: string, keys: readonly string[]) {
     const game = this.loaded && (await this.loaded).find(item => item.game.id === rootBinaryId);
     if (keys.includes("user.favorite") && (game || !this.loaded)) await this.countFavorites();
-    if (game) await game.refresh();
+    if (game) {
+      await game.refresh();
+      this.updateStats(await this.games());
+    }
     return game || null;
   }
 
@@ -196,7 +255,7 @@ export class SystemData implements Bindable {
       name: this.folder, fullName: this.fullName, theme: this.folder, manufacturer: this.spec?.manufacturer ?? "",
       releaseYear: this.releaseYear, hardwareType: this.spec?.kind ?? "", collection: false, logo: this.logo(),
       showManual: false, showSaveStates: false, showCheevos: false, showFlags: false, showFavorites: true, showGun: false,
-      showWheel: false, hasfilter: !!this.filter, filter: this.filter, total: this.count, gameCount: this.count, favorites: this.favorites, played: 0, gamesPlayed: 0, hidden: 0, mostPlayed: "", lastPlayedDate: "",
+      showWheel: false, hasfilter: !!this.filter, filter: this.filter, total: this.count, gameCount: this.count, favorites: this.favorites, ...this.stats,
     };
     return name in values ? values[name] : null;
   }

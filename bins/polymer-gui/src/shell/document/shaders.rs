@@ -377,63 +377,70 @@ impl ShellDocument {
             .flat_map(|(attachment, _)| attachment.inputs().samplers.into_values())
             .filter(|key| Self::slot_of(*key) == self.slot)
             .collect::<HashSet<_>>();
-        let rects = keys
+        let mut ordered = Vec::new();
+        let mut pending = keys;
+        while !pending.is_empty() {
+            let ready = pending.iter().copied().find(|key| {
+                !self
+                    .shaders
+                    .elements
+                    .iter()
+                    .any(|(&node, (attachment, _))| {
+                        self.document
+                            .as_ref()
+                            .is_descendant(node, Self::local_node(*key), true)
+                            && attachment
+                                .inputs()
+                                .samplers
+                                .values()
+                                .any(|input| pending.contains(input))
+                    })
+            });
+            let Some(key) = ready.or_else(|| pending.iter().copied().min()) else {
+                break;
+            };
+            pending.remove(&key);
+            ordered.push(key);
+        }
+        let scroll = self.document.as_ref().viewport_scroll();
+        let captures = ordered
             .into_iter()
             .filter_map(|key| {
+                self.document.as_mut().set_viewport_scroll(scroll);
                 let node = self.document.as_ref().get_node(Self::local_node(key))?;
-                Some((key, self.client_rect(node)))
-            })
-            .filter(|(_, rect)| rect.width() >= 1.0 && rect.height() >= 1.0)
-            .collect::<Vec<_>>();
-        let Some(area) = rects
-            .iter()
-            .map(|(_, rect)| *rect)
-            .reduce(|a, b| a.union(b))
-        else {
-            return Vec::new();
-        };
-        let scroll = self.document.as_ref().viewport_scroll();
-        self.document
-            .as_mut()
-            .set_viewport_scroll(blitz_dom::Point {
-                x: scroll.x + area.x0,
-                y: scroll.y + area.y0,
-            });
-        let mut painted = anyrender::Scene::new();
-        blitz_paint::paint_scene(
-            &mut painted,
-            self.document.as_mut(),
-            1.0,
-            area.width().ceil() as u32,
-            area.height().ceil() as u32,
-            0,
-            0,
-        );
-        self.document.as_mut().set_viewport_scroll(scroll);
-        let scale = f64::from(self.scale_factor);
-        rects
-            .into_iter()
-            .map(|(key, rect)| {
-                let mut scene = anyrender::Scene::with_tolerance(painted.tolerance);
-                scene.append_scene(
-                    painted.clone(),
-                    kurbo::Affine::new([
-                        scale,
-                        0.0,
-                        0.0,
-                        scale,
-                        (area.x0 - rect.x0) * scale,
-                        (area.y0 - rect.y0) * scale,
-                    ]),
+                let rect = self.client_rect(node);
+                if rect.width() < 1.0 || rect.height() < 1.0 {
+                    return None;
+                }
+                self.document
+                    .as_mut()
+                    .set_viewport_scroll(blitz_dom::Point {
+                        x: scroll.x + rect.x0,
+                        y: scroll.y + rect.y0,
+                    });
+                let mut painted = anyrender::Scene::new();
+                blitz_paint::paint_scene(
+                    &mut painted,
+                    self.document.as_mut(),
+                    1.0,
+                    rect.width().ceil() as u32,
+                    rect.height().ceil() as u32,
+                    0,
+                    0,
                 );
-                ShellCapture {
+                let scale = f64::from(self.scale_factor);
+                let mut scene = anyrender::Scene::with_tolerance(painted.tolerance);
+                scene.append_scene(painted, kurbo::Affine::scale(scale));
+                Some(ShellCapture {
                     key,
                     scene,
                     width: (rect.width() * scale).ceil().max(1.0) as u32,
                     height: (rect.height() * scale).ceil().max(1.0) as u32,
-                }
+                })
             })
-            .collect()
+            .collect();
+        self.document.as_mut().set_viewport_scroll(scroll);
+        captures
     }
 
     pub(crate) fn control_shader(&mut self, node: NodeId, attachment: u32, control: ShaderControl) {

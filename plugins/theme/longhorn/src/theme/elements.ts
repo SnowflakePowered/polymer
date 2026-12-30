@@ -138,6 +138,7 @@ export class ElementParser {
     }
     const path = ThemeFiles.resolve(text, this.theme.currentDirectory);
     if (path.startsWith("{random")) {
+      element.bindings.delete(name);
       element.properties.set(name, path);
       return;
     }

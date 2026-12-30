@@ -6,6 +6,7 @@ import { Library, type GameData, type Settings, type SystemData } from "../data/
 import { Capabilities, type Choice, type Selection } from "../esde/theme";
 import { EsdeGamelistView, EsdeSystemView, EsdeView } from "../esde/views";
 import { MenuTheme } from "../render/menu";
+import { GlobalBinding } from "../render/binding";
 import { ThemeScreen } from "../render/screen";
 import { ThemeFiles } from "../theme/files";
 import { GamelistView } from "../views/gamelist";
@@ -61,7 +62,7 @@ export class Shell extends ThemeShell<ThemeScreen, View | EsdeView> {
   protected async loaded(theme: InstalledTheme | undefined) {
     this.settings = {
       root: ThemeFiles.root, subsets: this.preferences.subsets, language: "en", region: this.preferences.region,
-      arch: "x86_64", helpPrompts: true, screen: { width: this.screen.width, height: this.screen.height }, esde: this.preferences.selection(theme?.id ?? ""),
+      arch: GlobalBinding.architecture, helpPrompts: true, screen: { width: this.screen.width, height: this.screen.height }, esde: this.preferences.selection(theme?.id ?? ""),
     };
     this.systems = await Library.systems(this.settings);
     this.style = this.menuStyle();
@@ -82,7 +83,7 @@ export class Shell extends ThemeShell<ThemeScreen, View | EsdeView> {
   }
 
   protected suspend(suspended: boolean) {
-    if (this.view instanceof EsdeView) this.view.suspend(suspended);
+    this.view?.suspend(suspended);
   }
 
   protected browse() {

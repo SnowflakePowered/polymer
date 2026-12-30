@@ -24,10 +24,6 @@ export class HelpComponent extends Component {
     return [undefined, undefined];
   }
 
-  private fontSize() {
-    return this.number("fontSize", 0.035) * Math.min(this.screen.width, this.screen.height);
-  }
-
   private icon(button: string) {
     const [property, file] = icons[button] ?? ["", button];
     return ThemeFiles.url(this.string(property) || `theme:///resources/help/${file}.svg`);

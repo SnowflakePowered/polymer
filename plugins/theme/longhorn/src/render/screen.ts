@@ -1,19 +1,23 @@
+import { ImageGridComponent } from "./grid";
 import { ThemeFiles } from "../theme/files";
 import type { ThemeElement } from "../theme/model";
 import { Component, type Screen } from "./component";
 import { ImageComponent } from "./image";
-import { CarouselComponent, ImageGridComponent, TextListComponent } from "./lists";
+import { CarouselComponent, TextListComponent } from "./lists";
 import { HelpComponent } from "./help";
-import { DateTimeComponent, NinePatchComponent, RatingComponent, RectangleComponent, StackPanelComponent, VideoComponent } from "./shapes";
+import { DateTimeComponent, NinePatchComponent, RatingComponent, RectangleComponent, StackPanelComponent } from "./shapes";
+import { ScreenShader } from "./layers";
+import { VideoComponent } from "./video";
+import { EsdeClock } from "../esde/render/elements";
 import { BatteryIconComponent, BatteryIndicatorComponent, BatteryTextComponent, NetworkIconComponent } from "./status";
 import { TextComponent } from "./text";
 
 type ComponentClass = new (screen: Screen, type: string, name: string) => Component;
 
 const classes: Readonly<Record<string, ComponentClass>> = {
-  image: ImageComponent, text: TextComponent, textlist: TextListComponent, carousel: CarouselComponent,
+  screenshader: ScreenShader, image: ImageComponent, text: TextComponent, textlist: TextListComponent, carousel: CarouselComponent,
   gamecarousel: CarouselComponent, rectangle: RectangleComponent, ninepatch: NinePatchComponent,
-  rating: RatingComponent, datetime: DateTimeComponent, video: VideoComponent, clock: TextComponent,
+  rating: RatingComponent, datetime: DateTimeComponent, video: VideoComponent, clock: EsdeClock,
   imagegrid: ImageGridComponent, helpsystem: HelpComponent, stackpanel: StackPanelComponent, webimage: ImageComponent,
   networkIcon: NetworkIconComponent, batteryIcon: BatteryIconComponent, batteryText: BatteryTextComponent,
   batteryIndicator: BatteryIndicatorComponent,

@@ -2,7 +2,7 @@ import { Color } from "@polymer-fe/theme-shell/color";
 import { ThemeFiles } from "../theme/files";
 import type { PropertyValue } from "../theme/model";
 import { Component, type Rect, type Screen } from "./component";
-import { GlslEffect } from "./glsl";
+import { GlslEffect, ShaderCapture } from "./glsl";
 
 type Texture = {
   source?: string; color: number; end: number; horizontal: boolean;
@@ -49,7 +49,9 @@ export class ImageComponent extends Component {
   protected readonly tint: HTMLElement;
   protected readonly texture: HTMLElement;
   private url = "";
-  private glsl: GlslEffect | null = null;
+  private fadeFrame = 0;
+  private fadeAlpha = 1;
+  private passes: { effect: GlslEffect; capture?: ShaderCapture }[] = [];
 
   constructor(screen: Screen, type: string, name: string) {
     super(screen, type, name);
@@ -62,14 +64,42 @@ export class ImageComponent extends Component {
   }
 
   protected source() {
-    return this.string("path") || this.string("default");
+    const path = this.string("path");
+    return path && ImageInfo.size(ThemeFiles.url(path))?.[0] !== 0 ? path : this.string("default");
   }
 
   protected changed(name: string, _value: PropertyValue) {
     if (name !== "path" && name !== "default") return;
     const source = this.source();
-    this.url = source && !/\{[a-z]+:/i.test(source) ? ThemeFiles.url(source) : "";
-    if (this.url && !ImageInfo.size(this.url)) void ImageInfo.load(this.url).then(() => this.invalidate());
+    this.url = source && !source.startsWith("{random") && !/\{[a-z]+:/i.test(source) ? ThemeFiles.url(source) : "";
+    const url = this.url;
+    cancelAnimationFrame(this.fadeFrame);
+    this.fadeAlpha = 1;
+    if (url) void ImageInfo.load(url).then(() => {
+      if (url !== this.url || !this.node.isConnected) return;
+      if (!ImageInfo.size(url)?.[0]) {
+        const fallback = this.source();
+        if (fallback && ThemeFiles.url(fallback) !== url) this.changed("default", fallback);
+        return;
+      }
+      this.invalidate();
+      if (this.parent?.children.some(child => child.bool("fitImage", false))) this.parent.invalidate();
+      if (!this.bool("autoFade", false)) return;
+      const start = performance.now();
+      const fade = (now: number) => {
+        this.fadeAlpha = Math.min(1, (now - start) / 250);
+        this.invalidate();
+        if (this.fadeAlpha < 1) this.fadeFrame = requestAnimationFrame(fade);
+      };
+      cancelAnimationFrame(this.fadeFrame);
+      fade(start);
+    });
+  }
+
+  stop(restore: boolean) {
+    cancelAnimationFrame(this.fadeFrame);
+    this.clearPasses();
+    super.stop(restore);
   }
 
   private natural(): readonly [number, number] | undefined {
@@ -98,34 +128,46 @@ export class ImageComponent extends Component {
   }
 
   protected get glslDrawn() {
-    return this.glsl?.active ?? false;
+    return this.passes.length > 0 && this.passes.every(pass => pass.effect.active);
+  }
+
+  private clearPasses() {
+    for (const { effect, capture } of this.passes) {
+      effect.dispose();
+      capture?.dispose();
+    }
+    this.passes = [];
   }
 
   private drawGlsl(color: number, colorEnd: number) {
-    const program = this.url && !this.bool("tile", false) ? this.effects?.program() : null;
-    if (!program) {
-      this.glsl?.dispose();
-      this.glsl = null;
-      return false;
-    }
-    this.glsl ??= new GlslEffect(this.texture, () => this.invalidate());
-    this.glsl.use(ThemeFiles.url(program.values.get("path")!));
-    if (!this.glsl.active) return false;
-    const parameters = new Map(program.values);
-    this.state.forEach((value, key) => key.startsWith("shader.") && parameters.set(key.slice(7), String(value)));
+    const programs = this.url && !this.bool("tile", false) ? this.effects?.programs() ?? [] : [];
+    if (programs.length !== this.passes.length) this.clearPasses();
+    const { w, h } = this.box;
+    if (!programs.length || !w || !h) return false;
     const horizontal = this.string("gradientType") === "horizontal";
     const radius = this.number("roundCorners", 0);
-    this.glsl.image.setAttribute("src", this.url);
-    this.glsl.image.style.objectFit = this.fill() === "cover" ? "cover" : "fill";
-    this.glsl.draw({
-      width: this.box.w, height: this.box.h,
-      texture: this.natural() ?? [this.box.w, this.box.h], screen: [this.screen.width, this.screen.height],
-      colors: [color, horizontal ? color : colorEnd, horizontal ? colorEnd : color, color],
-      saturation: this.number("saturation", 1),
-      cornerRadius: radius < 1 ? Math.max(this.box.w, this.box.h) * radius : radius,
-      parameters,
+    programs.forEach(({ values }, index) => {
+      if (!this.passes[index]) {
+        const capture = index < programs.length - 1 ? new ShaderCapture() : undefined;
+        this.passes.push({ capture, effect: new GlslEffect(capture?.node ?? this.texture, () => this.invalidate()) });
+      }
+      const { effect, capture } = this.passes[index];
+      capture?.size(w, h);
+      effect.use(ThemeFiles.url(values.get("path")!));
+      effect.image.style.display = this.glslDrawn ? "" : "none";
+      if (!effect.active) return;
+      const parameters = new Map(values);
+      this.state.forEach((value, key) => key.startsWith("shader.") && parameters.set(key.slice(7), String(value)));
+      if (!index) effect.image.setAttribute("src", this.url);
+      effect.image.style.objectFit = this.fill() === "cover" ? "cover" : "fill";
+      effect.draw({
+        width: w, height: h, texture: index ? [w, h] : this.natural() ?? [w, h], screen: [this.screen.width, this.screen.height],
+        colors: index ? [0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff] : [color, horizontal ? color : colorEnd, horizontal ? colorEnd : color, color],
+        saturation: index ? 1 : this.number("saturation", 1),
+        cornerRadius: radius < 1 ? Math.max(w, h) * radius : radius, parameters,
+      }, this.passes[index - 1]?.capture?.node);
     });
-    return true;
+    return this.glslDrawn;
   }
 
   private fill() {
@@ -161,7 +203,14 @@ export class ImageComponent extends Component {
 
   protected paint(autoWidth: boolean, autoHeight: boolean) {
     super.paint(autoWidth, autoHeight);
-    const [cx, cy] = this.pair("cropPos") ?? [0.5, 0.5];
+    const ax = { left: 0, right: 1 }[this.string("horizontalAlignment")] ?? 0.5;
+    const ay = { top: 0, bottom: 1 }[this.string("verticalAlignment")] ?? 0.5;
+    const [cx, cy] = this.pair("cropPos") ?? [ax, ay];
+    const max = this.pair("maxSize"), [, , pw, ph] = this.parentRect();
+    if (max) {
+      if (this.state.has("horizontalAlignment")) this.node.style.left = `${this.box.x + (max[0] * pw - this.box.w) * (ax - (this.pair("origin")?.[0] ?? 0))}px`;
+      if (this.state.has("verticalAlignment")) this.node.style.top = `${this.box.y + (max[1] * ph - this.box.h) * (ay - (this.pair("origin")?.[1] ?? 0))}px`;
+    }
     const color = this.number("color", 0xffffffff), end = this.number("colorEnd", color);
     const shaded = this.drawGlsl(color, end);
     const tint = this.tint.style, texture = this.texture.style;
@@ -170,9 +219,14 @@ export class ImageComponent extends Component {
       horizontal: this.string("gradientType") === "horizontal", fill: this.fill(),
       position: `${cx * 100}% ${cy * 100}%`, repeat: this.bool("tile", false) ? "repeat" : "no-repeat",
     });
+    tint.display = this.url || !this.state.has("path") && this.state.has("color") ? "" : "none";
+    tint.opacity = String(Number(tint.opacity) * this.fadeAlpha);
+    texture.imageRendering = tint.imageRendering = this.bool("linearSmooth", true) ? "auto" : "pixelated";
+    texture.filter = !shaded && this.type === "image" && this.state.has("saturation") ? `saturate(${this.number("saturation", 1)})` : "";
     const radius = this.number("roundCorners", 0);
     tint.borderRadius = texture.borderRadius = radius ? `${radius < 1 ? radius * Math.min(this.box.w, this.box.h) : radius}px` : "";
     const flip = `scale(${this.bool("flipX", false) ? -1 : 1}, ${this.bool("flipY", false) ? -1 : 1})`;
     this.tint.style.transform = flip === "scale(1, 1)" ? "" : flip;
+    this.paintReflection(this.tint, max && this.bool("reflexionOnFrame", false) ? max[1] * ph : this.box.h);
   }
 }
