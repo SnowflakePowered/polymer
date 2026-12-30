@@ -22,7 +22,7 @@ const KEYS: Partial<Record<ActionName, string>> = { activate: key_enter, back: k
 export function Glyph(props: { action: ActionName }) {
   const navigation = useNavigation();
   const source = () => (navigation.origin() === "controller" ? PADS : KEYS)[props.action];
-  return <Show when={source()}>{src => <img class="sk-glyph" src={src()} alt="" />}</Show>;
+  return <Show when={source()}>{src => <span class="sk-glyph" aria-hidden="true" style={{ "mask-image": `url("${src()}")` }} />}</Show>;
 }
 
 const ICONS = {
