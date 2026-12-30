@@ -409,7 +409,7 @@
     if (!/^(theme|library|theme-data):/i.test(url)) return nativeFetch(input, init);
     const resolved = ops.op_shell_resolve_asset(url);
     if (resolved === null) throw new TypeError(`Failed to fetch ${url}`);
-    if (!resolved.startsWith("file:")) return nativeFetch(new Request(resolved, new Request(input, init)));
+    if (!resolved.startsWith("file:") && !resolved.startsWith("theme:")) return nativeFetch(new Request(resolved, new Request(input, init)));
     const asset = await ops.op_shell_read_asset(url);
     const response = new Response(asset.body, { headers: { "content-type": asset.contentType } });
     Object.defineProperty(response, "url", { value: url });
