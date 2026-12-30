@@ -150,7 +150,7 @@ export class Cores {
         const { source, id, version, label, category } = candidate;
         if (source.target !== osIdentifier || !targets[osIdentifier]) throw new Error("Incompatible core build");
         const archive = caches.downloads.open(source.file + ".zip", { read: false });
-        await download(base + source.file + ".zip", archive, { maxByteLength: 512 * 1024 ** 2 });
+        await download(`${base}${source.file}.zip?version=${encodeURIComponent(version)}`, archive, { maxByteLength: 512 * 1024 ** 2 });
         await unarchive(archive, directory);
         const binary = directory.open(source.file, { read: false });
         if (!binary.size || await binary.digest("crc32") !== version.split("-").at(-1)) {
