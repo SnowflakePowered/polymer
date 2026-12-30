@@ -47,13 +47,15 @@ function Shaders(props: { onDone(): void }) {
       onChange={enabled => update(shell.shaders.setEnabled(enabled))} />
     <DropdownField label="Input resolution" value={PlatformShaders.inputKey(shell.state.shader.inputSize)}
       options={shell.shaders.inputChoices(shell.state.shader)} onChange={chooseSize} />
-    <div ref={search} style={{ display: "contents" }}><TextField label="Find a shader" value={query()} placeholder="crt, lcd, bezel" bottomSeparator="none" onChange={setQuery} /></div>
-    <div class="mc-shader-results">
-      <For each={results()}>{entry =>
-        <Button class="mc-shader-result" data-active={shell.state.shader.preset === entry.relativePath || undefined} onClick={() => apply(entry)}>
-          <span class="mc-shader-name">{entry.name}</span><small>{entry.category}</small>
-        </Button>
-      }</For>
+    <div class="mc-shader-browser">
+      <div ref={search} style={{ display: "contents" }}><TextField label="Find a shader" value={query()} placeholder="crt, lcd, bezel" bottomSeparator="none" onChange={setQuery} /></div>
+      <div class="mc-shader-results">
+        <For each={results()}>{entry =>
+          <Button class="mc-shader-result" data-active={shell.state.shader.preset === entry.relativePath || undefined} onClick={() => apply(entry)}>
+            <span class="mc-shader-name">{entry.name}</span><small>{entry.category}</small>
+          </Button>
+        }</For>
+      </div>
     </div>
     <Show when={sizing()}><TouchKeyboard request={INPUT_SIZE_PROMPT} onFinish={(result, text) => {
       setSizing(false);
