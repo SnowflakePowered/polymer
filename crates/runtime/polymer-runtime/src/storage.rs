@@ -368,39 +368,6 @@ struct LaunchStorageBuilder<'a> {
 }
 
 impl<'a> LaunchStorageBuilder<'a> {
-    async fn select_profile(
-        manager: &StorageManager,
-        console: &str,
-        requested: &mut serde_json::Map<String, Value>,
-    ) -> Result<(), String> {
-        let Some(profile) = requested.remove("saveProfile") else {
-            return Ok(());
-        };
-        let id = profile.as_str().ok_or("Expected a save profile ID")?;
-        let selected = polymer_library::StorageSelection::resolve(manager, console, &profile)
-            .await
-            .map_err(|error| error.to_string())?;
-        let (device, kind) = ConsoleStorage::default_device(console)
-            .ok_or_else(|| format!("{console} has no selectable save profiles"))?;
-        let selection = match kind {
-            StorageKind::MemoryCard if selected.memory_card.is_some() => profile,
-            StorageKind::Nand if selected.saves.is_some() => {
-                let nand = manager
-                    .default_volume(StorageKind::Nand, console)
-                    .await
-                    .map_err(|error| error.to_string())?;
-                serde_json::json!([id, nand])
-            }
-            _ => {
-                return Err(
-                    "Save profile unavailable. Choose another profile for this game.".into(),
-                );
-            }
-        };
-        requested.insert(device.to_owned(), selection);
-        Ok(())
-    }
-
     async fn new(
         manager: Option<Arc<StorageManager>>,
         catalog: Option<&'a polymer_library::GameCatalog>,
@@ -427,7 +394,6 @@ impl<'a> LaunchStorageBuilder<'a> {
             .map(|value| serde_json::from_value::<polymer_scraping::Package>(value.clone()))
             .transpose()
             .map_err(|error| error.to_string())?;
-        Self::select_profile(&manager, console, requested).await?;
         select_artifact(
             &manager,
             console,

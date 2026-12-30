@@ -6,6 +6,7 @@ import { StartupRequests, type StartupRequest } from "@polymer-fe/frontend/start
 import { ShellCore } from "@polymer-fe/solid/shell";
 import type { EmulatorConfiguration, LaunchInstance, LaunchRequest, PackageConfiguration } from "@polymer-fe/frontend";
 import { GameLauncher } from "@polymer-fe/frontend/launch";
+import { SaveLibrary } from "@polymer-fe/frontend/saves";
 import { platformName } from "@polymer-fe/frontend/platform";
 import { PlatformShaders, type PlatformShader } from "@polymer-fe/frontend/shaders";
 import { HomeControl } from "../home/control";
@@ -124,6 +125,26 @@ export class Shell extends ShellCore<ShellState> {
     this.home.go(this.home.page());
   }
 
+  private async launchStorage(launchableId: string, platform: string) {
+    const id = await localStorage.getItem(SAVE_PROFILE_PREFIX + launchableId);
+    if (!id) return;
+    const volumes = (await window.Polymer.consolestorage.Storage.list()).filter(volume => volume.platform === platform);
+    const profile = volumes.find(volume => volume.id === id);
+    const devices = window.Polymer.machine(platform)?.storageDevices ?? [];
+    if (profile?.kind === "memoryCard") {
+      const card = devices.find(device => device.isUserStorage && device.isRaw);
+      if (card) return { [card.id]: id };
+    }
+    if (profile?.kind === "saveRepo") {
+      const device = devices.find(device => ["nand", "ctrnand", "mlc", "hdd", "emmc", "ms0"].includes(device.id));
+      if (device) {
+        const nand = volumes.find(volume => volume.kind === "nand") ?? await SaveLibrary.create("nand", platform);
+        return { [device.id]: [id, nand.id] };
+      }
+    }
+    throw new Error("Save profile unavailable. Choose another profile for this game.");
+  }
+
   /** Shows a game's splash screen and starts it. */
   async start(game: Title) {
     if (this.state.splash) return;
@@ -143,8 +164,8 @@ export class Shell extends ShellCore<ShellState> {
         state.draft = draft;
         reconcile({ kind: "launching", name: game.name } satisfies Phase)(state.phase);
       });
-      const profile = await localStorage.getItem(SAVE_PROFILE_PREFIX + prepared.launchableId);
-      const request = this.games.launch(prepared.launchableId, structuredClone(draft), profile ?? undefined);
+      const storage = await this.launchStorage(prepared.launchableId, draft.platform);
+      const request = this.games.launch(prepared.launchableId, structuredClone(draft), storage);
       request.catch(() => {});
       await shown;
       this.navigate("/game", true);
