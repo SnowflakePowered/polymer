@@ -118,6 +118,7 @@ export type HookApi = {
     /** Android only. */
     java?: HookJava,
     rumble?(className: string, method: string, durationMs: number): boolean,
+    pollRumble?(count: number, read: (players: number[]) => number[]): boolean,
     /** Delivers each input event to `handler`, on the input thread. Android only. */
     input?(handler: (event: HookInputEvent) => void, definition?: HookInputDefinition): void,
     /**

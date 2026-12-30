@@ -125,6 +125,15 @@ impl Android {
             Function::new(ctx.clone(), rumble::Rumble::install)?,
         )?;
         hook.set(
+            "pollRumble",
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, count: u8, reader: Function<'js>| {
+                    rumble::Rumble::poll(count, Held::new(engine, &ctx, reader.into_value()))
+                },
+            )?,
+        )?;
+        hook.set(
             "sensors",
             Function::new(ctx.clone(), sensors::Sensors::install)?,
         )?;

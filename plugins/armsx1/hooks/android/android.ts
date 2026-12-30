@@ -1,4 +1,4 @@
-import type { HookApi, HookChannel, HookInputDefinition } from "polymer:hook";
+import type { HookApi, HookChannel, HookInputDefinition, JavaObject } from "polymer:hook";
 
 /**
  * Drives ARMSX1 through its `NativeApp`: Polymer's pads become its pad buttons, and a request on `channel`
@@ -17,6 +17,31 @@ export function android(hook: HookApi, channel: HookChannel | undefined, { input
         if (event.kind !== "control") return;
         pad(event.player, event.id, event.value);
     }, input);
+
+    let backend: JavaObject | undefined;
+    const pads: JavaObject[] = [];
+    const polling = hook.pollRumble?.(2, players => {
+        if (!players.length || !java.call(NATIVE, "hasActiveVM", "()Z")) return [];
+        if (!backend) {
+            const lab: JavaObject | null = java.call(NATIVE, "psxLabBackend", "()Ldev/psxlab/ArmSxBackend;");
+            if (!lab) return [];
+            const states = java.field(lab, "pads", "[Ldev/psxlab/core/PadState;");
+            for (let port = 0; port < 2; port++) {
+                pads.push(java.call("java.lang.reflect.Array", "get", "(Ljava/lang/Object;I)Ljava/lang/Object;", states, port));
+            }
+            java.release(states);
+            backend = lab;
+        }
+        if (java.call(backend, "blocked", "()Z") || !java.field(NATIVE, "sRumbleEnabled", "Z")) return [];
+        const levels = [0, 0];
+        for (const player of players) {
+            const large = java.field(pads[player], "largeMotor", "I");
+            const small = java.field(pads[player], "smallMotor", "I");
+            levels[player] = (large << 8) | (small ? 255 : 0);
+        }
+        return levels;
+    });
+    if (!polling) hook.log("ARMSX1 rumble unavailable");
 
     channel?.handle((request) => {
         const { save, load, paused, disc } = JSON.parse(String.fromCharCode(...request));
