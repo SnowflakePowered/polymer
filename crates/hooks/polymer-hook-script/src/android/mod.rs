@@ -4,6 +4,7 @@
 //! `Hook.sensors`, which hands the guest a player's motion in place of the device's own.
 
 mod input;
+mod rumble;
 mod sensors;
 
 use input::Input;
@@ -119,6 +120,10 @@ impl Android {
             })?,
         )?;
         hook.set("java", java)?;
+        hook.set(
+            "rumble",
+            Function::new(ctx.clone(), rumble::Rumble::install)?,
+        )?;
         hook.set(
             "sensors",
             Function::new(ctx.clone(), sensors::Sensors::install)?,
