@@ -2,7 +2,8 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { StorageSave } from "@polymer-fe/frontend";
 import { formatBytes } from "@polymer-fe/frontend/format";
-import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
+import { BatteryProfile, SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
+import { KeyboardPrompt } from "./game/Keyboard";
 import { platformName, useShell } from "../app/shell";
 import { ActionButton, Dialog, OptionStrip, Row } from "../ui/controls";
 
@@ -21,15 +22,20 @@ function Checkpoints(props: { entry: Entry | null; run(action: () => Promise<unk
 
 export function SavesSection() {
   const shell = useShell();
-  const [volumes] = createResource(() => SaveLibrary.volumes());
+  const [adding, setAdding] = createSignal(false);
+  const [volumes, { refetch: reload }] = createResource(() => SaveLibrary.volumes());
   const platforms = createMemo(() => [...new Set((volumes() ?? []).map(volume => volume.platform))]);
   const [chosenPlatform, setPlatform] = createSignal("");
   const platform = () => platforms().includes(chosenPlatform()) ? chosenPlatform() : platforms()[0] ?? "";
-  const profiles = () => (volumes() ?? []).filter(volume => volume.platform === platform() && volume.kind !== "battery");
+  const profiles = () => (volumes() ?? []).filter(volume => volume.platform === platform());
   const [chosenProfile, setProfile] = createSignal("");
-  const profile = () => profiles().find(volume => volume.id === chosenProfile()) ?? profiles()[0];
-  const sources = () => profile() ? [profile()!] : (volumes() ?? []).filter(volume => volume.platform === platform() && volume.kind === "battery");
-  const [saves, { refetch }] = createResource(sources, list => SaveLibrary.entries(list));
+  const profile = createMemo(() => profiles().find(volume => volume.id === chosenProfile()) ?? profiles().find(v => v.kind === "battery" && v.active) ?? profiles()[0]);
+  const [saves, { refetch }] = createResource(profile, volume => SaveLibrary.entries([volume]));
+  const select = (id: string) => {
+    const volume = profiles().find(item => item.id === id);
+    if (volume?.kind === "battery") void BatteryProfile.select(volume).then(() => setProfile(id), shell.fail);
+    else setProfile(id);
+  };
   const [checkpoints, setCheckpoints] = createSignal<Entry | null>(null);
   const [copying, setCopying] = createSignal<Entry | null>(null);
   const [deleting, setDeleting] = createSignal<Entry | null>(null);
@@ -39,13 +45,25 @@ export function SavesSection() {
     setBusy(true);
     try { await action(); await refetch(); } catch (error) { shell.fail(error); } finally { setBusy(false); }
   };
-  const targets = (entry: Entry) => profiles().filter(volume => volume.id !== entry.volume.id);
+  const targets = (entry: Entry) => profiles().filter(volume => volume.kind !== "battery").filter(volume => volume.id !== entry.volume.id && volume.kind === entry.volume.kind);
   const describe = (save: StorageSave) => [formatBytes(save.byteLength), when(save.modified), `${save.versions} checkpoint${save.versions === 1 ? "" : "s"}`].join(" · ");
   return <Show when={volumes()} fallback={<Row icon="save" busy label="Loading saves…" />}>
     <Show when={platforms().length} fallback={<Row icon="save" label="Saves appear here after you play a game." />}>
       <OptionStrip label="System" value={platform()} options={platforms().map(value => ({ value, label: platformName(value) }))} onChange={setPlatform} />
-      <Show when={profiles().length > 1}><OptionStrip label="Profile" value={profile()!.id} options={profiles().map(volume => ({ value: volume.id, label: SaveLibrary.profileName(volume) }))} onChange={setProfile} /></Show>
-      <Show when={saves()?.length} fallback={<Row icon="save" busy={!saves()} label={saves() ? "No saves yet." : "Loading saves…"} />}>
+      <Show when={profiles().length > 1}><OptionStrip label="Profile" value={profile()!.id} options={profiles().map(volume => ({ value: volume.id, label: SaveLibrary.profileName(volume) }))} onChange={select} /></Show>
+      <Show when={profile()?.kind === "battery"}>
+        <Row icon="save" label={`Playing as ${profile()!.label}`}><ActionButton label="Add profile" focusable onClick={() => setAdding(true)} /></Row>
+        <Show when={adding()}><KeyboardPrompt request={{ id: 0, kind: "keyboard", title: "New profile", text: "Profile name", initialText: "", maxLength: 32, error: null, buttons: [] }}
+          onFinish={(result, name) => {
+            setAdding(false);
+            if (result === "submit") void run(async () => {
+              const created = await BatteryProfile.create(platform(), name);
+              await reload();
+              setProfile(created.id);
+            });
+          }} /></Show>
+      </Show>
+      <Show when={!saves.loading && saves()?.length} fallback={<Row icon="save" busy={!saves()} label={saves() ? "No saves yet." : "Loading saves…"} />}>
         <For each={saves()}>{entry => <Row icon="save" image={entry.save.icon} caption={describe(entry.save)} label={entry.save.title}>
           <ActionButton tone="cyan" label="Checkpoints" focusable onClick={() => setCheckpoints(entry)} />
           <Show when={entry.volume.kind !== "battery" && targets(entry).length}><ActionButton tone="gray" label="Copy" focusable onClick={() => setCopying(entry)} /></Show>

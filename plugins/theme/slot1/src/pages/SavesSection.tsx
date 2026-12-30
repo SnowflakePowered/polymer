@@ -2,7 +2,7 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import { createResource } from "@polymer-fe/solid/state";
 import type { StorageSave } from "@polymer-fe/frontend";
 import { formatBytes } from "@polymer-fe/frontend/format";
-import { SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
+import { BatteryProfile, SaveLibrary, SAVE_OPERATIONS, type SaveEntry as Entry } from "@polymer-fe/frontend/saves";
 import { platformName, useShell } from "../app/shell";
 import { SaveProfiles, type Profile } from "../app/saveProfiles";
 import { SaveProfileStrip } from "../ui/SaveProfileStrip";
@@ -26,14 +26,9 @@ export function SavesSection() {
   const platforms = createMemo(() => [...new Set((volumes() ?? []).map(volume => volume.platform))]);
   const [chosenPlatform, setPlatform] = createSignal("");
   const platform = () => platforms().includes(chosenPlatform()) ? chosenPlatform() : platforms()[0] ?? "";
-  const profiles = createMemo<Profile[]>(() => {
-    const cards = SaveProfiles.choices(volumes() ?? [], platform());
-    const battery = (volumes() ?? []).filter(volume => volume.platform === platform() && volume.kind === "battery");
-    if (battery.length) cards.push({ name: "Battery saves", volumes: battery });
-    return cards;
-  });
+  const profiles = createMemo<Profile[]>(() => SaveProfiles.choices(volumes() ?? [], platform()));
   const [chosenProfile, setProfile] = createSignal<string>();
-  const profile = createMemo(() => profiles().find(item => item.volumes[0].id === chosenProfile()) ?? profiles()[0]);
+  const profile = createMemo(() => profiles().find(item => item.volumes[0].id === chosenProfile()) ?? profiles().find(item => item.volumes.some(v => v.kind === "battery" && v.active)) ?? profiles()[0]);
   const [saves, { refetch }] = createResource(profile, selected => SaveLibrary.entries(selected.volumes));
   const [checkpoints, setCheckpoints] = createSignal<Entry | null>(null);
   const [copying, setCopying] = createSignal<Entry | null>(null);
@@ -44,12 +39,16 @@ export function SavesSection() {
     setBusy(true);
     try { await action(); await refetch(); } catch (error) { shell.fail(error); } finally { setBusy(false); }
   };
-  const targets = (entry: Entry) => profiles().map(item => item.volumes[0]).filter(volume => volume.kind === entry.volume.kind && volume.id !== entry.volume.id);
+  const targets = (entry: Entry) => profiles().map(item => item.volumes[0]).filter(volume => volume.kind !== "battery").filter(volume => volume.kind === entry.volume.kind && volume.id !== entry.volume.id);
   const describe = (save: StorageSave) => [formatBytes(save.byteLength), when(save.modified), `${save.versions} checkpoint${save.versions === 1 ? "" : "s"}`].join(" · ");
   return <Show when={volumes()} fallback={<Row icon="save" label={volumes.error?.message ?? "Loading profiles…"} />}>
     <Show when={platforms().length} fallback={<Row icon="save" label="Saves appear here after you play a game." />}>
       <OptionStrip label="System" value={platform()} options={platforms().map(value => ({ value, label: platformName(value) }))} onChange={value => { setPlatform(value); setProfile(undefined); }} />
-      <SaveProfileStrip label="Profile" platform={platform()} options={profiles()} value={profile()} onChange={item => setProfile(item.volumes[0].id)}
+      <SaveProfileStrip label="Profile" platform={platform()} options={profiles()} value={profile()} onChange={item => {
+        const volume = item.volumes[0];
+        if (volume.kind === "battery") void BatteryProfile.select(volume).then(() => setProfile(volume.id), shell.fail);
+        else setProfile(volume.id);
+      }}
         onCreate={({ volumes, id }) => { mutate(volumes); setProfile(id); }} />
       <Show when={saves.state === "ready" && saves()?.length} fallback={<Row icon="save" label={saves.error?.message ?? (saves.loading ? "Loading saves…" : "No saves yet.")} />}>
         <For each={saves()}>{entry => <Row icon="save" image={entry.save.icon} caption={describe(entry.save)} label={entry.save.title}>

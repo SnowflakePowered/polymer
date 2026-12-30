@@ -43,7 +43,7 @@ export function SaveProfileStrip(props: {
   const cancel = () => { if (!busy()) setButton(undefined); };
   return <>
     <ChoiceStrip label={props.label} options={props.options} value={props.value} name={item => item.name} onChange={props.onChange}
-      add={props.onCreate && SaveProfiles.supports(props.platform) ? { label: "Add profile", open } : undefined}>
+      add={props.onCreate && (SaveProfiles.supports(props.platform) || props.options.some(item => item.volumes[0]?.kind === "battery")) ? { label: "Add profile", open } : undefined}>
       {item => {
         const volume = item.volumes[0];
         const color = [...(volume?.id ?? item.name)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % colors.length;

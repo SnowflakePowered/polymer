@@ -4,6 +4,7 @@ import { useAchievements } from "@polymer-fe/solid/achievements";
 import { createResource } from "@polymer-fe/solid/state";
 import { SaveProfiles, type Profile } from "../app/saveProfiles";
 import { platformName, useShell } from "../app/shell";
+import { BatteryProfile } from "@polymer-fe/frontend/saves";
 import { SaveProfileStrip } from "../ui/SaveProfileStrip";
 import { ActionButton, Dialog, OptionStrip, Page, Row } from "../ui/controls";
 import { CartStage } from "../ui/cart";
@@ -15,7 +16,9 @@ function GameProfile(props: { platform: string; suspended: boolean }) {
   const [selection, { mutate }] = createResource(() => shell.state.launchableId, id => shell.profiles.forGame(id, props.platform));
   const current = () => selection()?.options.find(item => item.volumes[0]?.id === selection()?.id);
   const select = async (launchableId: string, options: Profile[], id: string | null) => {
-    await shell.profiles.select(launchableId, id);
+    const volume = (id ? options.find(item => item.volumes[0]?.id === id) : options[0])?.volumes[0];
+    if (volume?.kind === "battery") await BatteryProfile.select(volume);
+    else await shell.profiles.select(launchableId, id);
     if (selection()?.launchableId === launchableId) mutate({ launchableId, options, id });
   };
   return <Show when={selection.state === "ready" && selection()}

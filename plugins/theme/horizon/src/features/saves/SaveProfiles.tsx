@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import type { ConsoleStorageVolume } from "@polymer-fe/frontend";
 import { errorMessage } from "@polymer-fe/frontend/format";
 import { platformName } from "@polymer-fe/frontend/platform";
-import { SaveLibrary, type SaveEntry } from "@polymer-fe/frontend/saves";
+import { BatteryProfile, SaveLibrary, type SaveEntry } from "@polymer-fe/frontend/saves";
 import { ActionRow, ConfirmDialog, Dialog, Select, type MenuAction } from "../../ui";
 import { useShell } from "../../app/shell-context";
 import { ProfileNameDialog, type NameRequest } from "./SaveDialogs";
@@ -36,7 +36,8 @@ function createSaveProfiles() {
     if (picking() === "back") shell.leavePage();
     setPicking(false);
   };
-  const select = (profile: SaveProfile) => {
+  const select = async (profile: SaveProfile) => {
+    if (!await run(() => Promise.all(profile.volumes.filter(v => v.kind === "battery").map(v => BatteryProfile.select(v))))) return;
     setProfileId(profile.volumes[0].id);
     if (location.pathname !== "/saves") return navigate("/saves");
     setPicking(false);
@@ -45,7 +46,7 @@ function createSaveProfiles() {
   createEffect(() => location.pathname, () => { setPicking(false); }, { defer: true });
   const all = () => volumes.error ? [] : volumes() ?? [];
   const profiles = createMemo(() => SaveProfile.list(all()));
-  const current = createMemo(() => profiles().find(profile => profile.volumes.some(item => item.id === profileId())) ?? profiles()[0]);
+  const current = createMemo(() => profiles().find(profile => profile.volumes.some(item => item.id === profileId())) ?? profiles().find(profile => profile.volumes.some(v => v.kind === "battery" && v.active && v.label !== "Default")) ?? profiles()[0]);
   const editable = createMemo(() => all().filter(item => item.kind !== "battery"));
   const run = async (action: () => Promise<unknown>) => {
     if (busy()) return false;
@@ -60,10 +61,15 @@ function createSaveProfiles() {
   };
   const newProfile = (copy?: SaveEntry) => setNaming({
     title: "New profile", label: "", confirm: "Create",
-    platforms: copy ? undefined : [...new Set(editable().map(volume => volume.platform))].map(value => ({ value, label: platformName(value) })),
+    platforms: copy ? undefined : [...new Set(all().map(volume => volume.platform))].map(value => ({ value, label: platformName(value) })),
     submit: (label, value) => run(async () => {
       const source = copy?.volume ?? editable().find(volume => volume.platform === value);
-      if (!source || (source.kind !== "memoryCard" && source.kind !== "saveRepo")) return;
+      if (!source || source.kind === "battery") {
+        const profile = await BatteryProfile.create(value, label);
+        setPlatform(value);
+        await refresh(profile.id);
+        return;
+      }
       const volume = await SaveLibrary.create(source.kind, source.platform, label);
       if (copy) await copy.volume.saves.copyTo(copy.save.id, volume);
       setPlatform(source.platform);
@@ -83,7 +89,7 @@ export function SaveProfilesProvider(props: ParentProps) {
     busy, error, run, refresh, newProfile, naming, setNaming, volumes } = state;
   const [targetId, setTargetId] = createSignal("");
   const [menu, setMenu] = createSignal<"profile" | "deleteProfile" | null>(null);
-  const targets = () => profiles().find(profile => profile.volumes.some(item => item.id === targetId()))?.volumes ?? [];
+  const targets = () => profiles().find(profile => profile.volumes.some(item => item.id === targetId()))?.volumes.filter(v => v.kind !== "battery") ?? [];
   const target = () => targets().find(item => item.id === targetId());
   const focusTarget = () => document.querySelector<HTMLElement>(picking()
     ? ".horizon-profile-list [data-input-default]" : ".horizon-storage .hz-categories [aria-current=true]");
@@ -97,8 +103,9 @@ export function SaveProfilesProvider(props: ParentProps) {
     {props.children}
     <Show when={picking()}>
       <ProfilePicker profiles={profiles()} selected={current()} error={error() || (volumes.error ? String(volumes.error) : "")}
-        loading={volumes.loading} canAdd={!!editable().length} onAdd={() => newProfile()} onOptions={choice => {
-          setTargetId((choice.volumes.find(volume => volume.platform === platform()) ?? choice.volumes[0]).id);
+        loading={volumes.loading} canAdd={!!volumes()?.length} onAdd={() => newProfile()} onOptions={choice => {
+          const choices = choice.volumes.filter(v => v.kind !== "battery");
+          setTargetId((choices.find(volume => volume.platform === platform()) ?? choices[0]).id);
           setMenu("profile");
         }}
         onBack={cancel} onSelect={select} />
