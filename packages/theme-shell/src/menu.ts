@@ -21,7 +21,7 @@ export type MenuEntry =
   | Readonly<{ kind: "choice"; label: string; choices: readonly MenuChoice[]; value: string; change: (value: string) => void }>
   | Readonly<{ kind: "slider"; label: string; value: number; min: number; max: number; step: number; format: (value: number) => string; change: (value: number) => void }>
   | Readonly<{ kind: "submenu"; label: string; platform?: string; icon?: string | null; open: () => MenuPage }>;
-export type MenuPage = Readonly<{ title: string; text?: string; detail?: boolean; initial?: number; horizontal?: boolean; entries: readonly MenuEntry[]; closed?: () => void }>;
+export type MenuPage = Readonly<{ title: string; icon?: string | null; text?: string; detail?: boolean; initial?: number; horizontal?: boolean; entries: readonly MenuEntry[]; closed?: () => void }>;
 
 export type MenuFrame = {
   page: MenuPage; visible: number;

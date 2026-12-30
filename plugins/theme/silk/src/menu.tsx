@@ -164,6 +164,7 @@ export class SilkMenu extends MenuStyle {
         transition={{ duration: 0.12, delay: 0.23, ease: [0.4, 0, 0.2, 1] }}>
         {preview && preview.icon}
         <BackButton home={layout === "settings"} back={initial.back} />
+        <Show when={frame().page.icon}>{src => <img class="glyph" style={{ "object-fit": "contain" }} src={src()} alt="" />}</Show>
         <span class="page-title">{frame().page.title}{layout === "pods" && " · " + frame().entries[frame().cursor].label}</span>
         {(modal || mix) && <div class="mix-apply" onClick={() => mix ? mix.commit() : initial.back()}><Hint name="Y" /><Glyph name="check" /></div>}
       </Motion.div>
