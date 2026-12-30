@@ -35,7 +35,7 @@
 .hz-hints { display: flex; margin-top: auto; flex-wrap: nowrap; justify-content: flex-end; align-items: center; gap: 2rem; height: 4rem; padding: 0 .5rem; border-top: 1px solid var(--hz-divider); flex: none; overflow: hidden; font-family: var(--hz-font); font-size: 1.05rem; }
 .hz-hints > span, .hz-chord { display: inline-flex; flex: none; align-items: center; gap: .55rem; white-space: nowrap; }
 .hz-hints kbd { display: inline-flex; align-items: center; min-width: 1.6em; height: 1.5em; padding: 0 .4em; justify-content: center; border: 1px solid var(--hz-divider); border-radius: .35em; background: var(--hz-panel); font: inherit; font-size: .8em; } .hz-button-glyph { width: 1.4em; height: 1.4em; object-fit: contain; vertical-align: middle; }
-:root:not([data-color-mode=dark]) :is(.hz-screen, .horizon-library, .horizon-details-footer, .hz-choice-sheet) .hz-hints .hz-button-glyph { filter: brightness(.2); }
+:root:not([data-color-mode=dark]) :is(.hz-screen, .horizon-library, .horizon-details-page, .hz-choice-sheet) .hz-hints .hz-button-glyph { filter: brightness(.2); }
 .hz-hints .hz-button-glyph { width: 1.875em; height: 1.875em; }
 .hz-avatar { display: inline-grid; place-content: center; width: 3rem; height: 3rem; border-radius: 50%; overflow: hidden; background: var(--hz-panel); color: var(--hz-text); }
 .hz-avatar img { width: 100%; height: 100%; object-fit: cover; } .hz-cover-art { max-width: 100%; object-fit: contain; }
@@ -78,7 +78,8 @@ svg.hz-toast-icon { width: 2em; height: 2em; }
 .hz-dialog-body { overflow: auto; min-height: 0; padding: .25rem; } .hz-dialog .hz-actions { flex: none; }
 .hz-dialog-modal { padding: 0; overflow: hidden; }
 .hz-dialog-modal > .hz-dialog-title { margin: 0; padding: 1.5rem 1.5rem .75rem; }
-.hz-dialog-modal > .hz-description { margin: 0; padding: 0 1.5rem; }
+.hz-dialog-modal > .hz-dialog-body > .hz-description:first-child { margin: 0 0 1rem; }
+.hz-dialog-modal > .hz-dialog-body > .hz-description:only-child { margin: .25rem 0 0; }
 .hz-dialog-modal > .hz-dialog-body { padding: 1rem 1.5rem 1.5rem; }
 .hz-dialog-modal > .hz-actions { flex-wrap: nowrap; gap: 0; padding: 0; border-top: 1px solid var(--hz-divider); }
 .hz-dialog-modal > .hz-actions > .hz-button { --hz-button-border: 0px; flex: 1 1 0; min-height: 3.5rem; border: 0; border-radius: 0; background: transparent; color: var(--hz-action); }
