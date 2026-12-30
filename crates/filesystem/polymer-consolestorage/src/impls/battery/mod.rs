@@ -133,6 +133,15 @@ impl BatteryIdentity {
         Uuid::from_bytes(bytes)
     }
 
+    pub fn in_profile(mut self, profile: &str) -> Self {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(b"polymer:battery-profile:v1\0");
+        hasher.update(&self.digest);
+        hasher.update(profile.as_bytes());
+        self.digest = *hasher.finalize().as_bytes();
+        self
+    }
+
     pub fn title(&self) -> &str {
         &self.title
     }

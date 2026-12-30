@@ -355,6 +355,7 @@ impl VolumeStorage for GitVolumeStorage {
                 id,
                 platform: platform.to_owned(),
                 label: label.map(str::to_owned),
+                battery_profile: self.battery_profile.clone(),
                 created: Timestamp::from_second(Timestamp::now().as_second())?,
             };
             self.inner.working.write().metadata.volume = Some(info.clone());

@@ -74,6 +74,7 @@ pub struct StorageVolume {
     pub id: String,
     pub platform: String,
     pub label: Option<String>,
+    pub battery_profile: Option<String>,
     pub created: String,
     pub path: String,
 }

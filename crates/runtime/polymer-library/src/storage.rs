@@ -139,6 +139,7 @@ impl StorageManager {
         platform: &str,
         id: Uuid,
         label: Option<String>,
+        profile: Option<&str>,
     ) -> Result<ConsoleStorage, Error> {
         if !ConsoleStorage::supports(StorageKind::Battery, platform) {
             return Err(Error::Unsupported(format!(
@@ -147,7 +148,9 @@ impl StorageManager {
         }
 
         let repository = self.repository(platform)?;
-        let storage = repository.volume(StorageKind::Battery, id);
+        let storage = repository
+            .volume(StorageKind::Battery, id)
+            .with_battery_profile(profile);
         if repository.contains(StorageKind::Battery, id)? {
             ConsoleStorage::open(StorageKind::Battery, storage).await
         } else {

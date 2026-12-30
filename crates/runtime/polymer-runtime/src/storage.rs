@@ -483,7 +483,11 @@ impl<'a> LaunchStorageBuilder<'a> {
         self.storage.insert(name.to_owned(), factory);
     }
 
-    async fn battery(&mut self, selection: Option<&Value>) -> Result<(), String> {
+    async fn battery(
+        &mut self,
+        selection: Option<&Value>,
+        profile: Option<&str>,
+    ) -> Result<(), String> {
         let console = self.console;
         let (id, volume) = match selection {
             Some(selection) => {
@@ -512,10 +516,14 @@ impl<'a> LaunchStorageBuilder<'a> {
                     .unwrap_or("Battery save");
                 let identity = BatteryIdentity::from_package(console, title, package)
                     .map_err(|error| error.to_string())?;
+                let identity = match profile {
+                    Some(name) => identity.in_profile(name),
+                    None => identity,
+                };
                 let id = identity.profile_id();
                 let volume = self
                     .manager
-                    .open_battery(console, id, Some(identity.title().to_owned()))
+                    .open_battery(console, id, Some(identity.title().to_owned()), profile)
                     .await
                     .map_err(|error| error.to_string())?;
                 (id, volume)
@@ -752,7 +760,20 @@ pub async fn launch_storage(
     )
     .await?;
     if battery_supported {
-        builder.battery(requested.get("battery")).await?;
+        let profile = requested.remove("batteryProfile");
+        let name = match &profile {
+            Some(Value::String(name))
+                if !name.trim().is_empty()
+                    && name.len() <= 128
+                    && !name.eq_ignore_ascii_case("default")
+                    && !requested.contains_key("battery") =>
+            {
+                Some(name.as_str())
+            }
+            Some(_) => return Err("Invalid or conflicting battery profile".into()),
+            None => None,
+        };
+        builder.battery(requested.get("battery"), name).await?;
     }
     for (name, selection) in requested
         .iter()

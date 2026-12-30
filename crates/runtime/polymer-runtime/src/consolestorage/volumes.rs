@@ -144,6 +144,7 @@ impl StorageActor {
             id: metadata.id.simple().to_string(),
             platform: metadata.platform.clone(),
             label: metadata.label.clone(),
+            battery_profile: metadata.battery_profile.clone(),
             created: metadata.created.to_string(),
             path: manager
                 .platform_path(&metadata.platform)

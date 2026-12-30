@@ -123,6 +123,7 @@ impl GitVolumeInner {
 pub struct GitVolumeStorage {
     pub(super) inner: Arc<GitVolumeInner>,
     pub(super) artifacts: GitArtifactRegistry,
+    pub(super) battery_profile: Option<String>,
 }
 
 impl fmt::Debug for GitVolumeStorage {
@@ -169,8 +170,14 @@ impl GitVolumeStorage {
         drop(entry);
         Self {
             artifacts: GitArtifactRegistry(inner.clone()),
+            battery_profile: None,
             inner,
         }
+    }
+
+    pub fn with_battery_profile(mut self, profile: Option<&str>) -> Self {
+        self.battery_profile = profile.map(str::to_owned);
+        self
     }
 
     pub fn id(&self) -> Uuid {
@@ -299,6 +306,10 @@ impl GitVolumeStorage {
             id,
             platform,
             label,
+            battery_profile: Self::tree_value(&tree, "meta/volume/battery-profile")?
+                .map(String::from_utf8)
+                .transpose()
+                .map_err(|error| Error::git("decode battery profile", error))?,
             created: Timestamp::from_second(created)?,
         }))
     }
