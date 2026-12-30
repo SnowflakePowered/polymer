@@ -55,7 +55,7 @@ export class Appearance {
 
   static readonly variables = [
     "--sk-ink", "--sk-muted", "--sk-panel", "--sk-chip", "--sk-surface", "--sk-title", "--sk-glass", "--sk-glass-strong", "--sk-dim", "--sk-icon",
-    "--sk-placeholder", "--sk-glyph", "--sk-red", "--sk-green", "--sk-cyan", "--sk-yellow", "--sk-pill", "--sk-pill-ink", "--sk-step",
+    "--sk-placeholder", "--sk-red", "--sk-green", "--sk-cyan", "--sk-yellow", "--sk-pill", "--sk-pill-ink", "--sk-step",
     "--sk-bg-top", "--sk-bg-bottom", "--sk-pattern", "--sk-pattern-color", "--sk-tile", "--sk-scroll",
   ];
 
@@ -95,12 +95,12 @@ export class Appearance {
     if (this.family() === "oled") return {
       "--sk-ink": d, "--sk-muted": mix(d, a, 0.4), "--sk-panel": mix(a, b, 0.3), "--sk-chip": mix(a, b, 0.6), "--sk-surface": a, "--sk-title": b,
       "--sk-glass": `${mix(a, b, 0.6)}e0`, "--sk-glass-strong": `${mix(a, b, 0.6)}eb`, "--sk-dim": mix(d, a, 0.45), "--sk-icon": d, "--sk-placeholder": mix(d, a, 0.4),
-      "--sk-glyph": "none", "--sk-green": c, "--sk-cyan": e, "--sk-red": f, "--sk-pill": a, "--sk-pill-ink": d,
+      "--sk-green": c, "--sk-cyan": e, "--sk-red": f, "--sk-pill": a, "--sk-pill-ink": d,
     };
     if (this.family() === "colored") return {
       "--sk-ink": e, "--sk-muted": b, "--sk-panel": mix(d, a, 0.15), "--sk-chip": d, "--sk-surface": d, "--sk-title": mix(d, a, 0.3),
       "--sk-glass": `${d}e0`, "--sk-glass-strong": `${d}eb`, "--sk-dim": mix(d, a, 0.35), "--sk-icon": b, "--sk-placeholder": b,
-      "--sk-glyph": "invert(1)", "--sk-green": c, "--sk-cyan": a, "--sk-red": f, "--sk-pill": d, "--sk-pill-ink": e, "--sk-step": e,
+      "--sk-green": c, "--sk-cyan": a, "--sk-red": f, "--sk-pill": d, "--sk-pill-ink": e, "--sk-step": e,
     };
     if (this.settings.palette === "Default") return {};
     const accents = { "--sk-green": c, "--sk-cyan": d, "--sk-yellow": e, "--sk-red": f };
