@@ -131,6 +131,9 @@ impl QuickResume {
                 .collect();
             identity = serde_json::to_string(&identities).expect("launch identities are JSON");
         }
+        if let Some(profile) = argument["storage"]["batteryProfile"].as_str() {
+            identity = serde_json::json!([identity, profile]).to_string();
+        }
         Some(polymer_library::QuickResumeKey::new(
             plugin_id, platform, &identity,
         ))

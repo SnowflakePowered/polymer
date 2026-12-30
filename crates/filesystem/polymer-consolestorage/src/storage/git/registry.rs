@@ -8,6 +8,7 @@ impl GitArtifactRegistry {
         GitVolumeStorage {
             inner: self.0.clone(),
             artifacts: self.clone(),
+            battery_profile: None,
         }
     }
 }

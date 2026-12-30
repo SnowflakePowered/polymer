@@ -203,6 +203,13 @@ impl GitVolumeStorage {
                 "meta/volume/created",
                 &info.created.as_second().to_string(),
             )?;
+            if let Some(profile) = &info.battery_profile {
+                PlatformRepository::write_text(
+                    &mut editor,
+                    "meta/volume/battery-profile",
+                    profile,
+                )?;
+            }
             match &info.label {
                 Some(label) => {
                     PlatformRepository::write_text(&mut editor, "meta/volume/label", label)?
