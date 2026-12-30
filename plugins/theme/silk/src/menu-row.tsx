@@ -34,7 +34,7 @@ function RowIcon(props: { src?: string | null; item?: PluginPackage; name: strin
     });
     return () => { disposed = true; };
   });
-  return <Show when={url()} fallback={<Glyph name={props.item?.class === "emulator" ? "gamepad" : props.item ? "grid" : props.name} theme={props.theme} />}>
+  return <Show when={url()} fallback={props.src === undefined && <Glyph name={props.item?.class === "emulator" ? "gamepad" : props.item ? "grid" : props.name} theme={props.theme} />}>
     {src => <img class="glyph" style={{ "object-fit": "contain" }} src={src()} onError={() => setUrl(undefined)} />}
   </Show>;
 }
@@ -103,7 +103,7 @@ export function MenuRow(props: RowProps) {
   const section = () => sections[label()];
   const sub = () => entry().kind === "submenu" ? entry() as Extract<MenuEntry, { kind: "submenu" }> : undefined;
   const folder = () => folderArtwork(sub()?.platform ?? "");
-  const name = () => sub()?.icon !== undefined ? "save" : section()?.[0] ?? symbols.find(([pattern]) => pattern.test(label()))?.[1] ?? "settings";
+  const name = () => section()?.[0] ?? symbols.find(([pattern]) => pattern.test(label()))?.[1] ?? "settings";
   const search = () => props.layout === "settings" && label() === "Search";
   const sticker = () => props.layout === "drawer" || props.layout === "context" || props.layout === "settings" && selected() && !search();
   const choice = () => entry().kind === "choice" ? entry() as Extract<MenuEntry, { kind: "choice" }> : undefined;

@@ -63,7 +63,7 @@ export class SaveMenu {
     const menu = this;
     const current = () => menu.saves.has(volume.id) ? menu.saves.get(volume.id)!.find(item => item.id === save.id) : save;
     return {
-      title: save.title, detail: true,
+      title: save.title, icon: save.icon, detail: true,
       get text() {
         const latest = current();
         if (!latest) return "Deleted. Its checkpoints are kept.";

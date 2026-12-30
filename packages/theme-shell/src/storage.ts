@@ -77,7 +77,7 @@ export class StorageMenu {
   private titlePage(volume: ConsoleStorageVolume, artifact: StorageArtifact): MenuPage {
     const menu = this;
     return {
-      title: artifact.label, detail: true,
+      title: artifact.label, icon: artifact.icons[0], detail: true,
       text: [DEPOTS[artifact.depotType], artifact.version, formatBytes(artifact.byteLength),
         Date.parse(artifact.installed) > 0 && new Date(artifact.installed).toLocaleDateString()].filter(Boolean).join("\n"),
       get entries(): MenuEntry[] {
@@ -117,7 +117,9 @@ export class StorageMenu {
         else if (!menu.controller.busy && menu.controller.canBootstrap(platform) && inspection.minimal === false) {
           entries.push({ kind: "action", label: "Complete setup", run: () => { menu.lastTitle = "Complete setup"; void menu.controller.bootstrap(current); } });
         }
-        return [...entries, ...inspection.artifacts.map((artifact): MenuEntry => ({ kind: "submenu", label: artifact.label, open: () => menu.titlePage(current, artifact) }))];
+        return [...entries, ...inspection.artifacts.map((artifact): MenuEntry => ({
+          kind: "submenu", label: artifact.label, icon: artifact.icons[0] ?? null, open: () => menu.titlePage(current, artifact),
+        }))];
       },
     };
   }
