@@ -83,10 +83,13 @@ export class InputActionSource {
     const index = (event as CustomEvent<{ index: number }>).detail.index;
     const state = this.polymer.input.get(index);
     if (!state) { this.clear(); return; }
-    const sourceId = this.polymer.controllers.players.find(player => player.index === index)?.controller?.id ?? null;
+    const controller = this.polymer.controllers.players.find(player => player.index === index)?.controller;
+    const sourceId = controller?.id ?? null;
+    const retroid = android && controller?.vendorId === 0x2022 && controller.productId === 0x3001 && controller.name === "Retroid Pocket Controller";
     const previous = this.buttons.get(index) ?? 0;
     this.buttons.set(index, state.buttons);
-    for (const [bit, name] of BUTTONS) {
+    for (const [button, name] of BUTTONS) {
+      const bit = retroid && button < 4 ? button ^ 1 : button;
       const key = `${index}:button:${bit}`, pressed = !!(state.buttons & (1 << bit));
       if (!pressed) { this.stop(key); if (previous & (1 << bit)) this.released.set(key, performance.now()); continue; }
       if (previous & (1 << bit) || performance.now() - (this.released.get(key) ?? -Infinity) < 50) continue;
