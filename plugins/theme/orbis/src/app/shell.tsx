@@ -13,6 +13,7 @@ import { NoticeLog } from "./notices";
 import { Themes } from "./themes";
 
 const RECENT_KEY = "polymer.orbis.recent";
+export const SAVE_PROFILE_PREFIX = "polymer.orbis.saveProfile.";
 const RECENT_LIMIT = 60;
 export const SPLASH_MS = 700;
 
@@ -142,7 +143,8 @@ export class Shell extends ShellCore<ShellState> {
         state.draft = draft;
         reconcile({ kind: "launching", name: game.name } satisfies Phase)(state.phase);
       });
-      const request = this.games.launch(prepared.launchableId, structuredClone(draft));
+      const profile = await localStorage.getItem(SAVE_PROFILE_PREFIX + prepared.launchableId);
+      const request = this.games.launch(prepared.launchableId, structuredClone(draft), profile ?? undefined);
       request.catch(() => {});
       await shown;
       this.navigate("/game", true);

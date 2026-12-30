@@ -10,9 +10,10 @@ import { useSounds } from "../ui/sounds";
 import { Fold } from "../ui/fold";
 import { span } from "../home/motion";
 import { GameSettings } from "./GameSettings";
+import { SaveProfileDialog } from "./SaveProfileDialog";
 import { ControllerOrderDialog } from "./ControllerOrderDialog";
 
-type Panel = "info" | "settings" | "achievements" | "order" | null;
+type Panel = "info" | "settings" | "achievements" | "order" | "profile" | null;
 
 function HeaderButton(props: { icon: IconName; label: string; color: string; onClick(): void }) {
   return <button type="button" class="ob-link" aria-label={props.label} style={{ color: props.color }} onClick={props.onClick}><Icon name={props.icon} /></button>;
@@ -78,6 +79,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
         <div class="ob-links">
           <HeaderButton icon="info" label="Information" color="#1786d8" onClick={() => setPanel("info")} />
           <HeaderButton icon="gamepad" label="Controller order" color="#d8413a" onClick={() => setPanel("order")} />
+          <HeaderButton icon="save" label="Save profile" color="#8154b5" onClick={() => setPanel("profile")} />
           <HeaderButton icon="settings" label="Settings" color="#5b8a24" onClick={() => setPanel("settings")} />
         </div>
         <button type="button" class="ob-gate" data-autofocus="" onClick={start}>
@@ -98,6 +100,7 @@ export function LiveArea(props: { path: string; index: number; onClose(): void }
         <Row icon="folder" caption="File" label={props.path} />
       </Dialog>
       <Show when={panel() === "settings"}><GameSettings path={props.path} unprepared={unprepared()} onClose={() => setPanel(null)} /></Show>
+      <Show when={panel() === "profile"}><SaveProfileDialog prepared={prepared()} unavailable={unprepared()} suspended={!!game()!.suspended} onClose={() => setPanel(null)} /></Show>
       <Dialog open={panel() === "achievements"} title="Achievements" class="ob-states" onClose={() => setPanel(null)} buttons={<ActionButton action="back" label="Close" focusable onClick={() => setPanel(null)} />}>
         <For each={achievements()?.achievements}>{item => <div class="ob-row ob-achievement" data-locked={item.unlocked ? undefined : ""} tabindex={0}>
           <img src={item.unlocked ? item.badgeUrl : item.badgeLockedUrl} alt="" />
