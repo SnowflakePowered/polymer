@@ -3,5 +3,6 @@ Type=Application
 Name=Polymer
 Comment=Emulator frontend
 Exec=polymer
+Icon=polymer
 Terminal=false
 Categories=Game;Emulator;

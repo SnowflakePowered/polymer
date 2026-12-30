@@ -126,8 +126,14 @@ extension = app / "Contents/Extensions/PolymerFilesystem.appex"
 if changed(extension, built / "Contents/MacOS/PolymerFilesystem", built / "Contents/Info.plist",
            extension_profile, entitlements["Extension"]):
     replace(extension, prepare_extension)
+icon = workspace / "assets/icons/polymer.icns"
+resources = app / "Contents/Resources"
+resources.mkdir(exist_ok=True)
+if changed(resources / "polymer.icns", icon):
+    shutil.copy2(icon, resources / "polymer.icns")
 info = plistlib.dumps({
     "CFBundleExecutable": "polymer-gui",
+    "CFBundleIconFile": "polymer",
     "CFBundleIdentifier": "gg.polymer",
     "CFBundleName": "Polymer",
     "CFBundlePackageType": "APPL",

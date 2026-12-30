@@ -67,6 +67,15 @@ impl<P: BaseUiPage + 'static> BaseUiShell<P> {
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
                 .with_title("Polymer")
+                .with_app_id("polymer")
+                .with_icon(if cfg!(target_os = "macos") {
+                    egui::IconData::default()
+                } else {
+                    eframe::icon_data::from_png_bytes(include_bytes!(
+                        "../../../../assets/icons/polymer.png"
+                    ))
+                    .expect("the application icon is a valid PNG")
+                })
                 .with_inner_size(P::SIZE)
                 .with_resizable(false)
                 .with_maximize_button(false)

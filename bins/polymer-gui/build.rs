@@ -13,6 +13,10 @@ fn main() {
             "aarch64" => "winfsp-a64.dll",
             other => panic!("unsupported WinFSP architecture '{other}'"),
         };
+        println!("cargo:rerun-if-changed=../../assets/icons/polymer.ico");
+        embed_resource::compile_for("polymer.rc", ["polymer-gui"], embed_resource::NONE)
+            .manifest_optional()
+            .unwrap();
         println!("cargo:rustc-link-lib=dylib=delayimp");
         println!("cargo:rustc-link-arg=/DELAYLOAD:{dll}");
     }

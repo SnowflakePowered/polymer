@@ -75,7 +75,20 @@ impl<'a> EventLoopApplication<'a> {
                 .with_fullsize_content_view(!titlebar)
         };
         #[cfg(target_os = "linux")]
-        let attributes = attributes.with_decorations(titlebar);
+        let attributes = {
+            use winit::platform::wayland::WindowAttributesExtWayland;
+            attributes
+                .with_decorations(titlebar)
+                .with_name("polymer", "polymer")
+        };
+        #[cfg(windows)]
+        let attributes = {
+            use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
+            let icon = winit::window::Icon::from_resource(1, None).ok();
+            attributes
+                .with_window_icon(icon.clone())
+                .with_taskbar_icon(icon)
+        };
         attributes
     }
 
@@ -117,7 +130,7 @@ impl<'a> EventLoopApplication<'a> {
             .map_or(attributes.clone(), |host| {
                 host.borrow().owned_window_attributes(attributes)
             });
-        event_loop.create_window(attributes)
+        event_loop.create_window(Self::chrome(attributes, true))
     }
 }
 
