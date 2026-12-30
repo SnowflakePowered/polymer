@@ -25,6 +25,12 @@ export function android(hook: HookApi, channel: HookChannel | undefined, { input
         pad(event.player, event.id, event.value);
     }, input);
 
+    try {
+        if (!hook.rumble?.(NATIVE, "onPadRumble", 3000)) hook.log("ARMSX2 rumble unavailable");
+    } catch (error) {
+        hook.log(`ARMSX2 rumble unavailable: ${error}`);
+    }
+
     /** Loads the state at `path` from a copy named for the running game, since ARMSX2 refuses any other name. */
     const resume = (path: string) => {
         const named = java.native(hook.symbol(hook.module("libemucore.so"), `Java_${NATIVE.replaceAll(".", "_")}_getGamePathSlot`), "(I)Ljava/lang/String;", 0);

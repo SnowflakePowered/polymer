@@ -1,12 +1,13 @@
 use parking_lot::RwLock;
 use polymer_ipc::input::{InputMessage, WireDeviceState};
 use polymer_protocol::input::{
-    BatteryState, DeviceState, GamepadReport, PointerFlags, PointerKind, PointerReport,
-    SensorReport,
+    BatteryState, Capabilities, DeviceState, GamepadReport, PointerFlags, PointerKind,
+    PointerReport, SensorReport,
 };
 
 #[derive(Default)]
 pub struct InputState {
+    pub(super) capabilities: [RwLock<Capabilities>; 8],
     slots: [RwLock<Option<DeviceState>>; 8],
     sequences: [RwLock<u32>; 8],
 }
@@ -15,9 +16,12 @@ impl InputState {
     pub fn receive(&self, event: InputMessage) {
         match event {
             InputMessage::DeviceConnected(value) if usize::from(value.index) < 8 => {
+                *self.capabilities[usize::from(value.index)].write() =
+                    Capabilities::from_bits_retain(value.capabilities);
                 *self.slots[usize::from(value.index)].write() = Some(DeviceState::default());
             }
             InputMessage::DeviceDisconnected { index } if usize::from(index) < 8 => {
+                *self.capabilities[usize::from(index)].write() = Capabilities::default();
                 *self.slots[usize::from(index)].write() = None;
             }
             InputMessage::DeviceState(value) if usize::from(value.index) < 8 => self.update(value),

@@ -76,7 +76,7 @@ object Gamepads {
     fun vibrate(id: Int, low: Int, high: Int, durationMs: Int) {
         val device = InputDevice.getDevice(id) ?: return
         val amplitude = maxOf(low, high) * 255 / 65535
-        val effect = VibrationEffect.createOneShot(durationMs.toLong(), amplitude).takeIf { amplitude != 0 && durationMs != 0 }
+        val effect = if (amplitude > 0 && durationMs > 0) VibrationEffect.createOneShot(durationMs.toLong(), amplitude) else null
         when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effect == null -> device.vibratorManager.cancel()
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> device.vibratorManager.vibrate(CombinedVibration.createParallel(effect!!))

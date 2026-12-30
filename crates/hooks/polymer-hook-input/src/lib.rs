@@ -8,7 +8,7 @@ pub use host::HostState;
 pub use topology::TopologyGuard;
 
 use parking_lot::{Condvar, Mutex, RwLock, RwLockReadGuard};
-use polymer_protocol::input::{DeviceState, Feedback, GamepadReport};
+use polymer_protocol::input::{Capabilities, DeviceState, Feedback, GamepadReport};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -162,6 +162,14 @@ impl HookInput {
     fn change(&self) {
         *self.changes.lock() += 1;
         self.changed.notify_all();
+    }
+
+    pub fn capabilities(&self, player: u8) -> Capabilities {
+        self.state
+            .capabilities
+            .get(usize::from(player))
+            .map(|capabilities| *capabilities.read())
+            .unwrap_or_default()
     }
 
     pub fn send_feedback(&self, player: u8, feedback: Feedback) -> bool {
