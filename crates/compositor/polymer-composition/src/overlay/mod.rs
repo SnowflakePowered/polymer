@@ -45,6 +45,7 @@ pub struct OverlayState {
     prompts: VecDeque<OverlayPrompt>,
     confirm_focused: bool,
     fresh_prompt: bool,
+    reveal_choice: bool,
     loading: Option<String>,
     cleared: bool,
     style: OverlayStyle,
@@ -93,6 +94,7 @@ impl OverlayState {
             debug,
             prompts: VecDeque::new(),
             fresh_prompt: false,
+            reveal_choice: false,
             loading: None,
             confirm_focused: false,
             cleared: true,
@@ -329,6 +331,7 @@ impl OverlayState {
         if count == 0 {
             return;
         }
+        self.reveal_choice = matches!(action, PromptAction::Previous | PromptAction::Next);
         prompt.selected = match action {
             PromptAction::Previous => (prompt.selected + count - 1) % count,
             PromptAction::Next => (prompt.selected + 1) % count,
@@ -365,6 +368,7 @@ impl OverlayState {
         let mut prompt = self.prompts.front_mut();
         let confirm_focused = self.confirm_focused;
         let keys = prompt.is_some() && !std::mem::take(&mut self.fresh_prompt);
+        let reveal_choice = std::mem::take(&mut self.reveal_choice) || !keys;
         let loading = self.loading.as_deref();
         let style = &self.style;
         let mut action = None;
@@ -376,7 +380,14 @@ impl OverlayState {
                 draw_debug_overlay(context, diagnostics);
             }
             if let Some(prompt) = prompt.as_deref_mut() {
-                action = style.draw_prompt(context, prompt, confirm_focused, keys, &mut backdrop);
+                action = style.draw_prompt(
+                    context,
+                    prompt,
+                    confirm_focused,
+                    keys,
+                    reveal_choice,
+                    &mut backdrop,
+                );
             } else if let Some(message) = loading {
                 style.draw_loading(context, message, &mut backdrop);
             }

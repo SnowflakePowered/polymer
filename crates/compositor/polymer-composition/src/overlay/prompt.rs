@@ -391,6 +391,7 @@ impl OverlayStyle {
         prompt: &mut OverlayPrompt,
         confirm_focused: bool,
         keys: bool,
+        reveal_choice: bool,
         backdrop: &mut Option<OverlayBackdrop>,
     ) -> Option<PromptAction> {
         if let Some(panel) = &mut prompt.panel {
@@ -439,7 +440,8 @@ impl OverlayStyle {
                                 }
                                 ui.label(self.body.rich(&prompt.message, PROMPT_FONT));
                             });
-                            if let Some(index) = self.draw_choices(ui, prompt, inner) {
+                            if let Some(index) = self.draw_choices(ui, prompt, inner, reveal_choice)
+                            {
                                 action = Some(PromptAction::Select(index));
                             }
                         });
@@ -591,7 +593,13 @@ impl OverlayStyle {
         response
     }
 
-    fn draw_choices(&self, ui: &mut egui::Ui, prompt: &OverlayPrompt, width: f32) -> Option<usize> {
+    fn draw_choices(
+        &self,
+        ui: &mut egui::Ui,
+        prompt: &OverlayPrompt,
+        width: f32,
+        reveal_choice: bool,
+    ) -> Option<usize> {
         if prompt.choices.is_empty() {
             return None;
         }
@@ -604,7 +612,11 @@ impl OverlayStyle {
                 ui.spacing_mut().item_spacing.y = 4.0;
                 for (index, choice) in prompt.choices.iter().enumerate() {
                     let selected = index == prompt.selected;
-                    if self.draw_choice(ui, choice, selected, width).clicked() {
+                    let response = self.draw_choice(ui, choice, selected, width);
+                    if selected && reveal_choice {
+                        response.scroll_to_me(None);
+                    }
+                    if response.clicked() {
                         clicked = Some(index);
                     }
                 }
@@ -621,9 +633,6 @@ impl OverlayStyle {
     ) -> egui::Response {
         let height = self.body.size * self.choice.lines;
         let (rect, response) = ui.allocate_exact_size(egui::vec2(width - 8.0, height), Self::PRESS);
-        if selected {
-            response.scroll_to_me(None);
-        }
         let fill = match (selected, response.hovered()) {
             (true, _) => self.selection,
             (false, true) => self.choice.hover,
