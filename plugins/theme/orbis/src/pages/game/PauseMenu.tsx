@@ -1,4 +1,4 @@
-import { For, Show, createSignal, type ParentProps } from "solid-js";
+import { For, Show, type ParentProps } from "solid-js";
 import { useDiscSwitcher, usePauseLease, useSaveStateSlots } from "@polymer-fe/solid/game";
 import type { SaveState, SaveStateStore } from "@polymer-fe/frontend";
 import { SaveStateSlots } from "@polymer-fe/frontend/save-states";
@@ -44,16 +44,18 @@ export function PauseMenu() {
   const title = () => game()?.name ?? shell.state.draft?.name ?? "Paused";
   const disc = useDiscSwitcher(() => shell.state.launch, shell.fail);
   const shader = () => shell.state.shader;
-  const [sizing, setSizing] = createSignal<"list" | "custom">();
+  const showShaders = () => shell.update(state => { state.menu = "shaders"; });
+  const showSizes = () => shell.update(state => { state.menu = "resolution"; });
+  const back = () => shell.update(state => { state.menu = "pause"; });
   const sizes = () => shell.shaders.inputChoices(shader());
   const currentSize = () => PlatformShaders.inputKey(shader().inputSize);
   const chooseSize = (value: string) => {
-    setSizing(undefined);
+    showShaders();
     void shell.shaders.selectInput(value).then(setting => shell.update(state => { state.shader = setting; }), shell.fail);
   };
   const toggleShader = () => void shell.shaders.setEnabled(!shader().enabled).then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);
   return <>
-    <Dialog open={menu() === "pause" && !sizing()} title={title()} class="ob-quick" onClose={close}>
+    <Dialog open={menu() === "pause"} title={title()} class="ob-quick" onClose={close}>
       <CloseButton onClick={close} />
       <h3 class="ob-quick-heading">Now playing</h3>
       <QuickRow icon="play" image={gameImage(game())} label={title()}><ActionButton tone="green" label="Resume" focusable data-autofocus onClick={close} /></QuickRow>
@@ -62,13 +64,7 @@ export function PauseMenu() {
       <h3 class="ob-quick-heading">Game settings</h3>
       <QuickRow icon="volume" label="Volume"><Icon name="quiet" /><Slider label="Volume" value={shell.state.audio.volume} onChange={value => shell.setVolume(value)} /><Icon name="volume" /></QuickRow>
       <QuickRow icon="gamepad" label="Controller order"><ActionButton label="Change" focusable onClick={() => shell.update(state => { state.menu = "order"; })} /></QuickRow>
-      <QuickRow icon="palette" label={shader().preset ? PlatformShaders.presetName(shader().preset) : "Shader"}>
-        <Show when={shader().preset}><ActionButton class="ob-quick-half" tone={shader().enabled ? "red" : "green"} label={shader().enabled ? "Turn off" : "Turn on"} focusable onClick={toggleShader} /></Show>
-        <ActionButton class={shader().preset ? "ob-quick-half" : ""} label="Change" focusable onClick={() => shell.update(state => { state.menu = "shader"; })} />
-      </QuickRow>
-      <QuickRow icon="palette" label="Input resolution">
-        <ActionButton label={sizes().find(item => item.value === currentSize())!.label} focusable onClick={() => setSizing("list")} />
-      </QuickRow>
+      <QuickRow icon="palette" label="Shaders"><ActionButton label="Open" focusable onClick={showShaders} /></QuickRow>
       <Show when={shell.state.launch?.resumable} fallback={<QuickRow icon="power" label="Close game"><ActionButton tone="red" label="Exit" focusable onClick={() => shell.update(state => { state.menu = "exit"; })} /></QuickRow>}>
         <div class="ob-quick-pair">
           <QuickRow icon="power" label="Close game"><ActionButton tone="green" label="Suspend" focusable onClick={() => shell.exitGame(true)} /></QuickRow>
@@ -77,20 +73,31 @@ export function PauseMenu() {
       </Show>
     </Dialog>
     <Show when={menu() === "states" && shell.state.launch?.saveStates} keyed>{store => <SaveStates store={store} />}</Show>
-    <Dialog open={menu() === "pause" && sizing() === "list"} title="Input resolution" class="ob-quick" onClose={() => setSizing(undefined)}>
-      <CloseButton onClick={() => setSizing(undefined)} />
+    <Dialog open={menu() === "shaders"} title="Shaders" class="ob-quick" onClose={back}>
+      <CloseButton onClick={back} />
+      <h3 class="ob-quick-heading">Shaders</h3>
+      <QuickRow icon="palette" label={shader().preset ? PlatformShaders.presetName(shader().preset) : "Shader preset"}>
+        <Show when={shader().preset}><ActionButton class="ob-quick-half" tone={shader().enabled ? "red" : "green"} label={shader().enabled ? "Turn off" : "Turn on"} focusable onClick={toggleShader} /></Show>
+        <ActionButton class={shader().preset ? "ob-quick-half" : ""} label="Change" focusable data-autofocus onClick={() => shell.update(state => { state.menu = "preset"; })} />
+      </QuickRow>
+      <QuickRow icon="settings" label="Input resolution">
+        <ActionButton label={sizes().find(item => item.value === currentSize())!.label} focusable onClick={showSizes} />
+      </QuickRow>
+    </Dialog>
+    <Dialog open={menu() === "resolution"} title="Input resolution" class="ob-quick" onClose={showShaders}>
+      <CloseButton onClick={showShaders} />
       <For each={sizes()}>{item =>
         <QuickRow icon={item.value === currentSize() ? "check" : "palette"} label={item.label}>
           <ActionButton label={item.value === currentSize() ? "Selected" : "Choose"} focusable data-autofocus={item.value === currentSize() || undefined}
-            onClick={() => item.value === "custom" ? setSizing("custom") : chooseSize(item.value)} />
+            onClick={() => item.value === "custom" ? shell.update(state => { state.menu = "custom"; }) : chooseSize(item.value)} />
         </QuickRow>
       }</For>
     </Dialog>
-    <Show when={menu() === "pause" && sizing() === "custom"}><KeyboardPrompt request={INPUT_SIZE_PROMPT}
-      onFinish={(result, text) => result === "submit" ? chooseSize(text) : setSizing("list")} /></Show>
-    <Show when={menu() === "shader"}><Shaders /></Show>
-    <Show when={menu() === "order" && shell.state.launch}>{launch => <ControllerOrderDialog mappings={launch().request.controllerTopology.mappings} onDone={() => shell.update(state => { state.menu = "pause"; })} />}</Show>
-    <Dialog open={menu() === "exit"} title="Exit game?" onClose={() => shell.update(state => { state.menu = "pause"; })} buttons={<>
+    <Show when={menu() === "custom"}><KeyboardPrompt request={INPUT_SIZE_PROMPT}
+      onFinish={(result, text) => result === "submit" ? chooseSize(text) : showSizes()} /></Show>
+    <Show when={menu() === "preset"}><Shaders /></Show>
+    <Show when={menu() === "order" && shell.state.launch}>{launch => <ControllerOrderDialog mappings={launch().request.controllerTopology.mappings} onDone={back} />}</Show>
+    <Dialog open={menu() === "exit"} title="Exit game?" onClose={back} buttons={<>
       <ActionButton action="back" tone="red" label="Cancel" focusable onClick={() => shell.update(state => { state.menu = "pause"; })} />
       <ActionButton tone="green" label="Exit" focusable data-autofocus onClick={() => shell.exitGame()} />
     </>}><p>Unsaved progress will be lost.</p></Dialog>

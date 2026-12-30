@@ -14,7 +14,7 @@ export function Shaders() {
   const shell = useShell();
   const [query, setQuery] = createSignal("");
   const [results] = createResource(() => query().trim() || SUGGESTED, text => PlatformShaders.search(text, EVERY), { initialValue: [] });
-  const back = () => shell.update(state => { state.menu = "pause"; });
+  const back = () => shell.update(state => { state.menu = "shaders"; });
   const choose = (entry: ShaderPresetEntry) => {
     void shell.shaders.apply(entry).then(setting => shell.update(state => { Object.assign(state.shader, setting); }), shell.fail);
     back();
