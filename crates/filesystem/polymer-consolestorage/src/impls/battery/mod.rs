@@ -10,8 +10,7 @@ use uuid::Uuid;
 use crate::impls::memorycard::FolderCodecStorage;
 use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
-    Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
-    SaveGameSink, SaveWatcher,
+    Package, SaveBlob, SaveDepot, SaveDepotId, SaveDescriptor, SaveGameSink, SaveWatcher,
 };
 use crate::storage::VolumeOverlay;
 use crate::{
@@ -335,8 +334,11 @@ impl SaveGameSink for BatterySaveRepo {
         SAVE_DEPOT
     }
 
-    fn enumerate_saves(&self) -> SaveDescriptors<'_> {
-        Box::new(self.describe(SAVE_DEPOT).ok().into_iter())
+    fn enumerate_saves(&self) -> Result<Vec<SaveDescriptor>, Error> {
+        if !self.root.exists(SAVE_FILE) {
+            return Ok(Vec::new());
+        }
+        Ok(vec![self.describe(SAVE_DEPOT)?])
     }
 
     fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
@@ -358,11 +360,11 @@ impl SaveGameSink for BatterySaveRepo {
 
     fn install_save<'a>(
         &'a self,
-        mut blobs: SaveBlobStream<'a>,
+        mut install: crate::savegame::SaveInstall<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {
             let mut installed = Vec::new();
-            while let Some(blob) = blobs.next().await {
+            while let Some(blob) = install.blobs.next().await {
                 let entry = PARTS
                     .into_iter()
                     .find(|entry| blob.target_path.as_path() == std::path::Path::new(entry))
@@ -380,6 +382,10 @@ impl SaveGameSink for BatterySaveRepo {
             }
             self.describe(SAVE_DEPOT)
         })
+    }
+
+    fn remove_save_files(&self, removal: &crate::savegame::SaveRemoval) -> Result<(), Error> {
+        removal.remove(self.root.as_ref())
     }
 
     fn watch_saves(&self, saves: &[SaveDepotId]) -> Result<SaveWatcher, Error> {

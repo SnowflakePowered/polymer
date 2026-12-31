@@ -13,8 +13,8 @@ use uuid::Uuid;
 use super::{RawMemoryCardImage, SaveFile, WriteBack, WriteBackEntry};
 use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
-    Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors,
-    SaveGameSink, SaveWatcher,
+    Package, SaveBlob, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveGameSink,
+    SaveWatcher,
 };
 use crate::storage::VolumeOverlay;
 use crate::{
@@ -339,16 +339,13 @@ impl<C: MemoryCardCodec> SaveGameSink for CanonicalMemoryCard<C> {
         C::infer_save_depot(package)
     }
 
-    fn enumerate_saves(&self) -> SaveDescriptors<'_> {
+    fn enumerate_saves(&self) -> Result<Vec<SaveDescriptor>, Error> {
         let mut seen = HashSet::new();
-        Box::new(
-            C::saves(self)
-                .into_iter()
-                .filter(|save| seen.insert(C::depot_id(save).0))
-                .filter_map(|save| C::describe_save(self, &save).ok())
-                .collect::<Vec<_>>()
-                .into_iter(),
-        )
+        C::saves(self)
+            .into_iter()
+            .filter(|save| seen.insert(C::depot_id(save).0))
+            .map(|save| C::describe_save(self, &save))
+            .collect()
     }
 
     fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
@@ -369,9 +366,13 @@ impl<C: MemoryCardCodec> SaveGameSink for CanonicalMemoryCard<C> {
 
     fn install_save<'a>(
         &'a self,
-        blobs: SaveBlobStream<'a>,
+        install: crate::savegame::SaveInstall<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
-        C::install_save(self, blobs)
+        C::install_save(self, install.blobs)
+    }
+
+    fn remove_save_files(&self, removal: &crate::savegame::SaveRemoval) -> Result<(), Error> {
+        removal.remove(self.storage.as_ref())
     }
 
     fn watch_saves(&self, saves: &[SaveDepotId]) -> Result<SaveWatcher, Error> {

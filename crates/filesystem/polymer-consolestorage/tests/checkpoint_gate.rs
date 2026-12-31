@@ -21,6 +21,8 @@ fn save(fill: u8) -> Vec<u8> {
 fn history_len(card: &PlaystationMemoryCard, root: &str) -> usize {
     let id = card
         .enumerate_saves()
+        .unwrap()
+        .into_iter()
         .find(|save| save.root_path == root)
         .unwrap()
         .id;

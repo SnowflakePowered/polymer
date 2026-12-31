@@ -9,7 +9,7 @@ use super::metadata::SonyMetadata;
 use crate::history::{AttachmentScope, SaveAttachmentKind};
 use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
-    DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
+    DirectorySaveLayout, DirectorySaveRepo, Package, SaveDepotId, SaveDescriptor, SaveInstall,
 };
 use crate::{EntryKind, Error, Storage, VersionedStorage};
 
@@ -107,17 +107,18 @@ impl<L: SaveLayout> DirectorySaveLayout for SonySave<L> {
             .depot
     }
 
-    fn save_ids(root: &VersionedStorage) -> Vec<SaveDepotId> {
-        let Ok(entries) = root.read_dir(L::SAVE_ROOT, false) else {
-            return Vec::new();
-        };
+    fn enumerate_saves(root: &VersionedStorage) -> Result<Vec<SaveDescriptor>, Error> {
+        if !root.exists(L::SAVE_ROOT) {
+            return Ok(Vec::new());
+        }
+        let entries = root.read_dir(L::SAVE_ROOT, false)?;
         let mut ids = entries
             .filter(|entry| entry.metadata.kind == EntryKind::Directory)
             .filter_map(|entry| TitleId::from_directory(&entry.name).map(|title| title.depot))
             .collect::<Vec<_>>();
         ids.sort_unstable();
         ids.dedup();
-        ids
+        Self::describe_saves(root, ids)
     }
 
     fn export_roots(root: &VersionedStorage, id: SaveDepotId) -> Result<Vec<String>, Error> {
@@ -225,9 +226,9 @@ impl<L: SaveLayout> DirectorySaveLayout for SonySave<L> {
 
     async fn install_save(
         root: &VersionedStorage,
-        blobs: SaveBlobStream<'_>,
+        install: SaveInstall<'_>,
     ) -> Result<SaveDepotId, Error> {
-        let import = super::import::SaveImport::read(blobs, L::SAVE_ROOT).await?;
+        let import = super::import::SaveImport::read(install.blobs, L::SAVE_ROOT).await?;
         for (target, blob) in import.files {
             root.install_file(Box::new(std::io::Cursor::new(blob.bytes)), &target)
                 .await?;

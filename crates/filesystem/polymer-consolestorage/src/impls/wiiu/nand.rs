@@ -10,7 +10,7 @@ use crate::keys::{KeyDescription, KeyReader, KeyRecord};
 use crate::nand::{CanonicalNand, NandLayout};
 use crate::savegame::icons::{IconSave, SaveIcon};
 use crate::savegame::{
-    DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
+    DirectorySaveLayout, DirectorySaveRepo, Package, SaveDepotId, SaveDescriptor, SaveInstall,
 };
 use crate::structure::StructureEntry;
 use crate::{
@@ -186,10 +186,11 @@ impl DirectorySaveLayout for WiiUSaveLayout {
         NintendoTitleId::new(title_id).into()
     }
 
-    fn save_ids(root: &VersionedStorage) -> Vec<SaveDepotId> {
-        let Ok(highs) = root.read_dir(SAVE_ROOT, false) else {
-            return Vec::new();
-        };
+    fn enumerate_saves(root: &VersionedStorage) -> Result<Vec<SaveDescriptor>, Error> {
+        if !root.exists(SAVE_ROOT) {
+            return Ok(Vec::new());
+        }
+        let highs = root.read_dir(SAVE_ROOT, false)?;
         let mut ids = Vec::new();
         for high in highs {
             let Ok(high_bits) = u32::from_str_radix(&high.name, 16) else {
@@ -199,10 +200,13 @@ impl DirectorySaveLayout for WiiUSaveLayout {
                 continue;
             }
             let path = format!("{SAVE_ROOT}/{}", high.name);
-            let Ok(lows) = root.read_dir(&path, false) else {
+            if high.metadata.kind != crate::EntryKind::Directory {
                 continue;
             };
-            for low in lows {
+            for low in root.read_dir(&path, false)? {
+                if low.metadata.kind != crate::EntryKind::Directory {
+                    continue;
+                }
                 if let Ok(low_bits) = u32::from_str_radix(&low.name, 16) {
                     let id: SaveDepotId =
                         NintendoTitleId::new((u64::from(high_bits) << 32) | u64::from(low_bits))
@@ -214,7 +218,7 @@ impl DirectorySaveLayout for WiiUSaveLayout {
             }
         }
         ids.sort_by_key(|id| id.0);
-        ids
+        Self::describe_saves(root, ids)
     }
 
     fn export_roots(_root: &VersionedStorage, id: SaveDepotId) -> Result<Vec<String>, Error> {
@@ -256,10 +260,10 @@ impl DirectorySaveLayout for WiiUSaveLayout {
 
     async fn install_save(
         root: &VersionedStorage,
-        mut blobs: SaveBlobStream<'_>,
+        mut install: SaveInstall<'_>,
     ) -> Result<SaveDepotId, Error> {
         let mut id = None;
-        while let Some(blob) = blobs.next().await {
+        while let Some(blob) = install.blobs.next().await {
             let target = blob.target_path.to_string_lossy().replace('\\', "/");
             root.install_verified_blob(blob.bytes, blob.blake3, &target)
                 .await?;

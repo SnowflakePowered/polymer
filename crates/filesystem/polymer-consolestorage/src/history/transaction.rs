@@ -1,6 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::io::Cursor;
-use std::path::Path;
+use crate::savegame::{SaveBlob, SaveInstall, SaveRemoval};
+use std::collections::BTreeMap;
 
 use super::{
     AttachmentTips, GitOps, SaveAttachmentKind, SaveDepotId, SaveRefState, SaveTransition,
@@ -193,7 +192,33 @@ impl SaveVersioning {
                     .unwrap_or_default(),
             )
         };
-        Self::apply_files(owner, &old_files, &new_files).await?;
+        let removal = SaveRemoval {
+            id: transition.depot,
+            deleting: transition.after.is_none(),
+            paths: old_files
+                .into_keys()
+                .filter(|path| !new_files.contains_key(path))
+                .collect(),
+        };
+        if transition.after.is_some() {
+            let blobs = new_files.into_iter().map(|(path, bytes)| SaveBlob {
+                target_path: path.into(),
+                blake3: *blake3::hash(&bytes).as_bytes(),
+                bytes,
+            });
+            let installed = owner
+                .install_save(SaveInstall {
+                    expected: Some(transition.depot),
+                    blobs: Box::pin(futures::stream::iter(blobs)),
+                })
+                .await?;
+            if installed.id != transition.depot {
+                return Err(Error::HistoryConflict(
+                    "unexpected installed save identity".into(),
+                ));
+            }
+        }
+        owner.remove_save_files(&removal)?;
         let repo = self.inner.repository().to_thread_local();
         self.install_save_refs(&repo, transition.depot, transition.after)?;
         self.inner
@@ -218,42 +243,5 @@ impl SaveVersioning {
     pub(crate) async fn recover<R: SaveRepo + ?Sized>(&self, owner: &R) -> Result<(), Error> {
         let _guard = self.inner.operation.gate.lock().await;
         self.recover_locked(owner).await
-    }
-
-    async fn apply_files<R: crate::Storage + ?Sized>(
-        owner: &R,
-        old: &BTreeMap<String, Vec<u8>>,
-        new: &BTreeMap<String, Vec<u8>>,
-    ) -> Result<(), Error> {
-        for (path, bytes) in new {
-            owner
-                .install_file(Box::new(Cursor::new(bytes.clone())), path)
-                .await?;
-        }
-        for path in old.keys().filter(|path| !new.contains_key(*path)) {
-            match owner.remove(path) {
-                Ok(()) => {}
-                Err(Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
-            }
-        }
-
-        let mut directories = BTreeSet::new();
-        for path in old.keys() {
-            let mut parent = Path::new(path).parent();
-            while let Some(path) = parent.filter(|path| !path.as_os_str().is_empty()) {
-                directories.insert(path.to_string_lossy().replace('\\', "/"));
-                parent = path.parent();
-            }
-        }
-        for directory in directories.into_iter().rev() {
-            if owner
-                .read_dir(&directory, false)
-                .is_ok_and(|mut entries| entries.next().is_none())
-            {
-                owner.remove(&directory)?;
-            }
-        }
-        Ok(())
     }
 }
