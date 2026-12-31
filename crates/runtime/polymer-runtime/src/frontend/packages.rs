@@ -47,6 +47,26 @@ impl FrontendServices {
         package
             .prepare_launch()
             .map_err(|error| error.to_string())?;
+        if let polymer_library::LaunchableUri::File(path) = &package.uri
+            && let Some(extension) =
+                polymer_consolestorage::installable::FileTitle::extension(&package.platform, path)
+                    .map_err(|e| e.to_string())?
+            && !path
+                .extension()
+                .is_some_and(|name| name.eq_ignore_ascii_case(extension))
+        {
+            let name = format!("game.{extension}");
+            package.filename = name.clone();
+            package.bundle = Some(polymer_scraping::LaunchBundle {
+                revision: package.binary_digest.clone(),
+                entrypoint: name.clone(),
+                files: vec![polymer_scraping::LaunchFile {
+                    name,
+                    uri: Some(package.uri.clone()),
+                    text: None,
+                }],
+            });
+        }
         if let (Some(entry), Value::Object(launch)) =
             (entry.as_object_mut(), package.launch_entry())
         {

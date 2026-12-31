@@ -80,7 +80,10 @@ impl OpenSaves {
     }
 
     async fn describe(&self) -> Result<Vec<StorageSave>, StorageError> {
-        let descriptors = self.repo.enumerate_saves().collect::<Vec<_>>();
+        let descriptors = self
+            .repo
+            .enumerate_saves()
+            .map_err(StorageError::from_display)?;
         let mut saves = Vec::with_capacity(descriptors.len());
         for descriptor in descriptors {
             let byte_length = self

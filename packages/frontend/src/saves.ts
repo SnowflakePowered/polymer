@@ -54,21 +54,24 @@ export class BatteryProfile {
 }
 
 export class SaveLibrary {
+  static async capabilities(platform: string) {
+    const { Storage } = window.Polymer.consolestorage;
+    const [saves, cards, battery] = await Promise.all([
+      Storage.supports("saveRepo", platform), Storage.supports("memoryCard", platform), Storage.supports("battery", platform),
+    ]);
+    const kind = saves ? "saveRepo" as const : cards ? "memoryCard" as const : undefined;
+    return { kind, battery };
+  }
+
   static async launchStorage(platform: string, id?: string | null) {
     if (!id) return;
     const volumes = (await window.Polymer.consolestorage.Storage.list()).filter(volume => volume.platform === platform);
     const profile = volumes.find(volume => volume.id === id);
-    const devices = window.Polymer.machine(platform)?.storageDevices ?? [];
-    if (profile?.kind === "memoryCard") {
-      const card = devices.find(device => device.isUserStorage && device.isRaw);
-      if (card) return { [card.id]: id };
-    }
-    if (profile?.kind === "saveRepo") {
-      const device = devices.find(device => ["nand", "ctrnand", "mlc", "hdd", "emmc", "ms0"].includes(device.id));
-      if (device) {
-        const nand = volumes.find(volume => volume.kind === "nand") ?? await SaveLibrary.create("nand", platform);
-        return { [device.id]: [id, nand.id] };
-      }
+    const device = profile?.defaultDevice;
+    if (device && profile.kind === "memoryCard") return { [device]: id };
+    if (device && profile.kind === "saveRepo") {
+      const nand = volumes.find(volume => volume.kind === "nand") ?? await SaveLibrary.create("nand", platform);
+      return { [device]: [id, nand.id] };
     }
     throw new Error("Save profile unavailable. Choose another profile for this game.");
   }

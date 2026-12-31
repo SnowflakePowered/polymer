@@ -105,16 +105,16 @@ impl DirectorySaveLayout for CtrSaveLayout {
             .id()
     }
 
-    fn save_ids(root: &VersionedStorage) -> Vec<SaveDepotId> {
-        let Ok(entries) = root.read_dir(Layout::SD, true) else {
-            return Vec::new();
-        };
-        entries
+    fn enumerate_saves(root: &VersionedStorage) -> Result<Vec<SaveDescriptor>, Error> {
+        if !root.exists(Layout::SD) {
+            return Ok(Vec::new());
+        }
+        let entries = root.read_dir(Layout::SD, true)?;
+        let ids = entries
             .filter(|entry| entry.metadata.kind == EntryKind::File)
             .filter_map(|entry| Archive::from_path(&entry.path).map(Archive::id))
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect()
+            .collect::<BTreeSet<_>>();
+        Self::describe_saves(root, ids)
     }
 
     fn export_roots(root: &VersionedStorage, id: SaveDepotId) -> Result<Vec<String>, Error> {
@@ -178,6 +178,7 @@ impl DirectorySaveLayout for CtrSaveLayout {
 
     async fn install_save(
         root: &VersionedStorage,
+        _: crate::history::SaveTransaction<'_>,
         blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error> {
         let import = super::import::SaveImport::read(blobs).await?;

@@ -99,6 +99,7 @@ impl MemoryCardCodec for Nintendo64 {
     type Fingerprint = Vec<(String, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = "NINTENDO_N64";
+    const DEFAULT_DEVICE: &'static str = "pak1";
 
     const RAW_RECONCILE_NAME: &'static str = "n64-controller-pak";
 
@@ -161,6 +162,7 @@ impl MemoryCardCodec for Nintendo64 {
 
     fn install_save<'a>(
         card: &'a ControllerPakCard,
+        _: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         card.install_save_file(blobs, ControllerPakCard::save_blocks)

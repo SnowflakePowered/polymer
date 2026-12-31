@@ -114,7 +114,10 @@ impl StorageNode {
     }
 }
 
-pub(super) struct StorageVolume(StorageNode);
+pub(super) struct StorageVolume {
+    root: StorageNode,
+    pub(super) saves: Option<Arc<dyn polymer_consolestorage::SaveRepo>>,
+}
 
 impl StorageVolume {
     pub(super) fn new(
@@ -122,21 +125,51 @@ impl StorageVolume {
         root: String,
         permissions: StoragePermissions,
     ) -> Self {
-        Self(StorageNode::new(storage, root, permissions))
+        Self {
+            root: StorageNode::new(storage, root, permissions),
+            saves: None,
+        }
     }
 }
 
 impl Volume for StorageVolume {
+    fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<crate::StorageMount> {
+        let Some(codec) = codec else {
+            return Ok(crate::StorageMount::Node(Node::Directory(self.root()?)));
+        };
+        let crate::StorageCodec::Directories(codec) = codec else {
+            return Err(VfsError::Unsupported(
+                "expected a NAND directory codec".into(),
+            ));
+        };
+        let Some(saves) = &self.saves else {
+            return Ok(crate::StorageMount::Directories {
+                volume: None,
+                paths: codec.directories(Default::default())?,
+            });
+        };
+        let view = saves.directory_view(self.root.storage.clone(), &codec.context)?;
+        let volume = Self::new(
+            view.storage,
+            self.root.path.clone(),
+            self.root.permissions.clone(),
+        );
+        Ok(crate::StorageMount::Directories {
+            volume: Some(Arc::new(volume)),
+            paths: codec.directories(view.paths)?,
+        })
+    }
+
     fn root(&self) -> VfsResult<Arc<dyn DirectoryNode>> {
-        Ok(Arc::new(StorageDirectoryNode(self.0.clone())))
+        Ok(Arc::new(StorageDirectoryNode(self.root.clone())))
     }
 
     fn rename(&self, source: &VfsPath, target: &VfsPath) -> VfsResult<()> {
-        let source = self.0.rebase(source);
-        let target = self.0.rebase(target);
+        let source = self.root.rebase(source);
+        let target = self.root.rebase(target);
         source.require_write()?;
         target.require_write()?;
-        self.0
+        self.root
             .storage
             .rename(&source.path, &target.path)
             .map_err(|error| source.error(error))

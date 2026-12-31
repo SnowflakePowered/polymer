@@ -172,6 +172,7 @@ impl MemoryCardCodec for GameCube {
     type Fingerprint = Vec<(Vec<u8>, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = "NINTENDO_GCN";
+    const DEFAULT_DEVICE: &'static str = "slotA";
 
     const RAW_RECONCILE_NAME: &'static str = "gamecube-memory-card";
 
@@ -259,6 +260,7 @@ impl MemoryCardCodec for GameCube {
 
     fn install_save<'a>(
         card: &'a GameCubeMemoryCard,
+        _: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         card.install_single_file(blobs, |_target, bytes| {

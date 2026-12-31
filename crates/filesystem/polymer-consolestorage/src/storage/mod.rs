@@ -15,6 +15,7 @@ use crate::error::Error;
 use atomic_write_file::AtomicWriteFile;
 
 mod composed;
+pub mod directory;
 mod external;
 mod git;
 mod keystore;

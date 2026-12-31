@@ -12,7 +12,7 @@ use pkgrip::PkgArchive;
 use super::super::composer::PkgContribution;
 use super::super::{Ps3Nand, TitleId};
 use crate::Error;
-use crate::installable::{Depot, DepotType, Installable};
+use crate::installable::{Depot, DepotType, EmbeddedKeys, Installable};
 use crate::nand::VirtualNand;
 
 /// A retail PS3 game, update, or additional-content PKG.
@@ -71,6 +71,8 @@ impl Ps3PkgDepot {
         Psf::parse(&bytes).map_err(|error| Error::malformed("PARAM.SFO", error.to_string()))
     }
 }
+
+impl EmbeddedKeys for Ps3PkgDepot {}
 
 impl Depot for Ps3PkgDepot {
     fn open(path: &Path) -> Result<Self, Error> {

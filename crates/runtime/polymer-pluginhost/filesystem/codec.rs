@@ -1,9 +1,14 @@
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
 
 use deno_core::{JsRuntime, ModuleSpecifier, PollEventLoopOptions, RuntimeOptions, serde_v8, v8};
-use polymer_consolestorage::{Error, FolderBuild, FolderCodec, FolderFiles, FolderSplit};
+use polymer_consolestorage::{
+    DirectoryBuild, DirectoryCodec, DirectoryPaths, Error, FolderBuild, FolderCodec, FolderFiles,
+    FolderSplit,
+};
+use polymer_vfs::StorageCodec;
 use serde::{Serialize, de::DeserializeOwned};
 
 use crate::loading::PluginModuleLoader;
@@ -13,6 +18,7 @@ type Reply<T> = mpsc::SyncSender<Result<T, Error>>;
 const CALL_LIMIT: Duration = Duration::from_secs(10);
 
 enum CodecCall {
+    Directories(DirectoryBuild, Reply<DirectoryPaths>),
     Build(FolderBuild, Reply<FolderFiles>),
     Split(SplitInput, Reply<Option<FolderSplit>>),
 }
@@ -23,8 +29,8 @@ struct SplitInput {
     context: FolderFiles,
 }
 
-/// A plugin folder codec, run in its own isolate with no host operations.
-pub(super) struct JsFolderCodec {
+/// A plugin storage codec, run in its own isolate with no host operations.
+pub(super) struct JsStorageCodec {
     calls: mpsc::Sender<CodecCall>,
     isolate: v8::IsolateHandle,
     deleted: Deleted,
@@ -36,8 +42,12 @@ struct Deleted {
     suffix: Option<String>,
 }
 
-impl JsFolderCodec {
-    pub(super) fn spawn(loader: PluginModuleLoader, module: &str) -> Result<Self, Error> {
+impl JsStorageCodec {
+    pub(super) fn spawn(
+        loader: PluginModuleLoader,
+        module: &str,
+        context: Option<BTreeMap<String, String>>,
+    ) -> Result<StorageCodec, Error> {
         let specifier = loader
             .package_specifier(module)
             .map_err(|error| Error::Unsupported(format!("codec module `{module}`: {error}")))?;
@@ -60,7 +70,7 @@ impl JsFolderCodec {
                 match LoadedCodec::load(&tokio, loader, &specifier) {
                     Ok((mut codec, deleted)) => {
                         let isolate = codec.runtime.v8_isolate().thread_safe_handle();
-                        let _ = loaded.send(Ok((isolate, deleted)));
+                        let _ = loaded.send(Ok((isolate, deleted, codec.split.is_none())));
                         codec.serve(&receiver);
                     }
                     Err(error) => {
@@ -69,12 +79,27 @@ impl JsFolderCodec {
                 }
             })
             .map_err(|error| Error::Unsupported(format!("codec thread: {error}")))?;
-        let (isolate, deleted) = ready.recv().map_err(|_| Self::stopped())??;
+        let (isolate, deleted, directories) = ready.recv().map_err(|_| Self::stopped())??;
         tracing::info!("loaded plugin codec {module}");
-        Ok(Self {
+        let codec = Self {
             calls,
             isolate,
             deleted,
+        };
+        if directories {
+            return Ok(StorageCodec::Directories(DirectoryCodec {
+                context: context.unwrap_or_default(),
+                build: std::sync::Arc::new(move |input| {
+                    codec.call(|reply| CodecCall::Directories(input, reply))
+                }),
+            }));
+        }
+        let name = std::path::Path::new(module)
+            .file_stem()
+            .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+        Ok(StorageCodec::Folder {
+            name,
+            codec: std::sync::Arc::new(codec),
         })
     }
 
@@ -103,7 +128,7 @@ impl JsFolderCodec {
     }
 }
 
-impl FolderCodec for JsFolderCodec {
+impl FolderCodec for JsStorageCodec {
     fn build(&self, input: FolderBuild) -> Result<FolderFiles, Error> {
         self.call(|reply| CodecCall::Build(input, reply))
     }
@@ -132,7 +157,7 @@ impl FolderCodec for JsFolderCodec {
 struct LoadedCodec {
     runtime: JsRuntime,
     build: v8::Global<v8::Function>,
-    split: v8::Global<v8::Function>,
+    split: Option<v8::Global<v8::Function>>,
 }
 
 impl LoadedCodec {
@@ -162,14 +187,18 @@ impl LoadedCodec {
             let codec = Self::property(scope, namespace, "default")
                 .and_then(|value| v8::Local::<v8::Object>::try_from(value).ok())
                 .ok_or_else(|| Error::Unsupported("a codec must export a default object".into()))?;
+            let directories = Self::property(scope, codec, "directories").is_some();
             let mut function = |name: &str| {
                 Self::property(scope, codec, name)
                     .and_then(|value| v8::Local::<v8::Function>::try_from(value).ok())
                     .map(|function| v8::Global::new(scope, function))
                     .ok_or_else(|| Error::Unsupported(format!("a codec must export `{name}`")))
             };
-            let build = function("build")?;
-            let split = function("split")?;
+            let (build, split) = if directories {
+                (function("directories")?, None)
+            } else {
+                (function("build")?, Some(function("split")?))
+            };
             let mut text = |name: &str| {
                 Self::property(scope, codec, name)
                     .filter(|value| value.is_string())
@@ -205,11 +234,18 @@ impl LoadedCodec {
     fn serve(mut self, calls: &mpsc::Receiver<CodecCall>) {
         for call in calls {
             match call {
+                CodecCall::Directories(input, reply) => {
+                    let _ = reply.send(Self::invoke(&mut self.runtime, &self.build, input));
+                }
                 CodecCall::Build(input, reply) => {
                     let _ = reply.send(Self::invoke(&mut self.runtime, &self.build, input));
                 }
                 CodecCall::Split(input, reply) => {
-                    let _ = reply.send(Self::invoke(&mut self.runtime, &self.split, input));
+                    let _ = reply.send(Self::invoke(
+                        &mut self.runtime,
+                        self.split.as_ref().expect("folder codec"),
+                        input,
+                    ));
                 }
             }
         }

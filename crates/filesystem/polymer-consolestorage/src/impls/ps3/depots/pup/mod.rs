@@ -4,7 +4,7 @@ mod sce;
 
 use super::super::Ps3Nand;
 use crate::Error;
-use crate::installable::{Depot, DepotType, Installable};
+use crate::installable::{Depot, DepotType, EmbeddedKeys, Installable};
 use crate::nand::VirtualNand;
 use std::path::{Path, PathBuf};
 
@@ -34,6 +34,8 @@ impl Ps3PupDepot {
         Ok(pup)
     }
 }
+
+impl EmbeddedKeys for Ps3PupDepot {}
 
 impl Depot for Ps3PupDepot {
     fn open(path: &Path) -> Result<Self, Error> {

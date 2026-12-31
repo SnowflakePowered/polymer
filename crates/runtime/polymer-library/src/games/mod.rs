@@ -12,7 +12,7 @@ pub use uri::{
 };
 
 pub use catalog::{
-    GameCatalog, GameCatalogError, ImportOrigin, LibrarySource, MigrationEntry, MountedTitleRow,
+    GameCatalog, GameCatalogError, ImportOrigin, LibrarySource, MigrationEntry, MountedTitleRow, AddonSource, PackageAddon,
     PLAY_COUNT, PLAY_LAST, PLAY_TIME, PlayEvent,
 };
 pub use discs::{DiscSets, Serial};

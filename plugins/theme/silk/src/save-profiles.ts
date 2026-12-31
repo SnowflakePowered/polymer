@@ -25,16 +25,14 @@ export class SaveProfiles implements EditPage {
 
   private async load() {
     const { platform, parentBinaryId, binaryId } = this.launch;
-    const { Storage } = window.Polymer.consolestorage;
-    const [game, volumes, saves, cards, battery] = await Promise.all([
-      window.Polymer.library.games.get(parentBinaryId ?? binaryId), SaveLibrary.volumes(platform),
-      Storage.supports("saveRepo", platform), Storage.supports("memoryCard", platform), Storage.supports("battery", platform),
+    const [game, volumes, { kind, battery }] = await Promise.all([
+      window.Polymer.library.games.get(parentBinaryId ?? binaryId), SaveLibrary.volumes(platform), SaveLibrary.capabilities(platform),
     ]);
     if (game?.metadata.some(row => row.key === "play.suspended" && row.data.kind === "scalar")) {
       this.message = "Close the suspended game before switching profiles.";
       return;
     }
-    this.kind = saves ? "saveRepo" : cards ? "memoryCard" : undefined;
+    this.kind = kind;
     this.profiles = volumes.filter(volume => volume.platform === platform && volume.kind === this.kind);
     this.batteries = volumes.filter((volume): volume is BatteryProfile => battery && volume.platform === platform && volume.kind === "battery");
     this.message = this.kind || battery ? "" : "This game manages saves automatically.";

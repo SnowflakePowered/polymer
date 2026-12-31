@@ -15,6 +15,8 @@ use super::{
 };
 use crate::{Directories, VersionedDatabase, VersionedDatabaseError};
 
+mod addons;
+pub use addons::{AddonSource,PackageAddon};
 mod artifacts;
 mod configuration;
 mod identity;

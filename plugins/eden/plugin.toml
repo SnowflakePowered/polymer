@@ -1,0 +1,29 @@
+[plugin]
+id = "eden"
+version = "0.0.1"
+class = "emulator"
+targets = ["win-x64"]
+api = "^0.1"
+main = "eden.ts"
+
+[plugin.meta]
+name = "Eden"
+author = "SnowflakePowered"
+description = "Nintendo Switch emulation with Eden."
+
+[plugin.permissions.net]
+allowed-hosts = ["emulator-index.polymer.gg","stable.eden-emu.dev","jsr.io"]
+
+[[plugin.caches]]
+key = "runtime"
+label = "Eden Runtime"
+
+[[plugin.caches]]
+key = "logs"
+label = "Emulator Logs"
+
+[emulator]
+platforms = ["NINTENDO_NSW"]
+
+[emulator.configuration]
+definitions = ["runtime.toml", "input.toml"]

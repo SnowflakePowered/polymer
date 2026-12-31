@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -9,6 +10,7 @@ use crate::impls::dreamcast::DreamcastMemoryCard;
 use crate::impls::gamecube::GameCubeMemoryCard;
 use crate::impls::megacd::{MegaCd32xBackupRam, MegaCdBackupRam};
 use crate::impls::n64::ControllerPakCard;
+use crate::impls::nsw::SwitchNand;
 use crate::impls::ps1::PlaystationMemoryCard;
 use crate::impls::ps2::Playstation2MemoryCard;
 use crate::impls::ps3::Ps3Nand;
@@ -17,6 +19,7 @@ use crate::impls::saturn::SaturnBackupRam;
 use crate::impls::vita::VitaNand;
 use crate::impls::wii::nand::WiiNand;
 use crate::impls::wiiu::nand::WiiUNand;
+use crate::keys::KeyRecord;
 use crate::nand::VirtualNand;
 use crate::{Error, GitVolumeStorage, SaveRepo, VersionedStorage, VolumeInfo, VolumeStorage};
 
@@ -61,7 +64,7 @@ macro_rules! console_platforms {
     ($mode:ident $($args:expr),+) => {
         console_platforms!(
             @$mode ($($args),+)
-            nands [VitaNand, WiiUNand, WiiNand, Ps3Nand, PspMemoryStick]
+            nands [SwitchNand, Ps3Nand, VitaNand, WiiUNand, WiiNand, PspMemoryStick]
             cards [
                 DreamcastMemoryCard,
                 GameCubeMemoryCard,
@@ -73,6 +76,22 @@ macro_rules! console_platforms {
                 SaturnBackupRam
             ]
         )
+    };
+    (@keys ($path:expr) nands [$($nand:ident),+] cards [$($card:ident),+]) => {{
+        $(
+            if let Some(records) = $nand::read_key_file($path)? {
+                return Ok(Some(($nand::PLATFORM, records)));
+            }
+        )+
+        Ok(CtrNand::read_key_file($path)?.map(|records| (CtrNand::PLATFORM, records)))
+    }};
+    (@device ($platform:expr) nands [$($nand:ident),+] cards [$($card:ident),+]) => {
+        match $platform {
+            $($nand::PLATFORM => Some(($nand::DEFAULT_DEVICE, StorageKind::Nand)),)+
+            $($card::PLATFORM => Some(($card::DEFAULT_DEVICE, StorageKind::MemoryCard)),)+
+            platform if CtrNand::supports(platform) => Some((CtrNand::DEFAULT_DEVICE, StorageKind::Nand)),
+            _ => None,
+        }
     };
     (@supports ($kind:expr, $platform:expr) nands [$($nand:ident),+] cards [$($card:ident),+]) => {
         match $kind {
@@ -150,26 +169,14 @@ pub enum ConsoleStorage {
 }
 
 impl ConsoleStorage {
+    pub fn read_key_file(path: &Path) -> Result<Option<(&'static str, Vec<KeyRecord>)>, Error> {
+        console_platforms!(keys path)
+    }
+
     /// The consolespec storage device a platform's default volume is mounted as, and
     /// that volume's kind. A NAND device also carries the platform's save repository.
     pub fn default_device(platform: &str) -> Option<(&'static str, StorageKind)> {
-        Some(match platform {
-            WiiNand::PLATFORM => ("nand", StorageKind::Nand),
-            CtrNand::PLATFORM | CtrNand::NEW_PLATFORM => ("ctrnand", StorageKind::Nand),
-            WiiUNand::PLATFORM => ("mlc", StorageKind::Nand),
-            Ps3Nand::PLATFORM => ("hdd", StorageKind::Nand),
-            VitaNand::PLATFORM => ("emmc", StorageKind::Nand),
-            PspMemoryStick::PLATFORM => ("ms0", StorageKind::Nand),
-            GameCubeMemoryCard::PLATFORM => ("slotA", StorageKind::MemoryCard),
-            DreamcastMemoryCard::PLATFORM => ("vmu", StorageKind::MemoryCard),
-            ControllerPakCard::PLATFORM => ("pak1", StorageKind::MemoryCard),
-            SaturnBackupRam::PLATFORM => ("backup", StorageKind::MemoryCard),
-            MegaCdBackupRam::PLATFORM => ("backup", StorageKind::MemoryCard),
-            MegaCd32xBackupRam::PLATFORM => ("backup", StorageKind::MemoryCard),
-            PlaystationMemoryCard::PLATFORM => ("card1", StorageKind::MemoryCard),
-            Playstation2MemoryCard::PLATFORM => ("mem1", StorageKind::MemoryCard),
-            _ => return None,
-        })
+        console_platforms!(device platform)
     }
 
     pub fn supports(kind: StorageKind, platform: &str) -> bool {

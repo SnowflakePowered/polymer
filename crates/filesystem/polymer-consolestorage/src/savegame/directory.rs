@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::icons::SaveIcon;
 use super::{
-    Package, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveDescriptors, SaveGameSink,
+    Package, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveGameSink, SaveRemoval,
     SaveWatcher,
 };
 use crate::storage::VolumeOverlay;
@@ -20,6 +20,16 @@ use crate::{
 
 #[async_trait]
 pub trait DirectorySaveLayout: Send + Sync + Sized + 'static {
+    fn directory_view(
+        storage: std::sync::Arc<dyn crate::MountableStorage>,
+        _: &crate::DirectoryPaths,
+    ) -> Result<crate::DirectoryView, crate::Error> {
+        Ok(crate::DirectoryView {
+            storage,
+            paths: Default::default(),
+        })
+    }
+
     const PLATFORM: &'static str;
     const NAME: &'static str = Self::PLATFORM;
     const DEBUG_NAME: &'static str;
@@ -36,7 +46,20 @@ pub trait DirectorySaveLayout: Send + Sync + Sized + 'static {
 
     fn infer_save_depot(package: &Package) -> SaveDepotId;
 
-    fn save_ids(root: &VersionedStorage) -> Vec<SaveDepotId>;
+    fn enumerate_saves(root: &VersionedStorage) -> Result<Vec<SaveDescriptor>, Error>;
+
+    fn describe_saves(
+        root: &VersionedStorage,
+        ids: impl IntoIterator<Item = SaveDepotId>,
+    ) -> Result<Vec<SaveDescriptor>, Error> {
+        ids.into_iter()
+            .map(|id| Self::describe_save(root, id))
+            .collect()
+    }
+
+    fn remove_save_files(root: &VersionedStorage, removal: &SaveRemoval) -> Result<(), Error> {
+        removal.remove(root)
+    }
 
     fn export_roots(root: &VersionedStorage, id: SaveDepotId) -> Result<Vec<String>, Error>;
 
@@ -58,6 +81,7 @@ pub trait DirectorySaveLayout: Send + Sync + Sized + 'static {
 
     async fn install_save(
         root: &VersionedStorage,
+        transaction: crate::history::SaveTransaction<'_>,
         blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error>;
 
@@ -155,6 +179,14 @@ impl<L: DirectorySaveLayout> VolumeOverlay for DirectorySaveRepo<L> {
 
 #[async_trait]
 impl<L: DirectorySaveLayout> SaveRepo for DirectorySaveRepo<L> {
+    fn directory_view(
+        &self,
+        storage: std::sync::Arc<dyn crate::MountableStorage>,
+        context: &crate::DirectoryPaths,
+    ) -> Result<crate::DirectoryView, crate::Error> {
+        L::directory_view(storage, context)
+    }
+
     fn versioning(&self) -> &SaveVersioning {
         self.root.versioning()
     }
@@ -186,14 +218,8 @@ impl<L: DirectorySaveLayout> SaveGameSink for DirectorySaveRepo<L> {
         L::infer_save_depot(package)
     }
 
-    fn enumerate_saves(&self) -> SaveDescriptors<'_> {
-        Box::new(
-            L::save_ids(self.root.as_ref())
-                .into_iter()
-                .filter_map(|id| L::describe_save(self.root.as_ref(), id).ok())
-                .collect::<Vec<_>>()
-                .into_iter(),
-        )
+    fn enumerate_saves(&self) -> Result<Vec<SaveDescriptor>, Error> {
+        L::enumerate_saves(&self.root)
     }
 
     fn export_save(&self, id: &SaveDepotId) -> Result<SaveDepot, Error> {
@@ -208,12 +234,17 @@ impl<L: DirectorySaveLayout> SaveGameSink for DirectorySaveRepo<L> {
 
     fn install_save<'a>(
         &'a self,
+        transaction: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {
-            let id = L::install_save(self.root.as_ref(), blobs).await?;
+            let id = L::install_save(self.root.as_ref(), transaction, blobs).await?;
             L::describe_save(self.root.as_ref(), id)
         })
+    }
+
+    fn remove_save_files(&self, removal: &SaveRemoval) -> Result<(), Error> {
+        L::remove_save_files(&self.root, removal)
     }
 
     fn watch_saves(&self, saves: &[SaveDepotId]) -> Result<SaveWatcher, Error> {

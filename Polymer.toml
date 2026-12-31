@@ -1495,3 +1495,30 @@ description = "Multi-system emulation with libretro cores on Android."
 icon = "plugins/lemuroid/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
+
+[[plugin]]
+id = "nsw"
+class = "platform"
+path = "plugins/nsw"
+name = "Nintendo Switch"
+description = "Nintendo Switch system firmware from THZoria/NX_Firmware."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "eden"
+class = "emulator"
+path = "plugins/eden"
+name = "Eden"
+description = "Nintendo Switch emulation with Eden CLI."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]
+
+[[plugin]]
+id = "ryubing"
+class = "emulator"
+path = "plugins/ryubing"
+name = "Ryubing"
+description = "Nintendo Switch emulation with Ryubing."
+authors = ["SnowflakePowered"]
+maintainers = ["chyyran"]

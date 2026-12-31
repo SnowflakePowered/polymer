@@ -12,6 +12,7 @@ use std::{collections::HashMap, sync::Arc};
 pub(super) type NormalizedPath = Vec<Vec<VfsPathUnit>>;
 
 pub(super) struct MaterializedResources {
+    pub(super) expanded: Option<crate::CompiledFilesystem>,
     pub(super) volumes: HashMap<usize, Arc<dyn Volume>>,
     pub(super) files: DashMap<usize, Arc<NamespaceFile>>,
     pub(super) storage_mounts: DashMap<NormalizedPath, MaterializedStorageMount>,
@@ -112,6 +113,35 @@ pub(super) struct MaterializedStorageMount {
 }
 
 impl MaterializedStorageMount {
+    pub(super) fn directory(
+        volume: Arc<dyn Volume>,
+        source: &str,
+        permissions: Permissions,
+    ) -> VfsResult<Self> {
+        let path = VfsPathBuf::new(format!("/{source}"))?;
+        if path == VfsPathBuf::root() {
+            return Err(VfsError::Unsupported(
+                "expected a relative directory".into(),
+            ));
+        }
+        let mut parent = volume.root()?;
+        for part in path.components() {
+            let name = VfsComponent::from_validated(part.as_slice().to_vec());
+            parent = match parent.lookup(&name)? {
+                Some(Node::Directory(child)) => child,
+                None if permissions.can_write() => parent.create_dir(&name)?,
+                None => return Err(VfsError::NotFound(path.clone())),
+                _ => return Err(VfsError::NotDirectory(path.clone())),
+            };
+        }
+        Ok(Self {
+            node: Node::Directory(parent),
+            namespace_file: None,
+            volume: Some(volume),
+            relative: path,
+        })
+    }
+
     pub(super) fn new(
         mounted: Node,
         source: Arc<dyn Volume>,

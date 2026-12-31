@@ -58,6 +58,7 @@ impl NandLayout for WiiLayout {
     type SaveLayout = WiiSaveLayout;
 
     const PLATFORM: &'static str = "NINTENDO_WII";
+    const DEFAULT_DEVICE: &'static str = "nand";
     const NAME: &'static str = "Wii";
     const STRUCTURE: &'static [StructureEntry<'static>] = structure![
         "import/",

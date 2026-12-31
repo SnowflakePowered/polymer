@@ -8,6 +8,7 @@ mod transaction;
 
 use repository::copy_object_graph;
 pub use storage::VersionedStorage;
+pub use transaction::SaveTransaction;
 
 use std::fmt;
 use std::io::{Cursor, Read};
@@ -339,7 +340,8 @@ impl SaveVersioning {
         requested: SaveCommitOperation,
     ) -> Result<Option<SaveCommitInfo>, Error> {
         let root = owner
-            .enumerate_saves()
+            .enumerate_saves()?
+            .into_iter()
             .find(|save| save.id == depot)
             .map(|save| save.root_path)
             .unwrap_or_default();
@@ -361,7 +363,7 @@ impl SaveVersioning {
         owner: &R,
         gate: Option<&CheckpointGate>,
     ) -> Result<bool, Error> {
-        let saves = owner.enumerate_saves().collect::<Vec<_>>();
+        let saves = owner.enumerate_saves()?;
         let mut present = saves.iter().map(|save| save.id).collect::<HashSet<_>>();
         let mut deferred = Vec::new();
         let mut changed = false;
@@ -593,7 +595,8 @@ impl<'repo> Save<'repo> {
 
     pub fn descriptor(&self) -> Result<SaveDescriptor, Error> {
         self.repo
-            .enumerate_saves()
+            .enumerate_saves()?
+            .into_iter()
             .find(|descriptor| descriptor.id == self.id)
             .ok_or_else(|| Error::InvalidPath(format!("unknown save depot {:016x}", self.id.0)))
     }
@@ -635,7 +638,11 @@ impl<'repo> Save<'repo> {
                 target.platform()
             )));
         }
-        if destination.enumerate_saves().any(|save| save.id == self.id) {
+        if destination
+            .enumerate_saves()?
+            .into_iter()
+            .any(|save| save.id == self.id)
+        {
             target
                 .checkpoint(destination, self.id, SaveCommitOperation::Manual)
                 .await?;

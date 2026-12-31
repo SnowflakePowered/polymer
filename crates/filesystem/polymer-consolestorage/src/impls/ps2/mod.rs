@@ -246,6 +246,7 @@ impl MemoryCardCodec for Playstation2 {
     type Fingerprint = Vec<(String, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = "SONY_PS2";
+    const DEFAULT_DEVICE: &'static str = "mem1";
 
     const RAW_RECONCILE_NAME: &'static str = "ps2-memory-card";
 
@@ -311,6 +312,7 @@ impl MemoryCardCodec for Playstation2 {
 
     fn install_save<'a>(
         card: &'a Playstation2MemoryCard,
+        _: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         card.install_single_file(blobs, |target, bytes| {

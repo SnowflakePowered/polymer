@@ -268,6 +268,7 @@ async fn select_artifact(
 }
 
 struct LaunchAddons<'a> {
+    selection: crate::content::AddonSelection,
     catalog: Option<&'a polymer_library::GameCatalog>,
     console: &'a str,
     device: Option<&'a str>,
@@ -299,30 +300,48 @@ impl LaunchAddons<'_> {
         .flatten()
     }
 
-    async fn mounts(&self, name: &str, nand: &dyn VirtualNand) -> Result<Vec<TitleMount>, String> {
+    async fn resolve(
+        &self,
+        name: &str,
+        nand: &dyn VirtualNand,
+    ) -> Result<(Vec<TitleMount>, Vec<Value>), String> {
         if self.device != Some(name) {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), self.installed(nand, name, &[]).await));
         }
         let title = self.title.clone().or_else(|| {
             self.package
                 .as_ref()
                 .and_then(|package| nand.addon_title(package))
         });
-        let rows = match (self.catalog, title) {
-            (Some(catalog), Some(title)) => catalog
-                .mounted_titles(self.console, &title)
-                .await
-                .map_err(|error| error.to_string())?,
-            _ => Vec::new(),
+        let (rows, sources) = match (self.catalog, title) {
+            (Some(catalog), Some(title)) => (
+                catalog
+                    .mounted_titles(self.console, &title)
+                    .await
+                    .map_err(|e| e.to_string())?,
+                catalog
+                    .package_addons(self.console, &title)
+                    .await
+                    .map_err(|e| e.to_string())?,
+            ),
+            _ => (Vec::new(), Vec::new()),
         };
-        Ok(rows
+        let mounts = rows
             .into_iter()
             .map(|row| (row.install_path, row.host))
             .chain(self.launched.clone())
             .collect::<BTreeMap<_, _>>()
             .into_iter()
             .map(|(install_path, host)| TitleMount { install_path, host })
-            .collect())
+            .collect::<Vec<_>>();
+        let mut addons = self.installed(nand, name, &mounts).await;
+        let digest = self
+            .package
+            .as_ref()
+            .and_then(Package::binary_digest)
+            .unwrap_or_default();
+        addons.extend(self.selection.resolve(self.console, sources, digest)?);
+        Ok((mounts, addons))
     }
 
     async fn installed(
@@ -429,6 +448,13 @@ impl<'a> LaunchStorageBuilder<'a> {
                 .and_then(|metadata| metadata.title_id.clone()),
         };
         let launch_addons = LaunchAddons {
+            selection: arguments
+                .get("addonSelection")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(|e| e.to_string())?
+                .unwrap_or_default(),
             catalog,
             console,
             device: default_device.map(|(device, _)| device),
@@ -441,9 +467,10 @@ impl<'a> LaunchStorageBuilder<'a> {
                 }
                 _ => None,
             },
-            package: metadata
-                .as_ref()
-                .map(|metadata| Package::new(metadata.serial.clone(), title_id)),
+            package: metadata.as_ref().map(|metadata| {
+                Package::new(metadata.serial.clone(), title_id)
+                    .with_binary_digest(metadata.binary_digest.clone())
+            }),
         };
         Ok(Self {
             manager,
@@ -581,7 +608,7 @@ impl<'a> LaunchStorageBuilder<'a> {
                 let root = self.compose(name, &nand, None).await?;
                 self.storage.insert(
                     name.to_owned(),
-                    Arc::new(NandVolumeFactory::new(nand, root, vec![id])),
+                    Arc::new(NandVolumeFactory::new(nand, root, None, vec![id])),
                 );
                 Ok(())
             }
@@ -615,6 +642,7 @@ impl<'a> LaunchStorageBuilder<'a> {
             Arc::new(NandVolumeFactory::new(
                 nand,
                 composed,
+                Some(save.clone()),
                 vec![save_id, nand_id],
             )),
             save,
@@ -630,9 +658,8 @@ impl<'a> LaunchStorageBuilder<'a> {
         nand: &Arc<dyn VirtualNand>,
         save: Option<&Arc<dyn SaveRepo>>,
     ) -> Result<Arc<dyn MountableStorage>, String> {
-        let mounts = self.launch_addons.mounts(name, &**nand).await?;
-        self.addons
-            .extend(self.launch_addons.installed(&**nand, name, &mounts).await);
+        let (mounts, addons) = self.launch_addons.resolve(name, &**nand).await?;
+        self.addons.extend(addons);
         if let Some(save) = save
             && let (Some(package), Some(path)) = (
                 self.package.as_ref(),

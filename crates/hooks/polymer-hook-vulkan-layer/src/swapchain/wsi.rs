@@ -177,7 +177,7 @@ impl Swapchain {
         if info.image_extent.width != extent.width || info.image_extent.height != extent.height {
             return Err(vk::Result::ERROR_OUT_OF_DATE_KHR);
         }
-        let profile = Surface::profile(device.physical)?;
+        let profile = Surface::profile_for_usage(device.physical, info.image_usage)?;
         if info.image_extent.width > profile.max_extent.width
             || info.image_extent.height > profile.max_extent.height
         {

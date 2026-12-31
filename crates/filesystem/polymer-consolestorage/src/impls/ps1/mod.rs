@@ -150,6 +150,7 @@ impl MemoryCardCodec for Playstation {
     type Fingerprint = Vec<(String, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = "SONY_PSX";
+    const DEFAULT_DEVICE: &'static str = "card1";
 
     const RAW_RECONCILE_NAME: &'static str = "ps1-memory-card";
 
@@ -232,6 +233,7 @@ impl MemoryCardCodec for Playstation {
 
     fn install_save<'a>(
         card: &'a PlaystationMemoryCard,
+        _: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         card.install_save_file(blobs, PlaystationMemoryCard::save_blocks)

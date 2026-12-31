@@ -2,6 +2,8 @@ import { createSignal } from "solid-js";
 import { NavigationRail, useNavigation } from "../ui";
 import { useNavigate, useLocation } from "@solidjs/router";
 import { css } from "../../styled-system/css";
+import { useShell } from "../app/shell-context";
+import { platformArt } from "../features/home/platform-art";
 import { SidebarJobs } from "./notifications/SidebarJobs";
 import { AvatarButton } from "./AvatarButton";
 import { useSaveProfiles } from "../features/saves/SaveProfiles";
@@ -12,6 +14,7 @@ const rail = css({
   "@media (max-width: 720px)": { width: "5rem" },
 });
 const panel = css({
+  "--hz-brand": "var(--hz-colors-brand)",
   position: "absolute", top: "0", bottom: "0", left: "0", zIndex: "1", display: "flex", width: "100%", flexDirection: "column", alignItems: "center",
   paddingTop: "2rem", paddingBottom: "5.9rem", color: "onBrand", bg: "brand", overflowX: "hidden", overflowY: "auto", transition: "width var(--hz-motion) var(--hz-ease)",
   "@media (max-height: 600px)": { paddingTop: "1rem", paddingBottom: "1rem" },
@@ -28,6 +31,11 @@ const nav = css({
 });
 
 export function AppSidebar() {
+  const shell = useShell();
+  const platformColor = () => {
+    const platforms = shell.model.libraryQuery.platforms;
+    return platforms.length === 1 ? platformArt(platforms[0]).color : undefined;
+  };
   const navigate = useNavigate();
   const profiles = useSaveProfiles();
   const navigation = useNavigation();
@@ -62,7 +70,7 @@ export function AppSidebar() {
       queueMicrotask(() => setExpanded(root.contains(document.activeElement)));
     }}>
     <div class={scrim} />
-    <div class={panel}>
+    <div class={panel} style={{ "--hz-colors-brand": platformColor() }}>
       <AvatarButton onOpen={() => open("/accounts")} />
       <div class={spacer}><SidebarJobs /></div>
       <nav class={nav} aria-label="Library sections">

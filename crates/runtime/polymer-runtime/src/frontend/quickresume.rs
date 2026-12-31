@@ -134,6 +134,9 @@ impl QuickResume {
         if let Some(profile) = argument["storage"]["batteryProfile"].as_str() {
             identity = serde_json::json!([identity, profile]).to_string();
         }
+        if let Some(content) = argument["contentFingerprint"].as_str() {
+            identity = serde_json::json!([identity, content]).to_string();
+        }
         Some(polymer_library::QuickResumeKey::new(
             plugin_id, platform, &identity,
         ))

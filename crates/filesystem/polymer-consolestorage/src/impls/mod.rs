@@ -6,6 +6,7 @@ pub mod gamecube;
 pub mod megacd;
 pub mod memorycard;
 pub mod n64;
+pub mod nsw;
 pub mod ps1;
 pub mod ps2;
 pub mod ps3;
@@ -24,6 +25,7 @@ impl dyn crate::nand::composition::NandComposer {
         &'static [crate::structure::StructureEntry<'static>],
     )> {
         match platform {
+            nsw::SwitchNand::PLATFORM => Some((&nsw::SwitchLayout, nsw::SwitchNand::STRUCTURE)),
             vita::VitaNand::PLATFORM => {
                 Some((&vita::composer::VitaComposer, vita::VitaNand::STRUCTURE))
             }

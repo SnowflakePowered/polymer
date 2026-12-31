@@ -1,0 +1,35 @@
+[targets.settings]
+output = { format = "ini", path = "arguments.ini" }
+
+[bool_style.handheld]
+true = "false"
+false = "true"
+
+[sections.graphics]
+title = "Graphics"
+target = "settings"
+
+[[sections.graphics.options]]
+key = "backend"
+title = "backend"
+type = "string"
+default = "Vulkan"
+emit = { key = "graphics-backend" }
+
+[[sections.graphics.options]]
+key = "resolution"
+title = "resolution"
+type = "int"
+default = 1
+emit = { key = "resolution-scale" }
+
+[sections.system]
+title = "System"
+target = "settings"
+
+[[sections.system.options]]
+key = "docked"
+title = "docked"
+type = "bool"
+default = true
+emit = { key = "disable-docked-mode", bool_style = "handheld" }

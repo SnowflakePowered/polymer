@@ -8,7 +8,6 @@ export function SettingsLayout(props: ParentProps<{
   items: readonly NavigationItem[];
   onValueChange(value: string): void;
   autoFocus?: boolean;
-  onDown?(): void;
 }>) {
   let categories!: HTMLElement, panel!: HTMLElement;
   const navigation = useNavigation();
@@ -24,9 +23,7 @@ export function SettingsLayout(props: ParentProps<{
       else navigation.bump(action.direction);
       return true;
     }
-    if (navigation.move(panel, action.direction)) return true;
-    if (action.direction === "down" && props.onDown) props.onDown();
-    else navigation.bump(action.direction);
+    if (!navigation.move(panel, action.direction)) navigation.bump(action.direction);
     return true;
   } }));
 
@@ -34,7 +31,8 @@ export function SettingsLayout(props: ParentProps<{
     <aside ref={categories} class="horizon-settings-categories">
       <CategoryNavigation label={props.label} value={props.value} items={props.items} onValueChange={props.onValueChange}
         onEnter={() => {
-          const first = navigation.items(panel)[0];
+          const items = navigation.items(panel);
+          const first = items.find(item => item.hasAttribute("data-input-default")) ?? items[0];
           if (!first) return navigation.bump("right");
           panel.scrollTop = 0;
           first.focus();

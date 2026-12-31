@@ -5,6 +5,8 @@ pub mod artifacts;
 mod component;
 pub(crate) use component::ComponentStage;
 mod directory;
+mod file;
+pub use file::{FileDepot, FileTitle, PackageAddon};
 mod in_place;
 mod installation;
 mod progress;
@@ -53,15 +55,16 @@ impl TryFrom<u8> for DepotType {
     }
 }
 
-#[allow(async_fn_in_trait)]
-pub trait Depot: Sized + Send + 'static {
-    /// Parse this depot type from a path. Invalid input must fail construction.
-    fn open(path: &Path) -> Result<Self, crate::Error>;
-
-    /// Keys embedded in this source, before an installation is constructed.
-    fn embedded_keys(&self) -> Result<Vec<crate::keys::KeyRecord>, crate::Error> {
+pub trait EmbeddedKeys {
+    fn keys(&self) -> Result<Vec<crate::keys::KeyRecord>, crate::Error> {
         Ok(Vec::new())
     }
+}
+
+#[allow(async_fn_in_trait)]
+pub trait Depot: EmbeddedKeys + Sized + Send + 'static {
+    /// Parse this depot type from a path. Invalid input must fail construction.
+    fn open(path: &Path) -> Result<Self, crate::Error>;
 
     /// The title this depot installs, when it can be read without extraction.
     fn preview(&self) -> Option<InstallPreview> {

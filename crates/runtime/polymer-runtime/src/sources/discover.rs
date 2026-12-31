@@ -1,6 +1,5 @@
 use polymer_consolestorage::installable::InPlaceTitle;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 /// What a directory is to a library source.
 pub(super) enum DirectoryKind {
@@ -92,27 +91,6 @@ impl Discovery {
         } else {
             DirectoryKind::Folder
         }
-    }
-
-    /// Size and modification time of `files`, which change whenever the unit
-    /// they identify is replaced.
-    pub fn stamp(files: impl IntoIterator<Item = PathBuf>) -> String {
-        files
-            .into_iter()
-            .map(|file| match std::fs::metadata(&file) {
-                Ok(metadata) => format!(
-                    "{}:{}",
-                    metadata.len(),
-                    metadata
-                        .modified()
-                        .ok()
-                        .and_then(|modified| modified.duration_since(SystemTime::UNIX_EPOCH).ok())
-                        .map_or(0, |modified| modified.as_nanos())
-                ),
-                Err(_) => "-".to_owned(),
-            })
-            .collect::<Vec<_>>()
-            .join(";")
     }
 
     /// The files whose stamps identify a directory unit.

@@ -67,21 +67,24 @@ impl DirectorySaveLayout for WiiSaveLayout {
         SaveDepotId((0x0001_0000_u64 << 32) | u64::from(low))
     }
 
-    fn save_ids(root: &VersionedStorage) -> Vec<SaveDepotId> {
-        let Ok(entries) = root.read_dir("title", true) else {
-            return Vec::new();
-        };
-        let mut ids = entries
+    fn enumerate_saves(root: &VersionedStorage) -> Result<Vec<SaveDescriptor>, Error> {
+        if !root.exists("title") {
+            return Ok(Vec::new());
+        }
+        let entries = root.read_dir("title", true)?;
+        let mut ids = Vec::new();
+        for id in entries
             .filter(|entry| entry.metadata.kind == EntryKind::Directory)
             .filter_map(|entry| save_id_from_path(&entry.path))
-            .filter(|id| {
-                root.read_dir(&data_path(id.0), true)
-                    .is_ok_and(|mut entries| entries.next().is_some())
-            })
-            .collect::<Vec<_>>();
+        {
+            let path = data_path(id.0);
+            if root.exists(&path) && root.read_dir(&path, true)?.next().is_some() {
+                ids.push(id);
+            }
+        }
         ids.sort_unstable();
         ids.dedup();
-        ids
+        Self::describe_saves(root, ids)
     }
 
     fn export_roots(_root: &VersionedStorage, id: SaveDepotId) -> Result<Vec<String>, Error> {
@@ -115,6 +118,7 @@ impl DirectorySaveLayout for WiiSaveLayout {
 
     async fn install_save(
         root: &VersionedStorage,
+        _: crate::history::SaveTransaction<'_>,
         mut blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error> {
         let mut id = None;

@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::time::Duration;
 
@@ -164,20 +165,58 @@ where
     }
 }
 
-pub type SaveDescriptors<'a> = Box<dyn Iterator<Item = SaveDescriptor> + 'a>;
 pub type SaveBlobStream<'a> = Pin<Box<dyn Stream<Item = SaveBlob> + Send + 'a>>;
+
+pub struct SaveRemoval {
+    pub(crate) id: SaveDepotId,
+    pub(crate) deleting: bool,
+    pub(crate) paths: Vec<String>,
+}
+
+impl SaveRemoval {
+    pub(crate) fn remove(&self, owner: &dyn crate::Storage) -> Result<(), Error> {
+        for path in &self.paths {
+            match owner.remove(path) {
+                Ok(()) => {}
+                Err(Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+
+        let mut directories = BTreeSet::new();
+        for path in &self.paths {
+            let mut parent = Path::new(path).parent();
+            while let Some(path) = parent.filter(|path| !path.as_os_str().is_empty()) {
+                directories.insert(path.to_string_lossy().replace('\\', "/"));
+                parent = path.parent();
+            }
+        }
+        for directory in directories.into_iter().rev() {
+            if owner
+                .read_dir(&directory, false)
+                .is_ok_and(|mut entries| entries.next().is_none())
+            {
+                owner.remove(&directory)?;
+            }
+        }
+        Ok(())
+    }
+}
 
 pub trait SaveGameSink: Send + Sync {
     fn infer_save_depot(&self, package: &Package) -> SaveDepotId;
 
-    fn enumerate_saves(&self) -> SaveDescriptors<'_>;
+    fn enumerate_saves(&self) -> Result<Vec<SaveDescriptor>, Error>;
 
     fn export_save(&self, save_descriptor: &SaveDepotId) -> Result<SaveDepot, Error>;
 
     fn install_save<'a>(
         &'a self,
+        transaction: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>>;
+
+    fn remove_save_files(&self, removal: &SaveRemoval) -> Result<(), Error>;
 
     fn watch_saves(&self, saves: &[SaveDepotId]) -> Result<SaveWatcher, Error>;
 }

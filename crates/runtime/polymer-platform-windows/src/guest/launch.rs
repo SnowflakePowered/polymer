@@ -45,7 +45,13 @@ impl GuestPlatform {
                 sdl2_runtime.into_os_string(),
             ));
         }
-        if std::env::var_os("SDL3_DYNAMIC_API").is_none() && sdl3_runtime.is_file() {
+        if std::env::var_os("SDL3_DYNAMIC_API").is_none()
+            && !environment.iter().any(|(key, _)| {
+                key.to_string_lossy()
+                    .eq_ignore_ascii_case("SDL3_DYNAMIC_API")
+            })
+            && sdl3_runtime.is_file()
+        {
             environment.push((
                 OsString::from("SDL3_DYNAMIC_API"),
                 sdl3_runtime.into_os_string(),

@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::{NandCompletion, VirtualNand};
 use crate::installable::Installation;
-use crate::keys::KeyReader;
+use crate::keys::{KeyReader, KeyRecord};
 use crate::savegame::{DirectorySaveLayout, DirectorySaveRepo, Package};
 use crate::structure::{StructureEntry, ensure_structure, require_structure};
 use crate::{
@@ -19,12 +19,17 @@ pub trait NandLayout: Send + Sync + Sized + 'static {
     type SaveLayout: DirectorySaveLayout;
 
     const PLATFORM: &'static str;
+    const DEFAULT_DEVICE: &'static str;
     const NAME: &'static str;
     const STRUCTURE: &'static [StructureEntry<'static>];
     const SCRATCH_DIRS: &'static [&'static str] = &[];
 
     fn supports(platform: &str) -> bool {
         platform == Self::PLATFORM
+    }
+
+    fn read_key_file(_path: &Path) -> Result<Option<Vec<KeyRecord>>, Error> {
+        Ok(None)
     }
 
     fn permissions(path: &str) -> Permissions;
@@ -71,10 +76,15 @@ pub struct CanonicalNand<L> {
 
 impl<L: NandLayout> CanonicalNand<L> {
     pub const PLATFORM: &'static str = L::PLATFORM;
+    pub(crate) const DEFAULT_DEVICE: &'static str = L::DEFAULT_DEVICE;
     pub(crate) const STRUCTURE: &'static [StructureEntry<'static>] = L::STRUCTURE;
 
     pub fn supports(platform: &str) -> bool {
         L::supports(platform)
+    }
+
+    pub(crate) fn read_key_file(path: &Path) -> Result<Option<Vec<KeyRecord>>, Error> {
+        L::read_key_file(path)
     }
 
     pub async fn create<St: VolumeStorage + 'static>(

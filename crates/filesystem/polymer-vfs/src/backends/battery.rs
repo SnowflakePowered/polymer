@@ -56,15 +56,17 @@ impl Volume for BatteryStorageVolume {
         ))
     }
 
-    fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<Node> {
-        let view = self.repository.view(codec.map(|codec| codec.codec))?;
+    fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<crate::StorageMount> {
+        let view = self
+            .repository
+            .view(codec.map(crate::StorageCodec::folder).transpose()?)?;
         let node = Node::File(Arc::new(StorageFileNode::new(
             view.storage().clone(),
             view.entry().to_owned(),
             unrestricted(),
         )));
         self.views.lock().push(view);
-        Ok(node)
+        Ok(crate::StorageMount::Node(node))
     }
 
     fn rename(&self, _source: &VfsPath, _target: &VfsPath) -> VfsResult<()> {

@@ -2,7 +2,7 @@
 
 The library keeps opaque key records under `<storage>/keys`. Each record is identified by `(platform, namespace, id)` and may have one `titleId`. The host binds the platform. The store does not parse tickets or key files.
 
-Platform handles accept consolespec machine IDs. Switch support is deferred.
+Platform handles accept consolespec machine IDs. For Nintendo Switch, import `prod.keys`, `title.keys`, or a mixed file under any name. Polymer recognizes system keys by their names and content keys by 32-digit hexadecimal rights IDs. It validates the value length for each record. The emulator plugins render temporary read-only files from the platform store at launch.
 
 Emulator `onLaunch` arguments expose a read-only `keyStore`. Platform `onBootstrap` context exposes a writer. Both support `list({ namespace?, titleId? })` and `open({ namespace, id })`; the writer also supports `put([{ namespace, id, titleId?, bytes }])` and `remove({ namespace, id })`. `open` returns a read-only `FileEntry`. JS code may persist already-decoded records, but ticket decoding is available only in the Rust console codecs.
 
@@ -10,6 +10,8 @@ Record conventions:
 
 | Platform | Namespace | ID | Bytes |
 | --- | --- | --- | --- |
+| Switch | `system` | Lowercase name from `prod.keys` | Decoded record |
+| Switch | `content` | Full lowercase rights ID from `title.keys` | 16-byte key |
 | Wii, 3DS, Wii U | `content` | 16-digit native title ID | Decrypted 16-byte title key |
 | PS3 | `content` | Full content ID | Original 16-byte RAP |
 | Wii U | `content` | BLAKE3 digest of bytes | 16-byte disc key used by Cemu `keys.txt` |

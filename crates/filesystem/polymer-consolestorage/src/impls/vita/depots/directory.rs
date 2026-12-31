@@ -6,8 +6,8 @@ use crate::Error;
 use crate::impls::sony::{TitleId, metadata::SonyMetadata};
 use crate::installable::artifacts::{Artifact, ArtifactEntrypoint};
 use crate::installable::{
-    Depot, DepotFile, DepotType, DirectoryInstall, IconHint, InPlaceDepot, InstallContext,
-    Installable,
+    Depot, DepotFile, DepotType, DirectoryInstall, EmbeddedKeys, IconHint, InPlaceDepot,
+    InstallContext, Installable,
 };
 use crate::keys::{KeyReader, KeyRecord};
 use crate::nand::VirtualNand;
@@ -158,10 +158,6 @@ impl InPlaceDepot for VitaDirectoryDepot {
         self.title_id.clone()
     }
 
-    fn keys(&self) -> Result<Vec<KeyRecord>, Error> {
-        self.embedded_keys()
-    }
-
     fn id(&self) -> String {
         format!("{}:{}", self.destination, self.content_id)
     }
@@ -190,8 +186,8 @@ impl InPlaceDepot for VitaDirectoryDepot {
     }
 }
 
-impl Depot for VitaDirectoryDepot {
-    fn embedded_keys(&self) -> Result<Vec<KeyRecord>, Error> {
+impl EmbeddedKeys for VitaDirectoryDepot {
+    fn keys(&self) -> Result<Vec<KeyRecord>, Error> {
         let record = VitaRif::read(&self.root.join(Self::LICENSE))
             .filter(|key| {
                 key.identity.id == self.content_id
@@ -204,7 +200,9 @@ impl Depot for VitaDirectoryDepot {
             });
         Ok(record.into_iter().collect())
     }
+}
 
+impl Depot for VitaDirectoryDepot {
     fn open(root: &Path) -> Result<Self, Error> {
         let path = root.join("sce_sys/param.sfo");
         let sfo = SonyMetadata::read(

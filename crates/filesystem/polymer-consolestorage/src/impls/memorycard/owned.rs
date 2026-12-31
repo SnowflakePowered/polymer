@@ -158,6 +158,7 @@ impl<F: BackupFormat> MemoryCardCodec for OwnedBackup<F> {
     type Fingerprint = Vec<(u64, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = F::PLATFORM;
+    const DEFAULT_DEVICE: &'static str = "backup";
 
     const RAW_RECONCILE_NAME: &'static str = F::RAW_RECONCILE_NAME;
 
@@ -233,6 +234,7 @@ impl<F: BackupFormat> MemoryCardCodec for OwnedBackup<F> {
 
     fn install_save<'a>(
         card: &'a CanonicalMemoryCard<Self>,
+        _: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         card.install_save_file(blobs, |bytes| Ok(F::blocks(bytes, 0)? as u64))

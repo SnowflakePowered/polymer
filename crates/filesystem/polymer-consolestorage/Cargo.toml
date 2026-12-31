@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+nx-archive = "0.1.2"
+tracing.workspace = true
 polymer-banner.workspace = true
 async-trait.workspace = true
 aes = "0.8.4"
@@ -48,3 +50,5 @@ zenwebp = "0.4.4"
 typed-path = "0.12.3"
 
 toml.workspace = true
+
+zip = { version = "9.0.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }

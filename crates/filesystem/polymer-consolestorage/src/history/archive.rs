@@ -86,7 +86,12 @@ impl SaveVersioning {
                 .info
                 .depot
         };
-        if owner.enumerate_saves().any(|save| save.id == depot) && self.tip(depot)?.is_none() {
+        if owner
+            .enumerate_saves()?
+            .into_iter()
+            .any(|save| save.id == depot)
+            && self.tip(depot)?.is_none()
+        {
             self.checkpoint(owner, depot, SaveCommitOperation::Manual)
                 .await?;
         }

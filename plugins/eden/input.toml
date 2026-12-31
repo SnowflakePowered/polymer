@@ -1,0 +1,75 @@
+[targets.settings]
+output = { format = "ini", path = "config.ini" }
+
+[targets.settings.Controls]
+
+[input]
+driver = "sdl2"
+device = "guid:{guid},port:{index}"
+
+[input.mapping]
+"button.a" = "engine:sdl,controller:true,{device},button:0"
+"button.b" = "engine:sdl,controller:true,{device},button:1"
+"button.x" = "engine:sdl,controller:true,{device},button:2"
+"button.y" = "engine:sdl,controller:true,{device},button:3"
+"button.select" = "engine:sdl,controller:true,{device},button:4"
+"button.guide" = "engine:sdl,controller:true,{device},button:5"
+"button.start" = "engine:sdl,controller:true,{device},button:6"
+"button.clickl" = "engine:sdl,controller:true,{device},button:7"
+"button.clickr" = "engine:sdl,controller:true,{device},button:8"
+"button.l" = "engine:sdl,controller:true,{device},button:9"
+"button.r" = "engine:sdl,controller:true,{device},button:10"
+"directional.n" = "engine:sdl,controller:true,{device},button:11"
+"directional.s" = "engine:sdl,controller:true,{device},button:12"
+"directional.w" = "engine:sdl,controller:true,{device},button:13"
+"directional.e" = "engine:sdl,controller:true,{device},button:14"
+"trigger.left" = "engine:sdl,controller:true,{device},axis:4,threshold:0.5"
+"trigger.right" = "engine:sdl,controller:true,{device},axis:5,threshold:0.5"
+"analog.stick.left.x+" = "engine:sdl,controller:true,{device},axis_x:0,axis_y:1"
+"analog.stick.right.x+" = "engine:sdl,controller:true,{device},axis_x:2,axis_y:3"
+
+[input.layouts.SWITCH_PRO_CONTROLLER]
+"button.a" = "player_0_button_a"
+"button.b" = "player_0_button_b"
+"button.x" = "player_0_button_x"
+"button.y" = "player_0_button_y"
+"button.select" = "player_0_button_minus"
+"button.guide" = "player_0_button_home"
+"button.start" = "player_0_button_plus"
+"button.clickl" = "player_0_button_lstick"
+"button.clickr" = "player_0_button_rstick"
+"button.l" = "player_0_button_l"
+"button.r" = "player_0_button_r"
+"directional.n" = "player_0_button_dup"
+"directional.s" = "player_0_button_ddown"
+"directional.w" = "player_0_button_dleft"
+"directional.e" = "player_0_button_dright"
+"trigger.left" = "player_0_button_zl"
+"trigger.right" = "player_0_button_zr"
+"analog.stick.left.x+" = "player_0_lstick"
+"analog.stick.right.x+" = "player_0_rstick"
+
+[platforms.NINTENDO_NSW.ports.controller.0]
+target = "settings.Controls"
+layouts = ["SWITCH_PRO_CONTROLLER"]
+emit.SWITCH_PRO_CONTROLLER = [
+    { key = "player_0_button_a\\default", value = false },
+    { key = "player_0_button_b\\default", value = false },
+    { key = "player_0_button_x\\default", value = false },
+    { key = "player_0_button_y\\default", value = false },
+    { key = "player_0_button_minus\\default", value = false },
+    { key = "player_0_button_home\\default", value = false },
+    { key = "player_0_button_plus\\default", value = false },
+    { key = "player_0_button_lstick\\default", value = false },
+    { key = "player_0_button_rstick\\default", value = false },
+    { key = "player_0_button_l\\default", value = false },
+    { key = "player_0_button_r\\default", value = false },
+    { key = "player_0_button_dup\\default", value = false },
+    { key = "player_0_button_ddown\\default", value = false },
+    { key = "player_0_button_dleft\\default", value = false },
+    { key = "player_0_button_dright\\default", value = false },
+    { key = "player_0_button_zl\\default", value = false },
+    { key = "player_0_button_zr\\default", value = false },
+    { key = "player_0_lstick\\default", value = false },
+    { key = "player_0_rstick\\default", value = false },
+]

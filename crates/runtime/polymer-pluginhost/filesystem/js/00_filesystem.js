@@ -151,7 +151,7 @@ const filesystem = Object.freeze({
         throw new TypeError("mount format must be the default export of a codec module in this plugin");
       }
       const handle = handles.get(source);
-      return op_vfs_mount(target, { type: "storage", kind: handle.kind, token: handle.handle, format: codec }, permissions, flush);
+      return op_vfs_mount(target, { type: "storage", kind: handle.kind, token: handle.handle, format: codec, context: options.context }, permissions, flush);
     }
     if ("format" in options) {
       throw new TypeError("mount format is only supported for storage");

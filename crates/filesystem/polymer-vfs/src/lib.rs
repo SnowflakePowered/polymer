@@ -37,6 +37,6 @@ pub use resource::{
 };
 pub use traits::{
     AdoptHandle, CreateOptions, DirectoryEntry, DirectoryIterator, DirectoryNode, FileKind,
-    FileNode, Metadata, MetadataChanges, Node, OpenFile, OpenOptions, RemoveKind, Timestamp,
-    Timestamps, Volume,
+    FileNode, Metadata, MetadataChanges, Node, OpenFile, OpenOptions, RemoveKind, StorageMount,
+    Timestamp, Timestamps, Volume,
 };

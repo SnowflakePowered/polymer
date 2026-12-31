@@ -127,6 +127,7 @@ impl Handler<LaunchablesAdd> for LibraryBackend {
     ) -> Self::Result {
         let scraping = self.scraping.clone();
         let catalog = self.catalog.clone();
+        let key_root = self.key_root.clone();
         self.mutate(async move {
             let parent = parent_binary_id.as_deref().map(Self::uuid).transpose()?;
             let installed = artifact
@@ -146,19 +147,18 @@ impl Handler<LaunchablesAdd> for LibraryBackend {
                 })
                 .transpose()?;
             let source = std::path::PathBuf::from(path);
-            let identified = installed.as_ref().map(|(uri, ..)| uri.clone());
-            let identify = source.clone();
-            let mut packages = tokio::task::spawn_blocking(move || {
-                let path = match identified {
-                    Some(uri) => uri.package_path()?,
-                    None => identify,
-                };
-                polymer_scraping::Ingestor::identify(&path, platform.as_deref(), parent)
-                    .map_err(|error| std::io::Error::other(error.to_string()))
-            })
-            .await
-            .map_err(|error| format!("package detection task failed: {error}"))?
-            .map_err(|error| error.to_string())?;
+            let path = match &installed {
+                Some((uri, ..)) => uri.package_path().map_err(|e| e.to_string())?,
+                None => source.clone(),
+            };
+            let mut identified =
+                crate::library::LibraryPackages::identify(&path, platform, parent, &key_root)
+                    .await?
+                    .map_err(|e| e.to_string())?;
+            if identified.games.is_empty() {
+                return Err("Use library import to add updates and DLC".into());
+            }
+            let mut packages = std::mem::take(&mut identified.games);
             let depot = match (installed, packages.as_mut_slice()) {
                 (None, _) => None,
                 (Some((uri, entrypoint, package_root)), [package]) => {
@@ -175,6 +175,10 @@ impl Handler<LaunchablesAdd> for LibraryBackend {
             let imports =
                 Self::import_games(&scraping, packages, polymer_library::ImportOrigin::Manual)
                     .await?;
+            identified
+                .record(&catalog, polymer_library::ImportOrigin::Manual)
+                .await
+                .map_err(|e| e.to_string())?;
             if let Some(depot) = depot
                 && let Some(launchable) = catalog
                     .launchable_at(&depot)

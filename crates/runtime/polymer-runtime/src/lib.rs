@@ -13,6 +13,7 @@ mod launchable_configuration;
 mod library;
 mod session;
 mod sources;
+mod content;
 mod storage;
 
 pub use configuration::{

@@ -690,7 +690,7 @@ async fn saves_describe_themselves_by_slot_and_by_their_launched_game() {
             .unwrap();
     }
     let described = |saves: &dyn SaveRepo| {
-        let save = saves.enumerate_saves().next().unwrap();
+        let save = saves.enumerate_saves().unwrap().into_iter().next().unwrap();
         (save.id, save.title, save.description)
     };
     let (depot, title, description) = described(saves.as_ref());

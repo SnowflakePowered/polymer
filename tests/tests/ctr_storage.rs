@@ -54,6 +54,8 @@ async fn emulator_writes_reach_saves_but_never_the_nand() {
     assert!(
         saves
             .enumerate_saves()
+            .unwrap()
+            .into_iter()
             .any(|save| save.id == SaveDepotId(0x0004000000033500))
     );
     assert!(composed.exists(&title));

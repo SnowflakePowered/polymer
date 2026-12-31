@@ -12,13 +12,9 @@ export function SaveProfileDialog(props: { prepared?: Prepared; unavailable: boo
   let focusTarget: HTMLButtonElement | undefined;
   const [data] = createResource(() => props.prepared, async ({ launchableId, draft }) => {
     const key = SAVE_PROFILE_PREFIX + launchableId;
-    const { Storage } = window.Polymer.consolestorage;
-    const [selected, volumes, saves, cards, battery] = await Promise.all([
-      localStorage.getItem(key), SaveLibrary.volumes(draft.platform),
-      Storage.supports("saveRepo", draft.platform), Storage.supports("memoryCard", draft.platform),
-      Storage.supports("battery", draft.platform),
+    const [selected, volumes, { kind, battery }] = await Promise.all([
+      localStorage.getItem(key), SaveLibrary.volumes(draft.platform), SaveLibrary.capabilities(draft.platform),
     ]);
-    const kind = saves ? "saveRepo" as const : cards ? "memoryCard" as const : null;
     const profiles = volumes.filter(volume => volume.platform === draft.platform && volume.kind === kind);
     const options = [
       { id: "", label: profiles.length ? `Automatic (${SaveLibrary.profileName(profiles[0])})` : "Automatic" },

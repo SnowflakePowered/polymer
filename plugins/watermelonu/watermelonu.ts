@@ -100,6 +100,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
     if (args.storage.mlc) fs.mount("/Cemu/mlc01", args.storage.mlc, { mode: "rwx" });
     const escape = (text: string) => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
     const titles = args.addons
+        .filter(addon => "installed" in addon)
         .filter(addon => args.storage.mlc && addon.installed.device === "mlc")
         .map(addon => `<title titleId="${escape(addon.id)}"><format>1</format><path>${escape(fs.path(`/Cemu/mlc01/${addon.installed.path}`))}</path></title>`);
     fs.mount("/Cemu/title_list_cache.xml", encode(`<?xml version="1.0" encoding="UTF-8"?>\n<title_list>${titles.join("")}</title_list>\n`), { mode: "rw" });

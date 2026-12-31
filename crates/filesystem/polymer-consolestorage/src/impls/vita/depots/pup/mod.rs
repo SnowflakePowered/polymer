@@ -4,7 +4,7 @@ mod sce;
 
 use super::super::VitaNand;
 use super::super::composer::VitaComposer;
-use crate::installable::{Depot, DepotType, InstallContext, Installable};
+use crate::installable::{Depot, DepotType, EmbeddedKeys, InstallContext, Installable};
 use crate::nand::VirtualNand;
 use crate::{ArtifactComponent, Error};
 use std::path::{Path, PathBuf};
@@ -30,6 +30,8 @@ impl VitaPupDepot {
         }
     }
 }
+
+impl EmbeddedKeys for VitaPupDepot {}
 
 impl Depot for VitaPupDepot {
     fn open(path: &Path) -> Result<Self, Error> {

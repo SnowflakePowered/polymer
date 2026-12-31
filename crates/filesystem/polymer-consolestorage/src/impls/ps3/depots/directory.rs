@@ -5,7 +5,7 @@ use crate::Error;
 use crate::impls::ps3::{Ps3Nand, TitleId};
 use crate::impls::sony::metadata::SonyMetadata;
 use crate::installable::artifacts::ArtifactEntrypoint;
-use crate::installable::{DepotType, InPlaceDepot};
+use crate::installable::{DepotType, EmbeddedKeys, InPlaceDepot};
 
 /// An installed HDD game directory, as found in another emulator's
 /// `dev_hdd0/game`.
@@ -13,6 +13,8 @@ pub struct Ps3GameDirectory {
     title_id: String,
     install_path: String,
 }
+
+impl EmbeddedKeys for Ps3GameDirectory {}
 
 impl InPlaceDepot for Ps3GameDirectory {
     const PLATFORM: &'static str = Ps3Nand::PLATFORM;
