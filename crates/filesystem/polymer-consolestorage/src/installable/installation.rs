@@ -49,7 +49,7 @@ impl<'a> Installation<'a> {
         nand: &'a N,
         store: &'a dyn crate::keys::KeyReader,
     ) -> Result<Self, Error> {
-        let keys = depot.embedded_keys()?;
+        let keys = depot.keys()?;
         let root = path.display().to_string();
         let progress = Gen::new(move |co| -> Outcome<'a> {
             Box::pin(Self::drive(co, depot, root, nand, store))

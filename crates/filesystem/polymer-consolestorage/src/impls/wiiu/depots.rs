@@ -4,8 +4,8 @@ use crate::error::Error;
 use crate::impls::wiiu::{nand::WiiUNand, xml};
 use crate::installable::artifacts::{Artifact, ArtifactEntrypoint};
 use crate::installable::{
-    Depot, DepotFile, DepotType, DirectoryInstall, IconHint, InPlaceDepot, InstallContext,
-    Installable,
+    Depot, DepotFile, DepotType, DirectoryInstall, EmbeddedKeys, IconHint, InPlaceDepot,
+    InstallContext, Installable,
 };
 use crate::nand::VirtualNand;
 use crate::requires_structure;
@@ -142,14 +142,10 @@ impl InPlaceDepot for WiiUMetaXmlDepot {
             package: root,
         }))
     }
-
-    fn keys(&self) -> Result<Vec<crate::keys::KeyRecord>, Error> {
-        self.embedded_keys()
-    }
 }
 
-impl Depot for WiiUMetaXmlDepot {
-    fn embedded_keys(&self) -> Result<Vec<crate::keys::KeyRecord>, Error> {
+impl EmbeddedKeys for WiiUMetaXmlDepot {
+    fn keys(&self) -> Result<Vec<crate::keys::KeyRecord>, Error> {
         let ticket = self.root.join("code/title.tik");
         if !ticket
             .try_exists()
@@ -167,7 +163,9 @@ impl Depot for WiiUMetaXmlDepot {
         }
         Ok(vec![record])
     }
+}
 
+impl Depot for WiiUMetaXmlDepot {
     fn open(path: &Path) -> Result<WiiUMetaXmlDepot, Error> {
         requires_structure!(
             path,

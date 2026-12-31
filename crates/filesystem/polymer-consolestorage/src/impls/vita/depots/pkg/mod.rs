@@ -3,7 +3,9 @@ pub(in crate::impls::vita) mod archive;
 use super::VitaDirectoryDepot;
 use crate::Error;
 use crate::impls::sony::{TitleId, metadata::SonyMetadata, pkg::SonyPkg};
-use crate::installable::{Depot, DepotType, InstallContext, InstallPreview, Installable};
+use crate::installable::{
+    Depot, DepotType, EmbeddedKeys, InstallContext, InstallPreview, Installable,
+};
 use crate::keys::KeyReader;
 use crate::nand::VirtualNand;
 use archive::{Archive, PackageKind};
@@ -21,6 +23,8 @@ impl VitaPkgDepot {
         self.directory.title_id()
     }
 }
+
+impl EmbeddedKeys for VitaPkgDepot {}
 
 impl Depot for VitaPkgDepot {
     fn open(path: &Path) -> Result<Self, Error> {

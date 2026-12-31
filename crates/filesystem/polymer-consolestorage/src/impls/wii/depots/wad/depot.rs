@@ -10,7 +10,7 @@ use crate::Error;
 use crate::impls::wii::nand::WiiNand;
 use crate::impls::wii::ticket::Ticket;
 use crate::installable::{
-    Depot, DepotType, EmbeddedIcon, InstallContext, InstallPreview, Installable,
+    Depot, DepotType, EmbeddedIcon, EmbeddedKeys, InstallContext, InstallPreview, Installable,
 };
 use crate::keys::{KeyIdentity, KeyRecord};
 use crate::nand::VirtualNand;
@@ -133,8 +133,8 @@ impl WiiWadDepot {
     }
 }
 
-impl Depot for WiiWadDepot {
-    fn embedded_keys(&self) -> Result<Vec<KeyRecord>, Error> {
+impl EmbeddedKeys for WiiWadDepot {
+    fn keys(&self) -> Result<Vec<KeyRecord>, Error> {
         let key = self.select_title_key()?;
         let title_id = format!("{:016x}", self.title_id());
         let record = KeyRecord {
@@ -148,7 +148,9 @@ impl Depot for WiiWadDepot {
 
         Ok(vec![record])
     }
+}
 
+impl Depot for WiiWadDepot {
     fn open(path: &Path) -> Result<Self, Error> {
         let mut file = File::open(path).map_err(|source| Error::io(path, source))?;
         let file_size = file

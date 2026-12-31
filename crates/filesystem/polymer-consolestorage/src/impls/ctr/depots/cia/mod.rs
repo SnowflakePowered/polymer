@@ -6,7 +6,9 @@ pub(in crate::impls::ctr) mod ncch;
 use crate::impls::ctr::{CtrNand, layout::Layout};
 use crate::{
     Error,
-    installable::{Depot, DepotType, IconHint, InstallContext, InstallPreview, Installable},
+    installable::{
+        Depot, DepotType, EmbeddedKeys, IconHint, InstallContext, InstallPreview, Installable,
+    },
     nand::VirtualNand,
 };
 use csis::{CiaArchive, CiaSection};
@@ -88,11 +90,13 @@ impl CiaDepot {
     }
 }
 
-impl Depot for CiaDepot {
-    fn embedded_keys(&self) -> Result<Vec<crate::keys::KeyRecord>, Error> {
+impl EmbeddedKeys for CiaDepot {
+    fn keys(&self) -> Result<Vec<crate::keys::KeyRecord>, Error> {
         Ok(vec![super::super::ticket::CtrTicket::from_cia(&self.path)?])
     }
+}
 
+impl Depot for CiaDepot {
     fn open(path: &Path) -> Result<Self, Error> {
         let archive = CiaArchive::open(path).map_err(|e| Error::malformed("CIA", e.to_string()))?;
         let id = archive.title_id();

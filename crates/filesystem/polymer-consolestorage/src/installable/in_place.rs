@@ -6,13 +6,13 @@ use crate::Error;
 use crate::impls::ps3::depots::Ps3GameDirectory;
 use crate::impls::vita::VitaDirectoryDepot;
 use crate::impls::wiiu::depots::WiiUMetaXmlDepot;
-use crate::installable::DepotType;
 use crate::installable::artifacts::ArtifactEntrypoint;
+use crate::installable::{DepotType, EmbeddedKeys};
 use crate::keys::KeyRecord;
 
 /// A title directory that runs from where it is, mounted read-only at its
 /// install path instead of being installed.
-pub trait InPlaceDepot: Sized {
+pub trait InPlaceDepot: EmbeddedKeys + Sized {
     const PLATFORM: &'static str;
     /// Files that make a directory this depot, relative to its root.
     const MARKERS: &'static [&'static str];
@@ -36,10 +36,6 @@ pub trait InPlaceDepot: Sized {
     fn install_path(&self) -> String;
 
     fn entrypoint(&self) -> Result<Option<ArtifactEntrypoint>, Error>;
-
-    fn keys(&self) -> Result<Vec<KeyRecord>, Error> {
-        Ok(Vec::new())
-    }
 }
 
 /// A host directory recognized by an [`InPlaceDepot`].
