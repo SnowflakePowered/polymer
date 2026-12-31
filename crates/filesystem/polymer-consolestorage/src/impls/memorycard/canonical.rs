@@ -73,6 +73,7 @@ pub(crate) trait MemoryCardCodec: Send + Sync + Sized + 'static {
 
     fn install_save<'a>(
         card: &'a CanonicalMemoryCard<Self>,
+        transaction: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>>;
 
@@ -368,9 +369,10 @@ impl<C: MemoryCardCodec> SaveGameSink for CanonicalMemoryCard<C> {
 
     fn install_save<'a>(
         &'a self,
+        transaction: crate::history::SaveTransaction<'a>,
         blobs: crate::savegame::SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
-        C::install_save(self, blobs)
+        C::install_save(self, transaction, blobs)
     }
 
     fn remove_save_files(&self, removal: &crate::savegame::SaveRemoval) -> Result<(), Error> {

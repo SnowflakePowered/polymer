@@ -8,6 +8,7 @@ mod transaction;
 
 use repository::copy_object_graph;
 pub use storage::VersionedStorage;
+pub use transaction::SaveTransaction;
 
 use std::fmt;
 use std::io::{Cursor, Read};

@@ -233,6 +233,7 @@ impl MemoryCardCodec for Playstation {
 
     fn install_save<'a>(
         card: &'a PlaystationMemoryCard,
+        _: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         card.install_save_file(blobs, PlaystationMemoryCard::save_blocks)

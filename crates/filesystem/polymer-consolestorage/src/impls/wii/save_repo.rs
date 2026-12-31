@@ -118,6 +118,7 @@ impl DirectorySaveLayout for WiiSaveLayout {
 
     async fn install_save(
         root: &VersionedStorage,
+        _: crate::history::SaveTransaction<'_>,
         mut blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error> {
         let mut id = None;

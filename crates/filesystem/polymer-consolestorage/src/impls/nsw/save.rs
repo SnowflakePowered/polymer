@@ -79,6 +79,7 @@ impl SwitchSaveLayout {
 
     fn publish(
         root: &VersionedStorage,
+        transaction: crate::history::SaveTransaction<'_>,
         files: &BTreeMap<String, Vec<u8>>,
     ) -> Result<SaveDepotId, Error> {
         let first = files.keys().next().ok_or(Error::UnclaimedNand)?;
@@ -96,7 +97,11 @@ impl SwitchSaveLayout {
             }
         }
         let key = key.ok_or_else(|| Error::InvalidPath(owner.path.clone()))?;
-        let _guard = root.versioning().guard_install(key.logical())?;
+        if key.logical() != transaction.depot() {
+            return Err(Error::HistoryConflict(
+                "unexpected Switch save identity during restore".into(),
+            ));
+        }
         let mut index = Index::load(root)?;
         let number = index.allocate(root, key)?;
         let destination = format!("{ROOT}/{number:016x}");
@@ -227,6 +232,7 @@ impl DirectorySaveLayout for SwitchSaveLayout {
 
     async fn install_save(
         root: &VersionedStorage,
+        transaction: crate::history::SaveTransaction<'_>,
         mut blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error> {
         let mut paths = std::collections::BTreeSet::new();
@@ -255,6 +261,6 @@ impl DirectorySaveLayout for SwitchSaveLayout {
                 ancestor = parent;
             }
         }
-        Self::publish(root, &files)
+        Self::publish(root, transaction, &files)
     }
 }

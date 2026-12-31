@@ -81,6 +81,7 @@ pub trait DirectorySaveLayout: Send + Sync + Sized + 'static {
 
     async fn install_save(
         root: &VersionedStorage,
+        transaction: crate::history::SaveTransaction<'_>,
         blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error>;
 
@@ -233,10 +234,11 @@ impl<L: DirectorySaveLayout> SaveGameSink for DirectorySaveRepo<L> {
 
     fn install_save<'a>(
         &'a self,
+        transaction: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {
-            let id = L::install_save(self.root.as_ref(), blobs).await?;
+            let id = L::install_save(self.root.as_ref(), transaction, blobs).await?;
             L::describe_save(self.root.as_ref(), id)
         })
     }

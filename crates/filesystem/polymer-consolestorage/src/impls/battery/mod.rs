@@ -360,6 +360,7 @@ impl SaveGameSink for BatterySaveRepo {
 
     fn install_save<'a>(
         &'a self,
+        _: crate::history::SaveTransaction<'a>,
         mut blobs: crate::savegame::SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {

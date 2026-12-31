@@ -8,8 +8,12 @@ use super::{
 use crate::{Error, SaveRepo};
 use gix::refs::transaction::{PreviousValue, RefLog};
 
-tokio::task_local! {
-    static MATERIALIZING: (SaveVersioning, SaveDepotId);
+pub struct SaveTransaction<'a>(&'a SaveTransition);
+
+impl SaveTransaction<'_> {
+    pub fn depot(&self) -> SaveDepotId {
+        self.0.depot
+    }
 }
 
 struct MaterializationJournal {
@@ -20,25 +24,6 @@ struct MaterializationJournal {
 }
 
 impl SaveVersioning {
-    pub(crate) fn guard_install(
-        &self,
-        id: SaveDepotId,
-    ) -> Result<Option<tokio::sync::MutexGuard<'_, ()>>, Error> {
-        let replay = MATERIALIZING
-            .try_with(|(history, expected)| {
-                std::sync::Arc::ptr_eq(&history.inner, &self.inner).then_some(*expected)
-            })
-            .ok()
-            .flatten();
-        match replay {
-            Some(expected) if expected != id => Err(Error::HistoryConflict(
-                "unexpected save identity during restore".into(),
-            )),
-            Some(_) => Ok(None),
-            None => self.try_profile_operation().map(Some),
-        }
-    }
-
     fn journal_ref(&self) -> String {
         crate::storage::operation::StorageOperation::journal_ref(self.inner.volume_id())
     }
@@ -229,12 +214,11 @@ impl SaveVersioning {
                 blake3: *blake3::hash(&bytes).as_bytes(),
                 bytes,
             });
-            let installed = MATERIALIZING
-                .scope((self.clone(), transition.depot), async {
-                    owner
-                        .install_save(Box::pin(futures::stream::iter(blobs)))
-                        .await
-                })
+            let installed = owner
+                .install_save(
+                    SaveTransaction(&transition),
+                    Box::pin(futures::stream::iter(blobs)),
+                )
                 .await?;
             if installed.id != transition.depot {
                 return Err(Error::HistoryConflict(

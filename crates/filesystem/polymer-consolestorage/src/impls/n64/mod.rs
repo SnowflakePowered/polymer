@@ -162,6 +162,7 @@ impl MemoryCardCodec for Nintendo64 {
 
     fn install_save<'a>(
         card: &'a ControllerPakCard,
+        _: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         card.install_save_file(blobs, ControllerPakCard::save_blocks)

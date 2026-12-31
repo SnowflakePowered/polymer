@@ -332,6 +332,7 @@ impl MemoryCardCodec for Dreamcast {
 
     fn install_save<'a>(
         card: &'a DreamcastMemoryCard,
+        _: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {

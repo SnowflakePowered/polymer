@@ -312,6 +312,7 @@ impl MemoryCardCodec for Playstation2 {
 
     fn install_save<'a>(
         card: &'a Playstation2MemoryCard,
+        _: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         card.install_single_file(blobs, |target, bytes| {

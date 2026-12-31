@@ -212,6 +212,7 @@ pub trait SaveGameSink: Send + Sync {
 
     fn install_save<'a>(
         &'a self,
+        transaction: crate::history::SaveTransaction<'a>,
         blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>>;
 

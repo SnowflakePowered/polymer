@@ -178,6 +178,7 @@ impl DirectorySaveLayout for CtrSaveLayout {
 
     async fn install_save(
         root: &VersionedStorage,
+        _: crate::history::SaveTransaction<'_>,
         blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error> {
         let import = super::import::SaveImport::read(blobs).await?;
