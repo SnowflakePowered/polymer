@@ -8,7 +8,6 @@ export function SettingsLayout(props: ParentProps<{
   items: readonly NavigationItem[];
   onValueChange(value: string): void;
   autoFocus?: boolean;
-  onDown?(): void;
 }>) {
   let categories!: HTMLElement, panel!: HTMLElement;
   const navigation = useNavigation();
@@ -24,9 +23,7 @@ export function SettingsLayout(props: ParentProps<{
       else navigation.bump(action.direction);
       return true;
     }
-    if (navigation.move(panel, action.direction)) return true;
-    if (action.direction === "down" && props.onDown) props.onDown();
-    else navigation.bump(action.direction);
+    if (!navigation.move(panel, action.direction)) navigation.bump(action.direction);
     return true;
   } }));
 

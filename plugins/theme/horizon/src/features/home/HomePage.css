@@ -12,7 +12,6 @@
 .horizon-home-square[data-all]::after { border-radius: 50%; }
 .horizon-home-square[data-all] svg { width: 50%; height: 50%; }
 .horizon-home-tile[data-focus-ring] .horizon-home-square { box-shadow: 0 4px 6px var(--hz-shadow), 0 0 10px var(--hz-ring-shadow); }
-.horizon-home-tile[aria-pressed="true"]::before { content: ""; position: absolute; top: calc(100% + .95vh); width: 1.5rem; height: 3px; border-radius: 2px; background: var(--hz-action); }
 .horizon-home-photo { display: flex; width: 78%; height: 70%; flex: none; align-items: center; justify-content: center; }
 .horizon-home-photo :is(img, svg) { width: 100%; height: 100%; object-fit: contain; }
 .horizon-home-logo { display: flex; width: 72%; height: 22%; flex: none; align-items: center; justify-content: center; color: #fff; font-size: calc(var(--home-tile) * .085); font-weight: 600; line-height: 1.1; text-align: center; }
