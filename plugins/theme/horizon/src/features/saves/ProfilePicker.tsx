@@ -34,7 +34,7 @@ export class SaveProfile {
 }
 
 export function ProfileAvatar(props: { profile: SaveProfile }) {
-  const color = () => [...props.profile.volumes[0].id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % colors.length;
+  const color = () => [...(props.profile.volumes[0]?.id ?? props.profile.name)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % colors.length;
   return <span class="horizon-profile-icon" style={{ "background-color": colors[color()] }}>{props.profile.name.charAt(0).toUpperCase()}</span>;
 }
 

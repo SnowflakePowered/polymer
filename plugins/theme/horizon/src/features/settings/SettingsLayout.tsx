@@ -34,7 +34,8 @@ export function SettingsLayout(props: ParentProps<{
     <aside ref={categories} class="horizon-settings-categories">
       <CategoryNavigation label={props.label} value={props.value} items={props.items} onValueChange={props.onValueChange}
         onEnter={() => {
-          const first = navigation.items(panel)[0];
+          const items = navigation.items(panel);
+          const first = items.find(item => item.hasAttribute("data-input-default")) ?? items[0];
           if (!first) return navigation.bump("right");
           panel.scrollTop = 0;
           first.focus();

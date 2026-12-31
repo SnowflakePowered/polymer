@@ -8,6 +8,7 @@ import { NotificationProvider } from "../components/notifications/NotificationPr
 import { ToastRegion } from "../components/notifications/ToastRegion";
 import { InputNavigation } from "../components/InputNavigation";
 import { PauseDecorator } from "../features/game/PauseDecorator";
+import { GameSaveProfiles } from "../features/details/game-save-profiles";
 import { ConfirmDialog, ColorModeProvider, useNavigation } from "../ui";
 import { errorMessage } from "@polymer-fe/frontend/format";
 import { GameLauncher, LaunchCancelled, type LaunchConfirmation, type LaunchDownload } from "@polymer-fe/frontend/launch";
@@ -186,7 +187,9 @@ export function ShellProvider(props: ParentProps) {
     });
     go(gamePath("launching", null, draft, launchableId), true);
     try {
-      const request = await games.launch(launchableId, draft);
+      const storage = await GameSaveProfiles.storage(draft.platform, launchableId);
+      if (signal?.aborted) return;
+      const request = await games.launch(launchableId, draft, storage);
       if (signal?.aborted) return window.Polymer.emulator.discard(request);
       setModel(state => {
         state.surfaces = structuredClone(request.surfaces);
