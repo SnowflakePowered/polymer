@@ -127,6 +127,14 @@ impl StorageVolume {
 }
 
 impl Volume for StorageVolume {
+    fn resolve_directory(&self, path: &VfsPathBuf) -> VfsResult<VfsPathBuf> {
+        let resolved = self
+            .0
+            .storage
+            .resolve_directory(path.to_string_lossy().trim_start_matches('/'))?;
+        VfsPathBuf::new(format!("/{resolved}"))
+    }
+
     fn root(&self) -> VfsResult<Arc<dyn DirectoryNode>> {
         Ok(Arc::new(StorageDirectoryNode(self.0.clone())))
     }

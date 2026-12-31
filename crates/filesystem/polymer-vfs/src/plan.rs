@@ -32,6 +32,7 @@ pub enum BindingKind {
     Storage {
         resource: Arc<Resource<dyn Volume>>,
         codec: Option<StorageCodec>,
+        directory: Option<VfsPathBuf>,
     },
 }
 
@@ -113,9 +114,47 @@ impl FilesystemPlan {
     ) {
         self.bindings.push(BindingSpec {
             at,
-            kind: BindingKind::Storage { resource, codec },
+            kind: BindingKind::Storage {
+                resource,
+                codec,
+                directory: None,
+            },
             permissions,
         });
+    }
+
+    pub fn mount_directories(
+        &mut self,
+        at: VfsPathBuf,
+        resource: Arc<Resource<dyn Volume>>,
+        permissions: Permissions,
+        directories: BTreeMap<String, String>,
+    ) -> VfsResult<()> {
+        let mut mappings = Vec::new();
+        for (guest, source) in directories {
+            let mut target = at.clone();
+            for part in guest.split('/') {
+                target = target.as_path().join(&VfsComponent::new(part)?);
+            }
+            let directory = VfsPathBuf::new(format!("/{source}"))?;
+            if directory == VfsPathBuf::root() {
+                return Err(VfsError::Unsupported(
+                    "expected a relative directory".into(),
+                ));
+            }
+            mappings.push(BindingSpec {
+                at: target,
+                kind: BindingKind::Storage {
+                    resource: resource.clone(),
+                    codec: None,
+                    directory: Some(directory),
+                },
+                permissions,
+            });
+        }
+        self.mount_storage(at, resource, permissions, None);
+        self.bindings.extend(mappings);
+        Ok(())
     }
 
     pub fn bindings(&self) -> &[BindingSpec] {
@@ -163,7 +202,11 @@ impl CompiledFilesystem {
         let mut indexed = BTreeMap::<Vec<Vec<VfsPathUnit>>, Binding>::new();
         let mut storages = HashSet::new();
         for spec in plan.bindings {
-            if let BindingKind::Storage { resource, codec } = &spec.kind
+            if let BindingKind::Storage {
+                resource,
+                codec,
+                directory: None,
+            } = &spec.kind
                 && !storages.insert((
                     resource.key(),
                     codec

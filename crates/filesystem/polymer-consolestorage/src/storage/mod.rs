@@ -333,6 +333,10 @@ pub trait Storage: fmt::Debug + Send + Sync {
 /// The operations a guest filesystem needs that plain enumeration does not.
 /// A volume only has to satisfy these to be mounted.
 pub trait MountableStorage: Storage {
+    fn resolve_directory(&self, path: &str) -> Result<String, Error> {
+        Ok(path.to_owned())
+    }
+
     fn rename(&self, from: &str, to: &str) -> Result<(), Error>;
 
     fn truncate(&self, path: &str, len: u64) -> Result<(), Error>;
@@ -409,6 +413,10 @@ pub(crate) trait VolumeOverlay: fmt::Debug + Send + Sync {
 }
 
 pub(crate) trait MountableOverlay: fmt::Debug + Send + Sync {
+    fn resolve_directory(&self, path: &str) -> Result<String, Error> {
+        self.inner().resolve_directory(path)
+    }
+
     fn inner(&self) -> &dyn MountableStorage;
 
     fn claims(&self, path: &str) -> bool {
@@ -498,6 +506,10 @@ impl<T: MountableOverlay> Storage for T {
 }
 
 impl<T: MountableOverlay> MountableStorage for T {
+    fn resolve_directory(&self, path: &str) -> Result<String, Error> {
+        MountableOverlay::resolve_directory(self, path)
+    }
+
     fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
         MountableOverlay::rename(self, from, to)
     }

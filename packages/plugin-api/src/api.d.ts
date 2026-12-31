@@ -169,10 +169,10 @@ export type Filesystem = {
     /** Returns the emulator-visible mounted path, or the entrypoint inside a package. Missing parents outside explicit mounts become rwx scratch directories when the plan is finalized. Configurations refresh on flush and controller changes. */
     mount(target: string, source: Mountable, options: { mode: string, format?: never, flush?: boolean }): string,
     /**
-     * Storage mounts as its raw bytes. `format` is a `FolderCodec` from `polymer:savegame` that builds and splits
-     * the emulator's layout instead; it must be imported as the default export of a codec module in this plugin.
+     * A DirectoryCodec maps relative guest directory names to relative storage paths.
+     * A FolderCodec builds and splits the emulator's files and must be a codec module's default export.
      */
-    mount(target: string, source: Storage, options: { mode: string, format?: import("./savegame.d.ts").FolderCodec<any>, flush?: boolean }): string,
+    mount(target: string, source: Storage, options: { mode: string, format?: import("./savegame.d.ts").FolderCodec<any> | import("./savegame.d.ts").DirectoryCodec, flush?: boolean }): string,
     /** Publishes staged mounted-file and configuration changes to the running emulator. */
     flush(): void,
     path(path: string): string,

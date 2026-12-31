@@ -64,19 +64,33 @@ impl PreparedFilesystem {
             }
         }
         for binding in self.compiled.bindings() {
-            let BindingKind::Storage { resource, codec } = binding.kind() else {
+            let BindingKind::Storage {
+                resource,
+                codec,
+                directory,
+            } = binding.kind()
+            else {
                 continue;
             };
             let volume = volumes
                 .get(&resource.key())
                 .cloned()
                 .ok_or(VfsError::StaleNode)?;
-            let mounted = volume.mount(codec.clone())?;
+            let directory = directory
+                .as_ref()
+                .map(|path| volume.resolve_directory(path))
+                .transpose()?;
+            let mounted = if let Some(path) = &directory {
+                MaterializedStorageMount::directory(volume.as_ref(), path, binding.permissions())?
+            } else {
+                volume.mount(codec.clone())?
+            };
             storage_mounts.insert(
                 binding.at().normalized_components(),
                 MaterializedStorageMount::new(
                     mounted,
                     volume,
+                    directory,
                     codec.as_ref().map(|codec| codec.name.as_str()),
                 )?,
             );

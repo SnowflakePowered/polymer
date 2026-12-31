@@ -46,3 +46,43 @@ async fn a_storage_can_only_be_mounted_once() {
     assert!(filesystem.materialize().is_ok());
     assert!(mount(&platform, 2).await.is_err());
 }
+
+#[test]
+fn directory_codec_routes_new_directories_and_renames_to_the_backing_tree() {
+    let root = tempfile::tempdir().unwrap();
+    let resource: Arc<Resource<dyn Volume>> = Arc::new(Resource::new(
+        Arc::new(polymer_vfs::HostDirectoryFactory::new(
+            root.path().to_owned(),
+            true,
+        )),
+        Permissions::ALL,
+        ResourceOrigin::HostFile,
+    ));
+    let mut plan = FilesystemPlan::default();
+    plan.mount_directories(
+        VfsPathBuf::new("/nand").unwrap(),
+        resource,
+        Permissions::ALL,
+        [(
+            "user/save/guest/account/game".into(),
+            "user/save/0000000000000001/0".into(),
+        )]
+        .into(),
+    )
+    .unwrap();
+    let fs = plan.seal().unwrap();
+    fs.materialize().unwrap();
+    let path =
+        |name| VfsPathBuf::new(format!("/nand/user/save/guest/account/game/{name}")).unwrap();
+    fs.create_dir(&path("pending")).unwrap();
+    fs.rename(&path("pending"), &path("committed")).unwrap();
+    assert!(
+        root.path()
+            .join("user/save/0000000000000001/0/committed")
+            .is_dir()
+    );
+    let listing = fs
+        .read_dir(&VfsPathBuf::new("/nand/user/save/guest/account").unwrap())
+        .unwrap();
+    assert_eq!(listing[0].name.to_string_lossy(), "game");
+}

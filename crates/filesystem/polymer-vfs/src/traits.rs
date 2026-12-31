@@ -262,6 +262,10 @@ pub trait DirectoryNode: Send + Sync {
 }
 
 pub trait Volume: Send + Sync {
+    fn resolve_directory(&self, path: &VfsPathBuf) -> VfsResult<VfsPathBuf> {
+        Ok(path.clone())
+    }
+
     fn root(&self) -> VfsResult<Arc<dyn DirectoryNode>>;
 
     fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<Node> {

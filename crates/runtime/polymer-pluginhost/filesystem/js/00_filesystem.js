@@ -146,12 +146,13 @@ const filesystem = Object.freeze({
     }
     const flush = options.flush === true;
     if (storageHandles.has(source)) {
+      const directories = options.format?.directories;
       const codec = options.format === undefined ? undefined : moduleDefaults.get(options.format);
-      if (options.format !== undefined && codec === undefined) {
+      if (options.format !== undefined && directories === undefined && codec === undefined) {
         throw new TypeError("mount format must be the default export of a codec module in this plugin");
       }
       const handle = handles.get(source);
-      return op_vfs_mount(target, { type: "storage", kind: handle.kind, token: handle.handle, format: codec }, permissions, flush);
+      return op_vfs_mount(target, { type: "storage", kind: handle.kind, token: handle.handle, format: codec, directories }, permissions, flush);
     }
     if ("format" in options) {
       throw new TypeError("mount format is only supported for storage");

@@ -112,14 +112,33 @@ pub(super) struct MaterializedStorageMount {
 }
 
 impl MaterializedStorageMount {
+    pub(super) fn directory(
+        volume: &dyn Volume,
+        path: &VfsPathBuf,
+        permissions: Permissions,
+    ) -> VfsResult<Node> {
+        let mut parent = volume.root()?;
+        for part in path.components() {
+            let name = VfsComponent::from_validated(part.as_slice().to_vec());
+            parent = match parent.lookup(&name)? {
+                Some(Node::Directory(child)) => child,
+                None if permissions.can_write() => parent.create_dir(&name)?,
+                None => return Err(VfsError::NotFound(path.clone())),
+                _ => return Err(VfsError::NotDirectory(path.clone())),
+            };
+        }
+        Ok(Node::Directory(parent))
+    }
+
     pub(super) fn new(
         mounted: Node,
         source: Arc<dyn Volume>,
+        directory: Option<VfsPathBuf>,
         format: Option<&str>,
     ) -> VfsResult<Self> {
         let relative = match format {
             Some(format) => VfsPathBuf::new(format!("/{format}"))?,
-            None => VfsPathBuf::root(),
+            None => directory.unwrap_or_else(VfsPathBuf::root),
         };
         Ok(match mounted {
             Node::File(file) => {
