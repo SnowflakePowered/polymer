@@ -113,6 +113,27 @@ impl Package {
         Ok(())
     }
 
+    pub fn file_application(&mut self, title: String, serial: Option<String>, digest: String) {
+        self.installable = false;
+        self.requires_license = false;
+        self.binary_digest = digest;
+        self.serial = serial;
+        self.title_id = Some(title.clone());
+        if let Some(import) = &mut self.import {
+            import.gumshoe.retain(|entry| {
+                !matches!(entry.key.as_str(), "package.titleid" | "package.serial")
+            });
+            import
+                .gumshoe
+                .push(Self::scalar("package.titleid", "Depot", title));
+            if let Some(serial) = &self.serial {
+                import
+                    .gumshoe
+                    .push(Self::scalar("package.serial", "Depot", serial.clone()));
+            }
+        }
+    }
+
     /// Point an identified package at its installed artifact, keeping filename
     /// metadata from the source the artifact was installed from.
     pub fn install(

@@ -62,6 +62,32 @@ impl<'runtime> EmulatorWorker<'runtime> {
             .borrow_mut()
             .borrow_mut::<crate::digest::DigestState>()
             .launch(&mut arguments);
+        if let Some(addons) = arguments
+            .get_mut("addons")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            let state = self.runtime.op_state();
+            for addon in addons {
+                let Some(source) = addon.as_object_mut().and_then(|o| o.remove("source")) else {
+                    continue;
+                };
+                let path = serde_json::from_value::<std::path::PathBuf>(source)
+                    .map_err(|e| DenoPluginError::Adapter(e.to_string()))?;
+                let name = path
+                    .file_name()
+                    .ok_or_else(|| DenoPluginError::Adapter("missing add-on filename".into()))?
+                    .to_string_lossy()
+                    .into_owned();
+                let resource = crate::filesystem::JsResource::readonly_file(
+                    &mut state.borrow_mut(),
+                    name,
+                    std::sync::Arc::new(polymer_vfs::HostFileFactory::new(path, false)),
+                    "addon",
+                );
+                addon["file"] = serde_json::to_value(resource)
+                    .map_err(|e| DenoPluginError::Adapter(e.to_string()))?;
+            }
+        }
         let configuration_id = self
             .runtime
             .op_state()

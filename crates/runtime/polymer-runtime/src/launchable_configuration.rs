@@ -93,6 +93,34 @@ impl LaunchableConfigurations {
             preferred.clone(),
         )
         .await?;
+        let metadata = polymer_consolestorage::savegame::Package::new(
+            package.serial.clone(),
+            package.title_id.clone(),
+        );
+        if let Some(title) = polymer_consolestorage::installable::FileTitle::addon_title(
+            &package.platform,
+            &metadata,
+        ) {
+            let sources = self
+                .catalog
+                .package_addons(&package.platform, &title)
+                .await
+                .map_err(|e| e.to_string())?;
+            description["addons"] = Value::Array(
+                sources
+                    .into_iter()
+                    .filter(|source| {
+                        polymer_library::LibrarySource::stamp([source.host.clone()]) == source.stamp
+                    })
+                    .map(|source| {
+                        serde_json::json!({
+                            "id":source.addon.id, "depotType":source.addon.kind,
+                            "version":source.addon.version, "digest":source.digest
+                        })
+                    })
+                    .collect(),
+            );
+        }
         if preferred.is_none() {
             self.resolve_emulator(uuid, &package.platform, &mut description)
                 .await?;

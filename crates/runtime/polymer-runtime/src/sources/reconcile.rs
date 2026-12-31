@@ -206,7 +206,7 @@ impl Reconciler {
         let outcome = match kind {
             DirectoryKind::Title(title) => self.mount(source, path, title).await,
             DirectoryKind::Disc => {
-                let stamp = Discovery::stamp(Discovery::identity(path, None));
+                let stamp = LibrarySource::stamp(Discovery::identity(path, None));
                 self.import(source, path, &stamp).await
             }
             DirectoryKind::Application => self.forget(path, Some(&source.root)).await,
@@ -265,7 +265,7 @@ impl Reconciler {
             });
             return Ok(());
         }
-        self.import(source, path, &Discovery::stamp([path.to_owned()]))
+        self.import(source, path, &LibrarySource::stamp([path.to_owned()]))
             .await
     }
 
@@ -283,14 +283,11 @@ impl Reconciler {
         {
             return Ok(());
         }
-        let probe = path.to_owned();
-        let packages = tokio::task::spawn_blocking(move || Ingestor::identify(&probe, None, None))
-            .await
-            .map_err(|error| error.to_string())?;
+        let packages =
+            crate::library::LibraryPackages::identify(path, None, None, &self.inner.key_root)
+                .await?;
         match packages {
-            Ok(packages)
-                if !packages.is_empty() && packages.iter().all(|package| !package.installable) =>
-            {
+            Ok(packages) if packages.games.iter().all(|package| !package.installable) => {
                 self.inner.ignored.remove(&key);
                 self.commit(packages, path, stamp).await
             }
@@ -334,7 +331,7 @@ impl Reconciler {
         let Some(entrypoint) = title.entrypoint.filter(|_| title.kind == DepotType::App) else {
             return Ok(());
         };
-        let stamp = Discovery::stamp(Discovery::identity(path, Some(&entrypoint.path)));
+        let stamp = LibrarySource::stamp(Discovery::identity(path, Some(&entrypoint.path)));
         if self.fresh(path, &stamp).await? {
             return Ok(());
         }
@@ -353,19 +350,38 @@ impl Reconciler {
             host: path.to_owned(),
             entrypoint: entrypoint.path,
         });
-        self.commit(vec![package], path, &stamp).await
+        self.commit(crate::library::LibraryPackages::from(package), path, &stamp)
+            .await
     }
 
-    async fn commit(&self, packages: Vec<Package>, path: &Path, stamp: &str) -> Result<(), String> {
-        match Ingestor::import(&self.inner.scraping, packages, ImportOrigin::Source).await {
-            Err(polymer_scraping::ScrapingError::Library(GameCatalogError::Uncovered(_))) => Ok(()),
-            Err(error) => Err(error.to_string()),
-            Ok(_) => self
+    async fn commit(
+        &self,
+        mut packages: crate::library::LibraryPackages,
+        path: &Path,
+        stamp: &str,
+    ) -> Result<(), String> {
+        if !packages.games.is_empty() {
+            let games = std::mem::take(&mut packages.games);
+            match Ingestor::import(&self.inner.scraping, games, ImportOrigin::Source).await {
+                Err(polymer_scraping::ScrapingError::Library(GameCatalogError::Uncovered(_))) => {
+                    return Ok(());
+                }
+                Err(error) => return Err(error.to_string()),
+                Ok(_) => {}
+            }
+        }
+        match packages
+            .record(&self.inner.catalog, ImportOrigin::Source)
+            .await
+        {
+            Ok(Some(_)) | Err(GameCatalogError::Uncovered(_)) => Ok(()),
+            Ok(None) => self
                 .inner
                 .catalog
                 .stamp(path, stamp)
                 .await
                 .map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
         }
     }
 

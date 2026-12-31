@@ -26,6 +26,7 @@ export type ConfigurationState = Readonly<
 >;
 
 export type PackageConfiguration = {
+  addons?: readonly { id: string; depotType: "appupdate" | "appcontent"; version: number; digest: string }[];
   path: string;
   name: string;
   platform: string;
@@ -47,6 +48,7 @@ export type PlatformConfiguration = {
 };
 
 export type ConfigurationSelection = {
+  addonSelection?: { update?: number | false; disabledDlc?: string[] };
   initialDiscIndex?: number;
   emulator: string;
   groups: Array<{

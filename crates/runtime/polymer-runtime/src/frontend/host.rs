@@ -197,6 +197,9 @@ impl PolymerHost for FrontendServices {
                 .filter(|index| *index < discs.len() as u64)
                 .ok_or("initialDiscIndex is outside the launch set")?;
             let package = discs[0].1.clone();
+            let addon_selection = request
+                .as_object_mut()
+                .and_then(|object| object.remove("addonSelection"));
             let mut prepared = crate::configuration::prepare_api_with_sources(
                 plugins,
                 defaults.ok_or("configuration service is unavailable")?,
@@ -217,6 +220,9 @@ impl PolymerHost for FrontendServices {
                     .collect(),
             );
             prepared["arguments"]["initialDiscIndex"] = initial_index.into();
+            if let Some(selection) = addon_selection {
+                prepared["arguments"]["addonSelection"] = selection;
+            }
             prepared["arguments"]["credentials"] = configuration
                 .get("credentials")
                 .cloned()
@@ -573,11 +579,6 @@ impl PolymerHost for FrontendServices {
             let hardcore = prepared_achievements
                 .as_ref()
                 .is_some_and(achievements::PreparedAchievements::hardcore);
-            let (quick_resume, quick_resume_cache) = if hardcore {
-                (None, None)
-            } else {
-                quickresume::QuickResume::prepare(&handle, &plugin, &path, &mut arguments).await
-            };
             let checkpoints = crate::CheckpointSession::default();
             let (storage, addons) = match crate::launch_storage(
                 storage,
@@ -599,9 +600,14 @@ impl PolymerHost for FrontendServices {
                     return serde_json::json!({ "ok": false, "error": error });
                 }
             };
-            if launch && let Some(Value::Object(argument)) = arguments.first_mut() {
-                argument.insert("addons".to_owned(), Value::Array(addons));
+            if launch && let Some(argument) = arguments.first_mut() {
+                crate::content::AddonSelection::bind(addons, argument);
             }
+            let (quick_resume, quick_resume_cache) = if hardcore {
+                (None, None)
+            } else {
+                quickresume::QuickResume::prepare(&handle, &plugin, &path, &mut arguments).await
+            };
             match handle
                 .invoke_with_options(
                     &plugin,

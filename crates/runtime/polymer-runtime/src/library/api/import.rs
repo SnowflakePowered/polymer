@@ -1,8 +1,10 @@
 use super::LibraryBackend;
+use crate::library::LibraryPackages;
 use crate::library::LicenseReader;
 use actix::{AtomicResponse, Context, Handler, ResponseActFuture, WrapFuture};
+use polymer_consolestorage::ConsoleStorage;
 use polymer_consolestorage::impls::ctr::{CtrNand, seeddb::CtrSeedDb};
-use polymer_consolestorage::impls::ps3::{Ps3Nand, depots::Ps3PupDepot, rap::Rap};
+use polymer_consolestorage::impls::ps3::{Ps3Nand, depots::Ps3PupDepot};
 use polymer_consolestorage::impls::vita::{VitaNand, VitaPkgDepot, VitaPupDepot, VitaRif};
 use polymer_consolestorage::impls::wiiu::{depots::WiiUMetaXmlDepot, nand::WiiUNand};
 use polymer_consolestorage::installable::{Depot, DepotType};
@@ -11,7 +13,6 @@ use polymer_deno::polymer::library::{
     FirmwareList, FirmwarePlatforms, ImportedKey, KeysLicensed, KeysList, KeysPlatforms,
     KeysRemove, LibraryError, LibraryImport, LibraryImportKey,
 };
-use polymer_scraping::Ingestor;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -30,16 +31,11 @@ impl Handler<LibraryImport> for LibraryBackend {
         self.mutate(async move {
             let path = PathBuf::from(path);
             let _guard = locks.lock(&path).await;
-            let license = if path.is_file() && path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("rap")) {
-                Some((Ps3Nand::PLATFORM, Rap::read(&path).map_err(|error| error.to_string())?))
-            } else {
-                VitaRif::read(&path).map(|record| (VitaNand::PLATFORM, record))
-            };
-            if let Some((platform, record)) = license {
-                let store = polymer_library::keys::KeyStore::open(key_root).await.map_err(|error| error.to_string())?;
-                store.for_platform(platform).map_err(|error| error.to_string())?
-                    .put(&[record]).await.map_err(|error| error.to_string())?;
-                return Ok(json!({ "kind": "keys", "platform": platform, "count": 1 }));
+            if let Some((platform, records)) = ConsoleStorage::read_key_file(&path).map_err(|e| e.to_string())? {
+                let store = polymer_library::keys::KeyStore::open(key_root).await.map_err(|e| e.to_string())?;
+                store.for_platform(platform).map_err(|e| e.to_string())?
+                    .put(&records).await.map_err(|e| e.to_string())?;
+                return Ok(json!({ "kind": "keys", "platform": platform, "count": records.len() }));
             }
             if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pkg")) {
                 let probe = path.clone();
@@ -72,20 +68,26 @@ impl Handler<LibraryImport> for LibraryBackend {
                     }],
                 }));
             }
-            let identification_path = path.clone();
-            let detected = tokio::task::spawn_blocking(move || Ingestor::identify(&identification_path, None, None))
-                .await.map_err(|error| format!("package detection task failed: {error}"))?;
-            match detected {
-                Ok(packages) if packages.iter().any(|package| package.installable) => Ok(json!({
+            match LibraryPackages::identify(&path, None, None, &key_root).await? {
+                Ok(packages) if packages.games.iter().any(|package| package.installable) => Ok(json!({
                     "kind": "installables",
-                    "installables": packages.iter().map(|package| json!({
+                    "installables": packages.games.iter().map(|package| json!({
                         "path": package.uri.host_path().ok(),
                         "filename": package.filename,
                         "platform": package.platform,
                         "titleId": package.title_id,
                     })).collect::<Vec<_>>(),
                 })),
-                Ok(packages) => Ok(json!({ "kind": "games", "imports": Self::import_games(&scraping, packages, polymer_library::ImportOrigin::Manual).await? })),
+                Ok(mut packages) => {
+                    let origin = polymer_library::ImportOrigin::Manual;
+                    let imports = if packages.games.is_empty() { Vec::new() } else {
+                        Self::import_games(&scraping, std::mem::take(&mut packages.games), origin).await?
+                    };
+                    if let Some((platform, count)) = packages.record(scraping.catalog(), origin).await.map_err(|e| e.to_string())? {
+                        return Ok(json!({ "kind": "addons", "platform": platform, "count": count }));
+                    }
+                    Ok(json!({ "kind": "games", "imports": imports }))
+                }
                 Err(error) if error.firmware_candidate() && path.is_file() => {
                     let probe = path.clone();
                     let pup = tokio::task::spawn_blocking(move || Ps3PupDepot::open(&probe))

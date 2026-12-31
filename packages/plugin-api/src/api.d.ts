@@ -319,11 +319,24 @@ export type InstalledAddon = Readonly<{
     installed: Readonly<{ device: string, path: string }>,
 }>;
 
+export type FileAddon = Readonly<{
+    id: string,
+    depotType: "appupdate" | "appcontent",
+    version: string,
+    digest: string,
+    member: string | null,
+    bundled: boolean,
+    components: number,
+    extension: string,
+    file: FileEntry,
+}>;
+
+export type Addon = InstalledAddon | FileAddon;
+
 export type EmulatorLaunchArgs<Options = unknown, Storages = Readonly<Record<string, Storage | undefined>>> =
     EmulatorLaunchSet & FirmwareContext & KeyReaderContext & Readonly<{
         console: string,
-        /** Updates and DLC installed beside the launched title. */
-        addons: readonly InstalledAddon[],
+        addons: readonly Addon[],
         controllerTopology: ControllerTopology,
         configuration: Configuration<Options>,
         filesystem: Filesystem,
