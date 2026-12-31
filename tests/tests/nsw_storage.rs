@@ -4,6 +4,7 @@ use polymer_vfs::{
 };
 use std::sync::Arc;
 
+use polymer_consolestorage::DirectoryCodec;
 use polymer_consolestorage::savegame::{Package, SaveDepotId};
 use polymer_library::keys::KeyStore;
 use polymer_library::{ConsoleStorage, StorageKind, StorageManager};
@@ -86,29 +87,41 @@ async fn switch_saves_survive_reopen_and_restore_independently_of_other_titles()
         }
         view.create_dir_all("user/save/0000000000000005/0").unwrap();
         let mut plan = FilesystemPlan::default();
-        plan.mount_directories(
+        let codec = DirectoryCodec {
+            context: [
+                ("titleId".into(), "0100ABCD00002000".into()),
+                ("userId".into(), "00000000000000010000000000000000".into()),
+            ]
+            .into(),
+            build: Arc::new(move |input| {
+                Ok([
+                    (guest.to_owned(), input.saves["account"].clone()),
+                    (
+                        "user/save/guest/device".into(),
+                        input.saves["device"].clone(),
+                    ),
+                ]
+                .into())
+            }),
+        };
+        plan.mount_storage(
             VfsPathBuf::new("/nand").unwrap(),
             Arc::new(Resource::new(
-                Arc::new(NandVolumeFactory::new(nand, view, vec![save_id, nand_id])),
+                Arc::new(NandVolumeFactory::new(
+                    nand,
+                    view,
+                    Some(saves.clone()),
+                    vec![save_id, nand_id],
+                )),
                 Permissions::ALL,
                 ResourceOrigin::Scratch,
             )),
             Permissions::ALL,
-            [
-                (
-                    guest.to_owned(),
-                    "user/save/account/00000000000000010000000000000000/0100ABCD00002000".into(),
-                ),
-                (
-                    "user/save/guest/device".into(),
-                    "user/save/device/0100ABCD00002000".into(),
-                ),
-            ]
-            .into(),
-        )
-        .unwrap();
+            Some(polymer_vfs::StorageCodec::Directories(codec)),
+        );
         let fs = plan.seal().unwrap();
         fs.materialize().unwrap();
+        assert!(!saves.exists("user/save/0000000000000005/ExtraData0"));
         let mut bytes = [0; 6];
         fs.open(
             &VfsPathBuf::new(format!("/nand/{guest}/main")).unwrap(),
@@ -182,11 +195,7 @@ async fn switch_saves_survive_reopen_and_restore_independently_of_other_titles()
         .read_bytes("system/save/8000000000000000/0/imkvdb.arc")
         .unwrap();
     assert_eq!(u32::from_le_bytes(index[8..12].try_into().unwrap()), 2);
-    assert_eq!(
-        view.resolve_directory("user/save/device/0100ABCD00002000")
-            .unwrap(),
-        format!("{}/0", native_device.root_path)
-    );
+    assert!(view.exists(&format!("{}/0/device-data", native_device.root_path)));
     assert_eq!(view.read_bytes(account).unwrap(), b"first");
     assert_eq!(view.read_bytes(device).unwrap(), b"second");
     assert_eq!(view.read_bytes(other).unwrap(), b"second");

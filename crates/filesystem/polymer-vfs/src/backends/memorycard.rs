@@ -102,14 +102,15 @@ where
         ))
     }
 
-    fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<Node> {
+    fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<crate::StorageMount> {
         let format = codec
             .as_ref()
-            .map_or_else(|| "raw".to_owned(), |codec| codec.name.clone());
-        let view = self
-            .card
-            .view(&self.primary, codec.map(|codec| codec.codec))?;
-        self.attach(format, view)
+            .map_or_else(|| "raw".to_owned(), |codec| codec.name().to_owned());
+        let view = self.card.view(
+            &self.primary,
+            codec.map(crate::StorageCodec::folder).transpose()?,
+        )?;
+        self.attach(format, view).map(crate::StorageMount::Node)
     }
 
     fn rename(&self, source: &VfsPath, target: &VfsPath) -> VfsResult<()> {

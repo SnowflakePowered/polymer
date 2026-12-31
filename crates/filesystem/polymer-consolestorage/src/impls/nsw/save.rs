@@ -158,6 +158,13 @@ impl SwitchSaveLayout {
 
 #[async_trait]
 impl DirectorySaveLayout for SwitchSaveLayout {
+    fn directory_view(
+        storage: std::sync::Arc<dyn crate::MountableStorage>,
+        context: &crate::DirectoryPaths,
+    ) -> Result<crate::DirectoryView, crate::Error> {
+        super::directory::SwitchDirectories::mount(storage, context)
+    }
+
     const PLATFORM: &'static str = SwitchNand::PLATFORM;
     const DEBUG_NAME: &'static str = "SwitchSaveRepo";
 

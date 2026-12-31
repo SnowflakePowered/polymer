@@ -36,4 +36,9 @@ export type FolderCodec<Save> = {
     } | null,
 };
 
-export type DirectoryCodec = { directories: Readonly<Record<string, string>> };
+export type DirectoryCodec = {
+    directories(input: {
+        context: Readonly<Record<string, string>>,
+        saves: Readonly<Record<string, string>>,
+    }): Record<string, string>,
+};

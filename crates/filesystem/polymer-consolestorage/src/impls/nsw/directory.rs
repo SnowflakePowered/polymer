@@ -6,18 +6,45 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 #[derive(Debug)]
-pub(super) struct SwitchProjection {
+pub(super) struct SwitchDirectories {
     storage: Arc<dyn MountableStorage>,
     pending: Mutex<BTreeMap<u64, Attribute>>,
 }
 
-impl SwitchProjection {
-    pub fn mount(storage: Arc<dyn MountableStorage>) -> Result<Arc<dyn MountableStorage>, Error> {
-        Index::load(storage.as_ref())?.publish(storage.as_ref())?;
-        Ok(Arc::new(Self {
-            storage,
-            pending: Mutex::default(),
-        }))
+impl SwitchDirectories {
+    pub(super) fn mount(
+        storage: Arc<dyn MountableStorage>,
+        context: &crate::DirectoryPaths,
+    ) -> Result<crate::DirectoryView, Error> {
+        let program = context
+            .get("titleId")
+            .and_then(|id| super::SwitchLayout::title_id(id))
+            .ok_or_else(|| Error::InvalidPath("titleId".into()))?;
+        let uid = context
+            .get("userId")
+            .filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+            .and_then(|id| u128::from_str_radix(id, 16).ok())
+            .filter(|id| *id != 0)
+            .ok_or_else(|| Error::InvalidPath("userId".into()))?;
+        let mut index = Index::load(storage.as_ref())?;
+        let mut pending = BTreeMap::new();
+        let mut paths = BTreeMap::new();
+        for (name, user) in [("account", Some(uid)), ("device", None)] {
+            let key = Attribute::new(program, user);
+            let id = index.allocate(storage.as_ref(), key)?;
+            let base = format!("user/save/{id:016x}/");
+            if !storage.exists(&format!("{base}ExtraData0")) {
+                pending.insert(id, key);
+            }
+            paths.insert(name.to_owned(), format!("{base}0"));
+        }
+        Ok(crate::DirectoryView {
+            storage: Arc::new(Self {
+                storage,
+                pending: Mutex::new(pending),
+            }),
+            paths,
+        })
     }
 
     fn materialize(&self, path: &str) -> Result<(), Error> {
@@ -48,26 +75,9 @@ impl SwitchProjection {
     }
 }
 
-impl MountableOverlay for SwitchProjection {
+impl MountableOverlay for SwitchDirectories {
     fn inner(&self) -> &dyn MountableStorage {
         self.storage.as_ref()
-    }
-
-    fn resolve_directory(&self, path: &str) -> Result<String, Error> {
-        let Some(key) = Attribute::parse(path)? else {
-            return Ok(path.into());
-        };
-        let mut pending = self.pending.lock();
-        let mut index = Index::load(self.storage.as_ref())?;
-        index
-            .users
-            .extend(pending.iter().map(|(&number, &attr)| (number, attr)));
-        let id = index.allocate(self.storage.as_ref(), key)?;
-        let base = format!("user/save/{id:016x}/");
-        if !self.storage.exists(&format!("{base}ExtraData0")) {
-            pending.insert(id, key);
-        }
-        Ok(format!("{base}0"))
     }
 
     fn create(&self, path: &str) -> Result<Arc<dyn StorageFile>, Error> {

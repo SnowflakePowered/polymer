@@ -23,6 +23,7 @@ pub use impls::battery::{
 };
 
 pub use save_repo::{ChangeKind, ChangedEntry, CheckpointGate, CheckpointRequest, SaveRepo};
+pub use storage::directory::{DirectoryBuild, DirectoryCodec, DirectoryPaths, DirectoryView};
 pub use storage::manifest::{
     ArtifactComponent, ArtifactRegistry, ArtifactRevision, ArtifactSummary, VolumeInfo,
 };

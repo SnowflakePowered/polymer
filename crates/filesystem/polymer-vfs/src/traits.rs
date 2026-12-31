@@ -261,21 +261,29 @@ pub trait DirectoryNode: Send + Sync {
     }
 }
 
-pub trait Volume: Send + Sync {
-    fn resolve_directory(&self, path: &VfsPathBuf) -> VfsResult<VfsPathBuf> {
-        Ok(path.clone())
-    }
+pub enum StorageMount {
+    Node(Node),
+    Directories {
+        volume: Option<Arc<dyn Volume>>,
+        paths: std::collections::BTreeMap<String, String>,
+    },
+}
 
+pub trait Volume: Send + Sync {
     fn root(&self) -> VfsResult<Arc<dyn DirectoryNode>>;
 
-    fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<Node> {
-        if let Some(codec) = codec {
-            return Err(VfsError::Unsupported(format!(
+    fn mount(&self, codec: Option<crate::StorageCodec>) -> VfsResult<StorageMount> {
+        match codec {
+            None => Ok(StorageMount::Node(Node::Directory(self.root()?))),
+            Some(crate::StorageCodec::Directories(codec)) => Ok(StorageMount::Directories {
+                volume: None,
+                paths: codec.directories(Default::default())?,
+            }),
+            Some(codec) => Err(VfsError::Unsupported(format!(
                 "this storage does not support the '{}' codec",
-                codec.name
-            )));
+                codec.name()
+            ))),
         }
-        Ok(Node::Directory(self.root()?))
     }
 
     fn rename(&self, _source: &VfsPath, _target: &VfsPath) -> VfsResult<()> {

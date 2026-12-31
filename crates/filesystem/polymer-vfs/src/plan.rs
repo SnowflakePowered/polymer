@@ -2,26 +2,44 @@ use crate::{
     FileKind, FileNode, Permissions, PreparedFilesystem, Resource, ResourceOrigin,
     TempDirectoryFactory, VfsComponent, VfsError, VfsPathBuf, VfsPathUnit, VfsResult, Volume,
 };
-use polymer_consolestorage::FolderCodec;
+use polymer_consolestorage::{DirectoryCodec, FolderCodec};
 use std::{
     collections::{BTreeMap, HashSet},
     fmt,
     sync::Arc,
 };
 
-/// A plugin codec for a storage mount. `name` tells apart mounts of one storage.
 #[derive(Clone)]
-pub struct StorageCodec {
-    pub name: String,
-    pub codec: Arc<dyn FolderCodec>,
+pub enum StorageCodec {
+    Folder {
+        name: String,
+        codec: Arc<dyn FolderCodec>,
+    },
+    Directories(DirectoryCodec),
+}
+
+impl StorageCodec {
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Folder { name, .. } => name,
+            Self::Directories(_) => "directories",
+        }
+    }
+
+    pub(crate) fn folder(self) -> VfsResult<Arc<dyn FolderCodec>> {
+        match self {
+            Self::Folder { codec, .. } => Ok(codec),
+            Self::Directories(_) => Err(VfsError::Unsupported("expected a folder codec".into())),
+        }
+    }
 }
 
 impl fmt::Debug for StorageCodec {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
-            .debug_struct("StorageCodec")
-            .field("name", &self.name)
-            .finish_non_exhaustive()
+            .debug_tuple("StorageCodec")
+            .field(&self.name())
+            .finish()
     }
 }
 
@@ -32,7 +50,7 @@ pub enum BindingKind {
     Storage {
         resource: Arc<Resource<dyn Volume>>,
         codec: Option<StorageCodec>,
-        directory: Option<VfsPathBuf>,
+        directory: Option<String>,
     },
 }
 
@@ -123,40 +141,6 @@ impl FilesystemPlan {
         });
     }
 
-    pub fn mount_directories(
-        &mut self,
-        at: VfsPathBuf,
-        resource: Arc<Resource<dyn Volume>>,
-        permissions: Permissions,
-        directories: BTreeMap<String, String>,
-    ) -> VfsResult<()> {
-        let mut mappings = Vec::new();
-        for (guest, source) in directories {
-            let mut target = at.clone();
-            for part in guest.split('/') {
-                target = target.as_path().join(&VfsComponent::new(part)?);
-            }
-            let directory = VfsPathBuf::new(format!("/{source}"))?;
-            if directory == VfsPathBuf::root() {
-                return Err(VfsError::Unsupported(
-                    "expected a relative directory".into(),
-                ));
-            }
-            mappings.push(BindingSpec {
-                at: target,
-                kind: BindingKind::Storage {
-                    resource: resource.clone(),
-                    codec: None,
-                    directory: Some(directory),
-                },
-                permissions,
-            });
-        }
-        self.mount_storage(at, resource, permissions, None);
-        self.bindings.extend(mappings);
-        Ok(())
-    }
-
     pub fn bindings(&self) -> &[BindingSpec] {
         &self.bindings
     }
@@ -198,6 +182,48 @@ pub struct CompiledFilesystem {
 }
 
 impl CompiledFilesystem {
+    pub(crate) fn with_directories(
+        &self,
+        mappings: &std::collections::HashMap<usize, polymer_consolestorage::DirectoryPaths>,
+    ) -> VfsResult<Option<Self>> {
+        if mappings.is_empty() {
+            return Ok(None);
+        }
+        let mut plan = FilesystemPlan::default();
+        for binding in &self.bindings {
+            plan.bindings.push(BindingSpec {
+                at: binding.at.clone(),
+                kind: binding.kind.clone(),
+                permissions: binding.permissions,
+            });
+            let BindingKind::Storage {
+                resource,
+                codec: Some(StorageCodec::Directories(_)),
+                ..
+            } = &binding.kind
+            else {
+                continue;
+            };
+            let paths = mappings.get(&resource.key()).ok_or(VfsError::StaleNode)?;
+            for (guest, source) in paths {
+                let mut target = binding.at.clone();
+                for part in guest.split('/') {
+                    target = target.as_path().join(&VfsComponent::new(part)?);
+                }
+                plan.bindings.push(BindingSpec {
+                    at: target,
+                    kind: BindingKind::Storage {
+                        resource: resource.clone(),
+                        codec: None,
+                        directory: Some(source.clone()),
+                    },
+                    permissions: binding.permissions,
+                });
+            }
+        }
+        Self::compile(plan).map(Some)
+    }
+
     fn compile(plan: FilesystemPlan) -> VfsResult<Self> {
         let mut indexed = BTreeMap::<Vec<Vec<VfsPathUnit>>, Binding>::new();
         let mut storages = HashSet::new();
@@ -211,7 +237,7 @@ impl CompiledFilesystem {
                     resource.key(),
                     codec
                         .as_ref()
-                        .map(|codec| codec.name.clone())
+                        .map(|codec| codec.name().to_owned())
                         .filter(|_| resource.mounts_per_format()),
                 ))
             {

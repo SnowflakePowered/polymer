@@ -1,10 +1,9 @@
 mod depot;
 pub use depot::SwitchDepot;
+mod directory;
 mod firmware;
-mod keys;
-use keys::SwitchKeys;
 mod index;
-mod projection;
+mod keys;
 mod save;
 
 use crate::installable::DepotType;
@@ -13,10 +12,10 @@ use crate::nand::composition::{ComponentRevision, NandComposer};
 use crate::nand::{CanonicalNand, NandLayout};
 use crate::savegame::{Package, SaveDepotId};
 use crate::structure::StructureEntry;
-use crate::{Error, MountableStorage, Permissions, PermissionsTable, Storage, structure};
+use crate::{Error, Permissions, PermissionsTable, SaveRepo, Storage, structure};
+use keys::SwitchKeys;
 use save::SwitchSaveLayout;
 use std::path::Path;
-use std::sync::Arc;
 
 pub struct SwitchLayout;
 pub type SwitchNand = CanonicalNand<SwitchLayout>;
@@ -106,8 +105,11 @@ impl NandLayout for SwitchLayout {
         SwitchNand::has_structure(storage) && firmware::SwitchFirmware::complete(storage)
     }
 
-    fn project(storage: Arc<dyn MountableStorage>) -> Result<Arc<dyn MountableStorage>, Error> {
-        projection::SwitchProjection::mount(storage)
+    fn prepare_compose(_: &dyn Storage, saves: Option<&dyn SaveRepo>) -> Result<(), Error> {
+        if let Some(saves) = saves {
+            index::Index::load(saves)?.publish(saves)?;
+        }
+        Ok(())
     }
 
     fn read_key_file(path: &Path) -> Result<Option<Vec<KeyRecord>>, Error> {

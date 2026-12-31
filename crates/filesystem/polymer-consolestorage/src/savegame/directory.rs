@@ -20,6 +20,16 @@ use crate::{
 
 #[async_trait]
 pub trait DirectorySaveLayout: Send + Sync + Sized + 'static {
+    fn directory_view(
+        storage: std::sync::Arc<dyn crate::MountableStorage>,
+        _: &crate::DirectoryPaths,
+    ) -> Result<crate::DirectoryView, crate::Error> {
+        Ok(crate::DirectoryView {
+            storage,
+            paths: Default::default(),
+        })
+    }
+
     const PLATFORM: &'static str;
     const NAME: &'static str = Self::PLATFORM;
     const DEBUG_NAME: &'static str;
@@ -168,6 +178,14 @@ impl<L: DirectorySaveLayout> VolumeOverlay for DirectorySaveRepo<L> {
 
 #[async_trait]
 impl<L: DirectorySaveLayout> SaveRepo for DirectorySaveRepo<L> {
+    fn directory_view(
+        &self,
+        storage: std::sync::Arc<dyn crate::MountableStorage>,
+        context: &crate::DirectoryPaths,
+    ) -> Result<crate::DirectoryView, crate::Error> {
+        L::directory_view(storage, context)
+    }
+
     fn versioning(&self) -> &SaveVersioning {
         self.root.versioning()
     }

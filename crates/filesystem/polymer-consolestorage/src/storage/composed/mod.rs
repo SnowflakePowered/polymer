@@ -377,10 +377,6 @@ impl Storage for ComposedStorage {
 }
 
 impl MountableStorage for ComposedStorage {
-    fn resolve_directory(&self, path: &str) -> Result<String, Error> {
-        self.owner(path)?.resolve_directory(path)
-    }
-
     fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
         let _operation = self.operation.write()?;
         let from_owner = self.owner(from)?;

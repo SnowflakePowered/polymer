@@ -608,7 +608,7 @@ impl<'a> LaunchStorageBuilder<'a> {
                 let root = self.compose(name, &nand, None).await?;
                 self.storage.insert(
                     name.to_owned(),
-                    Arc::new(NandVolumeFactory::new(nand, root, vec![id])),
+                    Arc::new(NandVolumeFactory::new(nand, root, None, vec![id])),
                 );
                 Ok(())
             }
@@ -642,6 +642,7 @@ impl<'a> LaunchStorageBuilder<'a> {
             Arc::new(NandVolumeFactory::new(
                 nand,
                 composed,
+                Some(save.clone()),
                 vec![save_id, nand_id],
             )),
             save,

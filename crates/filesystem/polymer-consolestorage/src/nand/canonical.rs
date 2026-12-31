@@ -62,10 +62,6 @@ pub trait NandLayout: Send + Sync + Sized + 'static {
         Ok(None)
     }
 
-    fn project(storage: Arc<dyn MountableStorage>) -> Result<Arc<dyn MountableStorage>, Error> {
-        Ok(storage)
-    }
-
     fn prepare_compose(storage: &dyn Storage, saves: Option<&dyn SaveRepo>) -> Result<(), Error> {
         let _ = (storage, saves);
         Ok(())
@@ -173,7 +169,7 @@ impl<L: NandLayout> VirtualNand for CanonicalNand<L> {
         <dyn SaveRepo>::require::<DirectorySaveRepo<L::SaveLayout>>(saves.as_ref(), L::NAME)?;
         let keys = L::compose_keys(&self.storage, keys).await?;
         L::prepare_compose(&*self.storage, saves.as_deref())?;
-        L::project(self.compose_standard(keys, saves, L::SCRATCH_DIRS)?)
+        self.compose_standard(keys, saves, L::SCRATCH_DIRS)
     }
 
     fn platform(&self) -> &str {

@@ -62,6 +62,17 @@ impl dyn SaveRepo {
 
 #[async_trait]
 pub trait SaveRepo: VolumeStorage + SaveGameSink + DowncastSaveRepo {
+    fn directory_view(
+        &self,
+        storage: std::sync::Arc<dyn crate::MountableStorage>,
+        _: &crate::DirectoryPaths,
+    ) -> Result<crate::DirectoryView, crate::Error> {
+        Ok(crate::DirectoryView {
+            storage,
+            paths: Default::default(),
+        })
+    }
+
     fn versioning(&self) -> &SaveVersioning;
 
     #[doc(hidden)]

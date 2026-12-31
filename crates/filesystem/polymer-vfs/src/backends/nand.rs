@@ -11,14 +11,21 @@ use super::storage::{StorageFinishFinalizer, StoragePermissions, StorageVolume};
 pub struct NandVolumeFactory<N: ?Sized> {
     nand: Arc<N>,
     storage: Arc<dyn MountableStorage>,
+    saves: Option<Arc<dyn polymer_consolestorage::SaveRepo>>,
     resource_ids: Vec<Uuid>,
 }
 
 impl<N: ?Sized> NandVolumeFactory<N> {
-    pub fn new(nand: Arc<N>, storage: Arc<dyn MountableStorage>, resource_ids: Vec<Uuid>) -> Self {
+    pub fn new(
+        nand: Arc<N>,
+        storage: Arc<dyn MountableStorage>,
+        saves: Option<Arc<dyn polymer_consolestorage::SaveRepo>>,
+        resource_ids: Vec<Uuid>,
+    ) -> Self {
         Self {
             nand,
             storage,
+            saves,
             resource_ids,
         }
     }
@@ -46,10 +53,8 @@ where
             entry: String::new(),
             after_failed_launch: true,
         }));
-        Ok(Arc::new(StorageVolume::new(
-            storage,
-            String::new(),
-            permissions,
-        )))
+        let mut volume = StorageVolume::new(storage, String::new(), permissions);
+        volume.saves = self.saves.clone();
+        Ok(Arc::new(volume))
     }
 }

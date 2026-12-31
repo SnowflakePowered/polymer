@@ -23,28 +23,16 @@ pub(super) struct Attribute {
 }
 
 impl Attribute {
-    pub fn parse(path: &str) -> Result<Option<Self>, Error> {
-        let parts: Vec<_> = path.split('/').collect();
-        let (kind, user, title) = match parts.as_slice() {
-            ["user", "save", "account", uid, title] if uid.len() == 32 => {
-                let uid = u128::from_str_radix(uid, 16)
-                    .ok()
-                    .filter(|id| *id != 0)
-                    .ok_or_else(|| Error::InvalidPath(path.into()))?;
-                (ACCOUNT, uid, *title)
-            }
-            ["user", "save", "device", title] => (DEVICE, 0, *title),
-            _ => return Ok(None),
-        };
-        let program =
-            super::SwitchLayout::title_id(title).ok_or_else(|| Error::InvalidPath(path.into()))?;
-        Ok(Some(Self {
+    pub fn new(program: u64, user: Option<u128>) -> Self {
+        let kind = if user.is_some() { ACCOUNT } else { DEVICE };
+        let user = user.unwrap_or_default();
+        Self {
             program: program.into(),
             high: ((user >> 64) as u64).into(),
             low: (user as u64).into(),
             kind,
             ..Self::new_zeroed()
-        }))
+        }
     }
 
     pub fn logical(self) -> SaveDepotId {

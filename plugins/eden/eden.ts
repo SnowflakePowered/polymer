@@ -1,3 +1,4 @@
+import saves from "pkg:codecs/eden.ts";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import { caches } from "polymer:plugin";
 import { connect } from "polymer:database";
@@ -51,14 +52,7 @@ export async function onLaunch(args: EmulatorLaunchArgs<{
     const profile = new Uint8Array(0x650);
     profile[0x18] = profile[0x28] = 1;
     profile.set(new TextEncoder().encode("Polymer"), 0x38);
-    const account = "00000000000000010000000000000000";
-    const device = "00000000000000000000000000000000";
-    const base = "user/save/0000000000000000";
-    const format = { directories: {
-        [base + "/" + account + "/" + title]: "user/save/account/" + account + "/" + title,
-        [base + "/" + device + "/" + title]: "user/save/device/" + title,
-    } };
-    fs.mount("/Eden/user/nand", args.storage.emmc, { mode: "rwx", format });
+    fs.mount("/Eden/user/nand", args.storage.emmc, { mode: "rwx", format: saves, context: { titleId: title, userId: "00000000000000010000000000000000" } });
     fs.mount("/Eden/user/nand/system/save/8000000000000010/su/avators/profiles.dat", profile, { mode: "rw" });
     fs.mount("/Eden/user/nand/user/save/cache");
     for (const dir of ["config", "cache", "sdmc", "dump", "keys", "shader"]) fs.mount("/Eden/user/" + dir);

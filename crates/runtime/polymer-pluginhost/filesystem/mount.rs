@@ -14,7 +14,7 @@ pub(super) enum MountSource {
         kind: String,
         token: String,
         format: Option<String>,
-        directories: Option<std::collections::BTreeMap<String, String>>,
+        context: Option<std::collections::BTreeMap<String, String>>,
     },
     Bytes {
         contents: ByteBuf,
@@ -73,30 +73,18 @@ impl FilesystemState {
                 kind,
                 token,
                 format,
-                directories,
+                context,
             } => {
                 let volume = self.storage_volume(&kind, &token)?;
-                if let Some(directories) = directories {
-                    self.plan.mount_directories(
-                        target.clone(),
-                        volume,
-                        permissions,
-                        directories,
-                    )?;
-                    return Ok(target);
-                }
-                let codec = match format {
-                    Some(module) => Some(polymer_vfs::StorageCodec {
-                        name: std::path::Path::new(&module)
-                            .file_stem()
-                            .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned()),
-                        codec: Arc::new(super::codec::JsFolderCodec::spawn(
+                let codec = format
+                    .map(|module| {
+                        super::codec::JsStorageCodec::spawn(
                             crate::loading::PluginModuleLoader::new("codec", self.package.clone()),
                             &module,
-                        )?),
-                    }),
-                    None => None,
-                };
+                            context,
+                        )
+                    })
+                    .transpose()?;
                 self.plan
                     .mount_storage(target.clone(), volume, permissions, codec);
             }

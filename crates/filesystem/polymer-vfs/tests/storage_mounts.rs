@@ -59,17 +59,23 @@ fn directory_codec_routes_new_directories_and_renames_to_the_backing_tree() {
         ResourceOrigin::HostFile,
     ));
     let mut plan = FilesystemPlan::default();
-    plan.mount_directories(
+    plan.mount_storage(
         VfsPathBuf::new("/nand").unwrap(),
         resource,
         Permissions::ALL,
-        [(
-            "user/save/guest/account/game".into(),
-            "user/save/0000000000000001/0".into(),
-        )]
-        .into(),
-    )
-    .unwrap();
+        Some(polymer_vfs::StorageCodec::Directories(
+            polymer_consolestorage::DirectoryCodec {
+                context: Default::default(),
+                build: Arc::new(|_| {
+                    Ok([(
+                        "user/save/guest/account/game".into(),
+                        "user/save/0000000000000001/0".into(),
+                    )]
+                    .into())
+                }),
+            },
+        )),
+    );
     let fs = plan.seal().unwrap();
     fs.materialize().unwrap();
     let path =
