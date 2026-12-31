@@ -13,6 +13,13 @@ impl Surface {
     pub(in crate::swapchain) fn profile(
         physical: vk::PhysicalDevice,
     ) -> Result<Profile, vk::Result> {
+        Self::profile_for_usage(physical, vk::ImageUsageFlags::empty())
+    }
+
+    pub(in crate::swapchain) fn profile_for_usage(
+        physical: vk::PhysicalDevice,
+        requested: vk::ImageUsageFlags,
+    ) -> Result<Profile, vk::Result> {
         let query: vk::PFN_vkGetPhysicalDeviceImageFormatProperties2 = unsafe {
             Self::proc(physical, c"vkGetPhysicalDeviceImageFormatProperties2")
                 .or_else(|| Self::proc(physical, c"vkGetPhysicalDeviceImageFormatProperties2KHR"))
@@ -21,7 +28,8 @@ impl Surface {
         let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
             | vk::ImageUsageFlags::SAMPLED
             | vk::ImageUsageFlags::TRANSFER_SRC
-            | vk::ImageUsageFlags::TRANSFER_DST;
+            | vk::ImageUsageFlags::TRANSFER_DST
+            | (requested & vk::ImageUsageFlags::STORAGE);
         let mut formats = Vec::new();
         let mut max_extent = vk::Extent2D {
             width: u32::MAX,
