@@ -10,7 +10,7 @@ use crate::keys::{KeyDescription, KeyReader, KeyRecord};
 use crate::nand::{CanonicalNand, NandLayout};
 use crate::savegame::icons::{IconSave, SaveIcon};
 use crate::savegame::{
-    DirectorySaveLayout, DirectorySaveRepo, Package, SaveDepotId, SaveDescriptor, SaveInstall,
+    DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
 };
 use crate::structure::StructureEntry;
 use crate::{
@@ -261,10 +261,10 @@ impl DirectorySaveLayout for WiiUSaveLayout {
 
     async fn install_save(
         root: &VersionedStorage,
-        mut install: SaveInstall<'_>,
+        mut blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error> {
         let mut id = None;
-        while let Some(blob) = install.blobs.next().await {
+        while let Some(blob) = blobs.next().await {
             let target = blob.target_path.to_string_lossy().replace('\\', "/");
             root.install_verified_blob(blob.bytes, blob.blake3, &target)
                 .await?;

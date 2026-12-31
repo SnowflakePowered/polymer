@@ -1,5 +1,5 @@
 use futures::stream;
-use polymer_consolestorage::savegame::{SaveDepotId, SaveInstall};
+use polymer_consolestorage::savegame::SaveDepotId;
 use polymer_consolestorage::{ConsoleStorage, PlatformRepository, StorageKind};
 use uuid::Uuid;
 
@@ -56,7 +56,7 @@ async fn switch_import_validates_the_whole_depot_before_replacing_files() {
         blobs[1].target_path = invalid.into();
         assert!(
             target
-                .install_save(SaveInstall::new(Box::pin(stream::iter(blobs))))
+                .install_save(Box::pin(stream::iter(blobs)))
                 .await
                 .is_err()
         );
@@ -66,7 +66,7 @@ async fn switch_import_validates_the_whole_depot_before_replacing_files() {
     blobs[1].bytes.clear();
     assert!(
         target
-            .install_save(SaveInstall::new(Box::pin(stream::iter(blobs))))
+            .install_save(Box::pin(stream::iter(blobs)))
             .await
             .is_err()
     );
@@ -76,7 +76,7 @@ async fn switch_import_validates_the_whole_depot_before_replacing_files() {
         .unwrap();
     let blobs = source.export_save(&id).unwrap().blobs;
     let imported = target
-        .install_save(SaveInstall::new(Box::pin(stream::iter(blobs))))
+        .install_save(Box::pin(stream::iter(blobs)))
         .await
         .unwrap();
     assert_eq!(imported.id, id);

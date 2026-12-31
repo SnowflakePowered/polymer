@@ -167,20 +167,6 @@ where
 
 pub type SaveBlobStream<'a> = Pin<Box<dyn Stream<Item = SaveBlob> + Send + 'a>>;
 
-pub struct SaveInstall<'a> {
-    pub(crate) expected: Option<SaveDepotId>,
-    pub blobs: SaveBlobStream<'a>,
-}
-
-impl<'a> SaveInstall<'a> {
-    pub fn new(blobs: SaveBlobStream<'a>) -> Self {
-        Self {
-            expected: None,
-            blobs,
-        }
-    }
-}
-
 pub struct SaveRemoval {
     pub(crate) id: SaveDepotId,
     pub(crate) deleting: bool,
@@ -226,7 +212,7 @@ pub trait SaveGameSink: Send + Sync {
 
     fn install_save<'a>(
         &'a self,
-        install: SaveInstall<'a>,
+        blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>>;
 
     fn remove_save_files(&self, removal: &SaveRemoval) -> Result<(), Error>;

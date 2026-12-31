@@ -368,9 +368,9 @@ impl<C: MemoryCardCodec> SaveGameSink for CanonicalMemoryCard<C> {
 
     fn install_save<'a>(
         &'a self,
-        install: crate::savegame::SaveInstall<'a>,
+        blobs: crate::savegame::SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
-        C::install_save(self, install.blobs)
+        C::install_save(self, blobs)
     }
 
     fn remove_save_files(&self, removal: &crate::savegame::SaveRemoval) -> Result<(), Error> {

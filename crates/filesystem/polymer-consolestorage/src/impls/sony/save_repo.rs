@@ -9,7 +9,7 @@ use super::metadata::SonyMetadata;
 use crate::history::{AttachmentScope, SaveAttachmentKind};
 use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
-    DirectorySaveLayout, DirectorySaveRepo, Package, SaveDepotId, SaveDescriptor, SaveInstall,
+    DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
 };
 use crate::{EntryKind, Error, Storage, VersionedStorage};
 
@@ -226,9 +226,9 @@ impl<L: SaveLayout> DirectorySaveLayout for SonySave<L> {
 
     async fn install_save(
         root: &VersionedStorage,
-        install: SaveInstall<'_>,
+        blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error> {
-        let import = super::import::SaveImport::read(install.blobs, L::SAVE_ROOT).await?;
+        let import = super::import::SaveImport::read(blobs, L::SAVE_ROOT).await?;
         for (target, blob) in import.files {
             root.install_file(Box::new(std::io::Cursor::new(blob.bytes)), &target)
                 .await?;

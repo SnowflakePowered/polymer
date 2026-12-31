@@ -5,7 +5,7 @@ use super::nand::WiiNand;
 use super::{data_path, save_id_from_path};
 use crate::savegame::icons::{IconSave, SaveIcon};
 use crate::savegame::{
-    DirectorySaveLayout, DirectorySaveRepo, Package, SaveDepotId, SaveDescriptor, SaveInstall,
+    DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
 };
 use crate::{EntryKind, Error, Storage, VersionedStorage};
 
@@ -118,10 +118,10 @@ impl DirectorySaveLayout for WiiSaveLayout {
 
     async fn install_save(
         root: &VersionedStorage,
-        mut install: SaveInstall<'_>,
+        mut blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error> {
         let mut id = None;
-        while let Some(blob) = install.blobs.next().await {
+        while let Some(blob) = blobs.next().await {
             let target = blob.target_path.to_string_lossy().replace('\\', "/");
             let candidate = save_id_from_path(&target)
                 .ok_or_else(|| Error::InvalidPath(format!("`{target}` is not a Wii save path")))?;

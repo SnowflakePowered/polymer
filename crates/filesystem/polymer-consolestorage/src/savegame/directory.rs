@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::icons::SaveIcon;
 use super::{
-    Package, SaveDepot, SaveDepotId, SaveDescriptor, SaveGameSink, SaveInstall, SaveRemoval,
+    Package, SaveBlobStream, SaveDepot, SaveDepotId, SaveDescriptor, SaveGameSink, SaveRemoval,
     SaveWatcher,
 };
 use crate::storage::VolumeOverlay;
@@ -81,7 +81,7 @@ pub trait DirectorySaveLayout: Send + Sync + Sized + 'static {
 
     async fn install_save(
         root: &VersionedStorage,
-        install: SaveInstall<'_>,
+        blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error>;
 
     fn prepare_watch(root: &VersionedStorage, saves: &[SaveDepotId]) -> Result<(), Error> {
@@ -233,10 +233,10 @@ impl<L: DirectorySaveLayout> SaveGameSink for DirectorySaveRepo<L> {
 
     fn install_save<'a>(
         &'a self,
-        install: SaveInstall<'a>,
+        blobs: SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {
-            let id = L::install_save(self.root.as_ref(), install).await?;
+            let id = L::install_save(self.root.as_ref(), blobs).await?;
             L::describe_save(self.root.as_ref(), id)
         })
     }

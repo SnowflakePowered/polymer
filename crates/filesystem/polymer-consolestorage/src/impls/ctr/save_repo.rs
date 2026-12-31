@@ -13,7 +13,7 @@ use super::{
 };
 use crate::savegame::icons::SaveIcon;
 use crate::savegame::{
-    DirectorySaveLayout, DirectorySaveRepo, Package, SaveDepotId, SaveDescriptor, SaveInstall,
+    DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
 };
 use crate::{
     AttachmentScope, EntryKind, Error, SaveAttachmentKind, SaveRepo, Storage, VersionedStorage,
@@ -178,9 +178,9 @@ impl DirectorySaveLayout for CtrSaveLayout {
 
     async fn install_save(
         root: &VersionedStorage,
-        install: SaveInstall<'_>,
+        blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error> {
-        let import = super::import::SaveImport::read(install.blobs).await?;
+        let import = super::import::SaveImport::read(blobs).await?;
         for (path, bytes) in import.files {
             root.install_file(Box::new(Cursor::new(bytes)), &path)
                 .await?;

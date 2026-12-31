@@ -360,11 +360,11 @@ impl SaveGameSink for BatterySaveRepo {
 
     fn install_save<'a>(
         &'a self,
-        mut install: crate::savegame::SaveInstall<'a>,
+        mut blobs: crate::savegame::SaveBlobStream<'a>,
     ) -> BoxFuture<'a, Result<SaveDescriptor, Error>> {
         Box::pin(async move {
             let mut installed = Vec::new();
-            while let Some(blob) = install.blobs.next().await {
+            while let Some(blob) = blobs.next().await {
                 let entry = PARTS
                     .into_iter()
                     .find(|entry| blob.target_path.as_path() == std::path::Path::new(entry))

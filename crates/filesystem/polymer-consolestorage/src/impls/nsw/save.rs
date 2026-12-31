@@ -2,7 +2,7 @@ use super::{
     SwitchLayout, SwitchNand,
     index::{Attribute, Index},
 };
-use crate::savegame::{DirectorySaveLayout, Package, SaveDepotId, SaveDescriptor, SaveInstall};
+use crate::savegame::{DirectorySaveLayout, Package, SaveBlobStream, SaveDepotId, SaveDescriptor};
 use crate::{EntryKind, Error, MountableStorage, Storage, VersionedStorage};
 use async_trait::async_trait;
 use futures::StreamExt;
@@ -79,7 +79,6 @@ impl SwitchSaveLayout {
 
     fn publish(
         root: &VersionedStorage,
-        expected: Option<SaveDepotId>,
         files: &BTreeMap<String, Vec<u8>>,
     ) -> Result<SaveDepotId, Error> {
         let first = files.keys().next().ok_or(Error::UnclaimedNand)?;
@@ -97,11 +96,7 @@ impl SwitchSaveLayout {
             }
         }
         let key = key.ok_or_else(|| Error::InvalidPath(owner.path.clone()))?;
-        if expected.is_some_and(|id| id != key.logical()) {
-            return Err(Error::HistoryConflict(
-                "unexpected Switch save identity".into(),
-            ));
-        }
+        let _guard = root.versioning().guard_install(key.logical())?;
         let mut index = Index::load(root)?;
         let number = index.allocate(root, key)?;
         let destination = format!("{ROOT}/{number:016x}");
@@ -232,11 +227,11 @@ impl DirectorySaveLayout for SwitchSaveLayout {
 
     async fn install_save(
         root: &VersionedStorage,
-        mut install: SaveInstall<'_>,
+        mut blobs: SaveBlobStream<'_>,
     ) -> Result<SaveDepotId, Error> {
         let mut paths = std::collections::BTreeSet::new();
         let mut files = BTreeMap::new();
-        while let Some(blob) = install.blobs.next().await {
+        while let Some(blob) = blobs.next().await {
             let path = blob
                 .target_path
                 .to_str()
@@ -260,11 +255,6 @@ impl DirectorySaveLayout for SwitchSaveLayout {
                 ancestor = parent;
             }
         }
-        let _guard = if install.expected.is_none() {
-            Some(root.versioning().try_profile_operation()?)
-        } else {
-            None
-        };
-        Self::publish(root, install.expected, &files)
+        Self::publish(root, &files)
     }
 }
