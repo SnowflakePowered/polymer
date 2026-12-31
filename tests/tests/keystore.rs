@@ -1,3 +1,4 @@
+use polymer_consolestorage::ConsoleStorage;
 use polymer_consolestorage::keys::{KeyIdentity, KeyQuery, KeyReader, KeyRecord, KeyWriter};
 use polymer_library::keys::KeyStore;
 
@@ -48,7 +49,7 @@ async fn platform_keys_persist_atomically() {
 
 #[tokio::test]
 async fn generated_licenses_compose_with_nand_and_saves_and_keep_session_bytes() {
-    use polymer_library::{ConsoleStorage, StorageKind, StorageManager};
+    use polymer_library::{StorageKind, StorageManager};
     use std::io::Read;
     let directory = tempfile::tempdir().unwrap();
     let manager = StorageManager::new(directory.path());
@@ -284,4 +285,49 @@ fn generated_tickets_grant_high_content_indices_and_reject_missing_device_materi
             .to_string()
             .contains("personalized")
     );
+}
+
+#[tokio::test]
+async fn switch_key_import_classifies_mixed_records_before_persisting() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("backup.txt");
+    let rights = "0100ABCD000020000000000000000001";
+    let mixed = format!(
+        "# backup\nHEADER_KEY = {}\n{rights} = {}\nmaster_key_0A = {}\n",
+        "12".repeat(32),
+        "34".repeat(16),
+        "56".repeat(16)
+    );
+    std::fs::write(&path, &mixed).unwrap();
+    let (platform, records) = ConsoleStorage::read_key_file(&path).unwrap().unwrap();
+    let store = KeyStore::open(directory.path().join("keys")).await.unwrap();
+    let keys = store.for_platform(platform).unwrap();
+    keys.put(&records).await.unwrap();
+    let content = keys
+        .list(&KeyQuery {
+            namespace: Some("content".into()),
+            title_id: Some("0100ABCD00002000".into()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(content.len(), 1);
+    assert_eq!(content[0].identity.id, rights.to_ascii_lowercase());
+    for (id, bytes) in [
+        ("header_key", vec![0x12; 32]),
+        ("master_key_0a", vec![0x56; 16]),
+    ] {
+        let key = keys
+            .read(&KeyIdentity {
+                namespace: "system".into(),
+                id: id.into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(key.bytes, bytes);
+    }
+    std::fs::write(&path, format!("{mixed}master_key_zz = {}", "89".repeat(16))).unwrap();
+    assert!(ConsoleStorage::read_key_file(&path).is_err());
+    let misleading = directory.path().join("prod.keys");
+    std::fs::write(&misleading, format!("unknown = {}", "ab".repeat(16))).unwrap();
+    assert!(ConsoleStorage::read_key_file(&misleading).unwrap().is_none());
 }

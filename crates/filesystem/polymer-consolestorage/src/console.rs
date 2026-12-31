@@ -10,6 +10,7 @@ use crate::impls::dreamcast::DreamcastMemoryCard;
 use crate::impls::gamecube::GameCubeMemoryCard;
 use crate::impls::megacd::{MegaCd32xBackupRam, MegaCdBackupRam};
 use crate::impls::n64::ControllerPakCard;
+use crate::impls::nsw::SwitchNand;
 use crate::impls::ps1::PlaystationMemoryCard;
 use crate::impls::ps2::Playstation2MemoryCard;
 use crate::impls::ps3::Ps3Nand;
@@ -63,7 +64,7 @@ macro_rules! console_platforms {
     ($mode:ident $($args:expr),+) => {
         console_platforms!(
             @$mode ($($args),+)
-            nands [Ps3Nand, VitaNand, WiiUNand, WiiNand, PspMemoryStick]
+            nands [SwitchNand, Ps3Nand, VitaNand, WiiUNand, WiiNand, PspMemoryStick]
             cards [
                 DreamcastMemoryCard,
                 GameCubeMemoryCard,

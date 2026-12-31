@@ -5,6 +5,8 @@ pub mod artifacts;
 mod component;
 pub(crate) use component::ComponentStage;
 mod directory;
+mod file;
+pub use file::{FileDepot, FileTitle, PackageAddon};
 mod in_place;
 mod installation;
 mod progress;
