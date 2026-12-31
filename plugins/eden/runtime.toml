@@ -1,0 +1,104 @@
+[targets.settings]
+output = { format = "ini", path = "config.ini" }
+
+[targets.settings.Renderer]
+
+[sections.renderer]
+title = "Renderer"
+target = "settings.Renderer"
+
+[[sections.renderer.options]]
+key = "backend"
+title = "backend"
+type = "int"
+default = 1
+emit = { key = "backend" }
+
+[[sections.renderer.options]]
+key = "backendDefault"
+title = "backendDefault"
+type = "bool"
+default = false
+emit = { key = "backend\\default" }
+
+[[sections.renderer.options]]
+key = "resolution"
+title = "resolution"
+type = "int"
+default = 3
+emit = { key = "resolution_setup" }
+
+[[sections.renderer.options]]
+key = "resolutionDefault"
+title = "resolutionDefault"
+type = "bool"
+default = false
+emit = { key = "resolution_setup\\default" }
+
+[targets.settings.System]
+
+[sections.system]
+title = "System"
+target = "settings.System"
+
+[[sections.system.options]]
+key = "docked"
+title = "docked"
+type = "int"
+default = 1
+emit = { key = "use_docked_mode" }
+
+[[sections.system.options]]
+key = "dockedDefault"
+title = "dockedDefault"
+type = "bool"
+default = false
+emit = { key = "use_docked_mode\\default" }
+
+[targets.settings.UI]
+
+[sections.ui]
+title = "UI"
+target = "settings.UI"
+
+[[sections.ui.options]]
+key = "firstStart"
+title = "firstStart"
+type = "bool"
+default = false
+emit = { key = "firstStart" }
+
+[[sections.ui.options]]
+key = "firstStartDefault"
+title = "firstStartDefault"
+type = "bool"
+default = false
+emit = { key = "firstStart\\default" }
+
+[[sections.ui.options]]
+key = "updates"
+title = "updates"
+type = "bool"
+default = false
+emit = { key = "check_for_updates" }
+
+[[sections.ui.options]]
+key = "updatesDefault"
+title = "updatesDefault"
+type = "bool"
+default = false
+emit = { key = "check_for_updates\\default" }
+
+[[sections.ui.options]]
+key = "count"
+title = "count"
+type = "int"
+default = 0
+emit = { key = "Paths\\external_content_dirs\\size" }
+
+[[sections.ui.options]]
+key = "directory"
+title = "directory"
+type = "string"
+default = ""
+emit = { key = "Paths\\external_content_dirs\\1\\path" }

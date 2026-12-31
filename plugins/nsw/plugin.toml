@@ -1,0 +1,21 @@
+[plugin]
+id = "nsw"
+version = "0.0.1"
+class = "platform"
+api = "^0.1"
+main = "nsw.ts"
+
+[plugin.meta]
+name = "Nintendo Switch"
+author = "SnowflakePowered"
+description = "Nintendo Switch system firmware from THZoria/NX_Firmware."
+
+[plugin.permissions.net]
+allowed-hosts = ["api.github.com","github.com","release-assets.githubusercontent.com"]
+
+[[plugin.caches]]
+key = "firmware"
+label = "Nintendo Switch Firmware"
+
+[platform]
+platforms = ["NINTENDO_NSW"]

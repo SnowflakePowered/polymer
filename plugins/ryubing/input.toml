@@ -1,0 +1,15 @@
+[targets.settings]
+output = { format = "ini", path = "arguments.ini" }
+
+[input]
+driver = "sdl3"
+device = "{guid}"
+
+[input.mapping]
+
+[input.layouts.SWITCH_PRO_CONTROLLER]
+
+[platforms.NINTENDO_NSW.ports.controller.0]
+target = "settings"
+layouts = ["SWITCH_PRO_CONTROLLER"]
+emit.SWITCH_PRO_CONTROLLER = [{ key = "input-id-1", value = "{device}" }]

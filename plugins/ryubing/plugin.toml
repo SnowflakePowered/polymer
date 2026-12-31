@@ -1,0 +1,29 @@
+[plugin]
+id = "ryubing"
+version = "0.0.1"
+class = "emulator"
+targets = ["win-x64"]
+api = "^0.1"
+main = "ryubing.ts"
+
+[plugin.meta]
+name = "Ryubing"
+author = "SnowflakePowered"
+description = "Nintendo Switch emulation with Ryubing."
+
+[plugin.permissions.net]
+allowed-hosts = ["emulator-index.polymer.gg","git.ryujinx.app","jsr.io"]
+
+[[plugin.caches]]
+key = "runtime"
+label = "Ryubing Runtime"
+
+[[plugin.caches]]
+key = "logs"
+label = "Emulator Logs"
+
+[emulator]
+platforms = ["NINTENDO_NSW"]
+
+[emulator.configuration]
+definitions = ["runtime.toml", "input.toml"]
