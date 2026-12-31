@@ -165,3 +165,47 @@ async fn a_source_adopts_a_manual_import_spelled_in_another_case() {
         .unwrap();
     assert_eq!(catalog.games().await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn addon_only_replacement_retires_source_games_and_preserves_manual_imports() {
+    use polymer_consolestorage::installable::{DepotType, FileTitle, PackageAddon};
+    let directory = tempfile::tempdir().unwrap();
+    let catalog = GameCatalog::open(
+        &directory.path().join("library.db"),
+        Arc::new(InMemory::new()),
+    )
+    .await
+    .unwrap();
+    let games = directory.path().join("games");
+    catalog.add_source(&games).await.unwrap();
+    let patch = FileTitle {
+        digest: blake3::hash(b"patch").to_hex().to_string(),
+        addons: vec![PackageAddon {
+            id: "update".into(),
+            title: "game".into(),
+            kind: DepotType::AppUpdate,
+            version: 1,
+            member: None,
+        }],
+        ..Default::default()
+    };
+    for (name, origin) in [
+        ("scan.nsp", ImportOrigin::Source),
+        ("manual.nsp", ImportOrigin::Manual),
+    ] {
+        let host = games.join(name);
+        import(&catalog, &host, origin).await.unwrap();
+        catalog
+            .replace_package_addons(
+                &host,
+                "NINTENDO_NSW",
+                "changed",
+                &patch,
+                ImportOrigin::Source,
+            )
+            .await
+            .unwrap();
+        assert!(catalog.stamped(&host, "changed").await.unwrap());
+    }
+    assert_eq!(paths(&catalog).await, ["manual.nsp"]);
+}

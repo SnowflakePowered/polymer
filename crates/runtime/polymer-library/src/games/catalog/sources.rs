@@ -29,6 +29,29 @@ pub struct MountedTitleRow {
 const UNDER: &str = "(?1 = root_key OR (length(?1) > length(root_key) AND substr(?1, 1, length(root_key) + 1) = root_key || '/'))";
 
 impl LibrarySource {
+    /// Size and modification time of `files`, which change whenever the unit
+    /// they identify is replaced.
+    pub fn stamp(files: impl IntoIterator<Item = PathBuf>) -> String {
+        files
+            .into_iter()
+            .map(|file| match std::fs::metadata(&file) {
+                Ok(metadata) => format!(
+                    "{}:{}",
+                    metadata.len(),
+                    metadata
+                        .modified()
+                        .ok()
+                        .and_then(|modified| modified
+                            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+                            .ok())
+                        .map_or(0, |modified| modified.as_nanos())
+                ),
+                Err(_) => "-".to_owned(),
+            })
+            .collect::<Vec<_>>()
+            .join(";")
+    }
+
     /// The comparable form of a host path: absolute, `/`-separated, without a
     /// trailing separator, and case-folded where the host filesystem is.
     pub fn key(path: &Path) -> String {
@@ -162,6 +185,12 @@ impl GameCatalog {
                 [Value::from(key.clone())],
             )
             .await?;
+        transaction
+            .execute(
+                &format!("DELETE FROM package_addons WHERE manual = 0 AND {uncovered}"),
+                [Value::from(key.clone())],
+            )
+            .await?;
         let roots = Self::delete_launchables(
             &transaction,
             &format!("manual = 0 AND {uncovered}"),
@@ -198,7 +227,7 @@ impl GameCatalog {
         drop(rows);
         let mut rows = connection
             .query(
-                &format!("SELECT host FROM mounted_titles WHERE {under}"),
+                &format!("SELECT host FROM mounted_titles WHERE {under} UNION SELECT host FROM package_addons WHERE manual = 0 AND {under}"),
                 [key],
             )
             .await?;
@@ -222,6 +251,12 @@ impl GameCatalog {
                 [Value::from(key.clone())],
             )
             .await?;
+        transaction
+            .execute(
+                "DELETE FROM package_addons WHERE manual = 0 AND host_key = ?1",
+                [Value::from(key.clone())],
+            )
+            .await?;
         let roots = Self::delete_launchables(
             &transaction,
             "manual = 0 AND host_key = ?1",
@@ -240,7 +275,7 @@ impl GameCatalog {
         let connection = self.connection().await?;
         let mut rows = connection
             .query(
-                "SELECT 1 FROM launchables WHERE host_key = ?1 AND host_stamp = ?2",
+                "SELECT 1 FROM launchables WHERE host_key = ?1 AND host_stamp = ?2 UNION ALL SELECT 1 FROM package_addons WHERE host_key = ?1 AND host_stamp = ?2",
                 vec![
                     Value::from(LibrarySource::key(host)),
                     Value::from(stamp.to_owned()),
@@ -351,7 +386,7 @@ impl GameCatalog {
     }
 
     /// Deletes matching launchables, returning the games they belonged to.
-    async fn delete_launchables(
+    pub(super) async fn delete_launchables(
         transaction: &Transaction<'_>,
         condition: &str,
         parameters: Vec<Value>,

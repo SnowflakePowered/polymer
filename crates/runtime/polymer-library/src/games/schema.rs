@@ -49,6 +49,21 @@ CREATE TABLE IF NOT EXISTS mounted_titles (
     UNIQUE (platform, install_path)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS mounted_titles_title ON mounted_titles(platform, title);
+CREATE TABLE IF NOT EXISTS package_addons (
+    host_key TEXT NOT NULL,
+    host TEXT NOT NULL,
+    host_stamp TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    title TEXT NOT NULL,
+    addon_id TEXT NOT NULL,
+    member TEXT,
+    kind TEXT NOT NULL CHECK (kind IN ('appupdate', 'appcontent')),
+    version INTEGER NOT NULL CHECK(version BETWEEN 0 AND 4294967295),
+    digest TEXT NOT NULL CHECK(length(digest) = 64),
+    manual INTEGER NOT NULL CHECK(manual IN (0, 1)),
+    PRIMARY KEY(host_key, platform, addon_id, version)
+) STRICT;
+CREATE INDEX IF NOT EXISTS package_addons_title ON package_addons(platform, title);
 CREATE TABLE IF NOT EXISTS media_objects (
     blake3 BLOB PRIMARY KEY NOT NULL CHECK (length(blake3) = 32),
     object_key TEXT NOT NULL UNIQUE CHECK (length(object_key) > 0),

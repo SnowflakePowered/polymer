@@ -18,7 +18,7 @@ pub use games::{
     CuePart, CueTemplate, DiscSets, Game, GameCatalog, GameCatalogError, GamePage, GameQuery,
     GameSort, IdentifiedLaunchable, ImportOrigin, InstalledArtifact, InstalledLocation, Launchable,
     LaunchableUri, LibrarySource, MediaData, MediaPreview, MediaResource, Metadata, MetadataData,
-    MetadataInput, MetadataInputData, MetadataValue, MigrationEntry, MountedTitle, MountedTitleRow,
+    MetadataInput, MetadataInputData, MetadataValue, MigrationEntry, MountedTitle, MountedTitleRow, AddonSource, PackageAddon,
     PLAY_COUNT, PLAY_LAST, PLAY_TIME, PackageFile, PackageManifest, PlayEvent, ResolvedLaunchable,
     RetroAchievementsGame,
 };
