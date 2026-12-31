@@ -30,6 +30,7 @@ pub(crate) trait MemoryCardCodec: Send + Sync + Sized + 'static {
     type Fingerprint: Eq + Send + 'static;
 
     const PLATFORM: &'static str;
+    const DEFAULT_DEVICE: &'static str;
 
     const RAW_RECONCILE_NAME: &'static str;
 
@@ -117,6 +118,7 @@ impl<C> Clone for CanonicalMemoryCard<C> {
 #[allow(private_bounds)]
 impl<C: MemoryCardCodec> CanonicalMemoryCard<C> {
     pub const PLATFORM: &'static str = C::PLATFORM;
+    pub(crate) const DEFAULT_DEVICE: &'static str = C::DEFAULT_DEVICE;
 
     pub async fn new_empty(
         storage: VersionedStorage,

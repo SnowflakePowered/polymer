@@ -150,6 +150,7 @@ impl MemoryCardCodec for Playstation {
     type Fingerprint = Vec<(String, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = "SONY_PSX";
+    const DEFAULT_DEVICE: &'static str = "card1";
 
     const RAW_RECONCILE_NAME: &'static str = "ps1-memory-card";
 

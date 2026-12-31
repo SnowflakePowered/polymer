@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -52,6 +53,7 @@ impl NandLayout for VitaLayout {
     type SaveLayout = SonySave<VitaSaveLayout>;
 
     const PLATFORM: &'static str = "SONY_PSV";
+    const DEFAULT_DEVICE: &'static str = "emmc";
     const NAME: &'static str = "Vita";
     const STRUCTURE: &'static [StructureEntry<'static>] = structure![
         "os0/",
@@ -86,6 +88,10 @@ impl NandLayout for VitaLayout {
         super::depots::VitaPkgDepot,
         super::depots::VitaDirectoryDepot
     );
+
+    fn read_key_file(path: &Path) -> Result<Option<Vec<KeyRecord>>, Error> {
+        Ok(super::VitaRif::read(path).map(|record| vec![record]))
+    }
 
     fn permissions(path: &str) -> Permissions {
         PERMISSIONS.get(path)

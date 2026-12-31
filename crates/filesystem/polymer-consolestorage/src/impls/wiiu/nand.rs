@@ -80,6 +80,7 @@ impl NandLayout for WiiULayout {
     type SaveLayout = WiiUSaveLayout;
 
     const PLATFORM: &'static str = "NINTENDO_WIIU";
+    const DEFAULT_DEVICE: &'static str = "mlc";
     const NAME: &'static str = "Wii U";
     const STRUCTURE: &'static [StructureEntry<'static>] = structure![
         "sys/",

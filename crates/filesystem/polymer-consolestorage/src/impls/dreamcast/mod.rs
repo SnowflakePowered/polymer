@@ -197,6 +197,7 @@ impl MemoryCardCodec for Dreamcast {
     type Fingerprint = Vec<([u8; 12], [Option<(u64, Timestamp)>; 2])>;
 
     const PLATFORM: &'static str = "SEGA_DC";
+    const DEFAULT_DEVICE: &'static str = "vmu";
 
     const RAW_RECONCILE_NAME: &'static str = "dreamcast-vmu";
 

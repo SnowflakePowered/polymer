@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -49,6 +50,7 @@ impl NandLayout for Ps3Layout {
     type SaveLayout = SonySave<Ps3SaveLayout>;
 
     const PLATFORM: &'static str = "SONY_PS3";
+    const DEFAULT_DEVICE: &'static str = "hdd";
     const NAME: &'static str = "PlayStation 3";
     const STRUCTURE: &'static [StructureEntry<'static>] = structure![
         "dev_flash/",
@@ -66,6 +68,17 @@ impl NandLayout for Ps3Layout {
     ];
 
     crate::nand::nand_depots!(super::depots::Ps3PupDepot, super::depots::Ps3PkgDepot);
+
+    fn read_key_file(path: &Path) -> Result<Option<Vec<KeyRecord>>, Error> {
+        if path.is_file()
+            && path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("rap"))
+        {
+            return Ok(Some(vec![super::rap::Rap::read(path)?]));
+        }
+        Ok(None)
+    }
 
     fn permissions(path: &str) -> Permissions {
         LAYOUT.get(path)

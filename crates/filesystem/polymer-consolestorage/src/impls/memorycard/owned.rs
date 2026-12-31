@@ -158,6 +158,7 @@ impl<F: BackupFormat> MemoryCardCodec for OwnedBackup<F> {
     type Fingerprint = Vec<(u64, Option<(u64, Timestamp)>)>;
 
     const PLATFORM: &'static str = F::PLATFORM;
+    const DEFAULT_DEVICE: &'static str = "backup";
 
     const RAW_RECONCILE_NAME: &'static str = F::RAW_RECONCILE_NAME;
 

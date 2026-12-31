@@ -17,6 +17,7 @@ impl NandLayout for PspLayout {
     type SaveLayout = SonySave<PspSaveLayout>;
 
     const PLATFORM: &'static str = "SONY_PSP";
+    const DEFAULT_DEVICE: &'static str = "ms0";
     const NAME: &'static str = "PSP";
     const STRUCTURE: &'static [StructureEntry<'static>] =
         structure!["PSP/", "PSP/GAME/", "PSP/SAVEDATA/"];

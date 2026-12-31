@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::{NandCompletion, VirtualNand};
 use crate::installable::Installation;
-use crate::keys::KeyReader;
+use crate::keys::{KeyReader, KeyRecord};
 use crate::savegame::{DirectorySaveLayout, DirectorySaveRepo, Package};
 use crate::structure::{StructureEntry, ensure_structure, require_structure};
 use crate::{
@@ -19,12 +19,17 @@ pub trait NandLayout: Send + Sync + Sized + 'static {
     type SaveLayout: DirectorySaveLayout;
 
     const PLATFORM: &'static str;
+    const DEFAULT_DEVICE: &'static str;
     const NAME: &'static str;
     const STRUCTURE: &'static [StructureEntry<'static>];
     const SCRATCH_DIRS: &'static [&'static str] = &[];
 
     fn supports(platform: &str) -> bool {
         platform == Self::PLATFORM
+    }
+
+    fn read_key_file(_path: &Path) -> Result<Option<Vec<KeyRecord>>, Error> {
+        Ok(None)
     }
 
     fn permissions(path: &str) -> Permissions;
@@ -57,6 +62,10 @@ pub trait NandLayout: Send + Sync + Sized + 'static {
         Ok(None)
     }
 
+    fn project(storage: Arc<dyn MountableStorage>) -> Result<Arc<dyn MountableStorage>, Error> {
+        Ok(storage)
+    }
+
     fn prepare_compose(storage: &dyn Storage, saves: Option<&dyn SaveRepo>) -> Result<(), Error> {
         let _ = (storage, saves);
         Ok(())
@@ -71,10 +80,15 @@ pub struct CanonicalNand<L> {
 
 impl<L: NandLayout> CanonicalNand<L> {
     pub const PLATFORM: &'static str = L::PLATFORM;
+    pub(crate) const DEFAULT_DEVICE: &'static str = L::DEFAULT_DEVICE;
     pub(crate) const STRUCTURE: &'static [StructureEntry<'static>] = L::STRUCTURE;
 
     pub fn supports(platform: &str) -> bool {
         L::supports(platform)
+    }
+
+    pub(crate) fn read_key_file(path: &Path) -> Result<Option<Vec<KeyRecord>>, Error> {
+        L::read_key_file(path)
     }
 
     pub async fn create<St: VolumeStorage + 'static>(
@@ -159,7 +173,7 @@ impl<L: NandLayout> VirtualNand for CanonicalNand<L> {
         <dyn SaveRepo>::require::<DirectorySaveRepo<L::SaveLayout>>(saves.as_ref(), L::NAME)?;
         let keys = L::compose_keys(&self.storage, keys).await?;
         L::prepare_compose(&*self.storage, saves.as_deref())?;
-        self.compose_standard(keys, saves, L::SCRATCH_DIRS)
+        L::project(self.compose_standard(keys, saves, L::SCRATCH_DIRS)?)
     }
 
     fn platform(&self) -> &str {

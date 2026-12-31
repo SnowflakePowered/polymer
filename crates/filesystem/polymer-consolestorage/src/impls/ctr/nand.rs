@@ -47,6 +47,7 @@ impl NandLayout for CtrLayout {
     type SaveLayout = CtrSaveLayout;
 
     const PLATFORM: &'static str = "NINTENDO_3DS";
+    const DEFAULT_DEVICE: &'static str = "ctrnand";
     const NAME: &'static str = "3DS";
     const STRUCTURE: &'static [StructureEntry<'static>] = structure![
         "nand/00000000000000000000000000000000/title/",
