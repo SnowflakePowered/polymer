@@ -108,6 +108,7 @@ export function createConsoleStorage(library) {
     get id() { return storageData.get(this).id; }
     get platform() { return storageData.get(this).platform; }
     get label() { return storageData.get(this).label; }
+    get defaultDevice() { return storageData.get(this).default_device; }
     get batteryProfile() { return storageData.get(this).battery_profile; }
     get created() { return new Date(storageData.get(this).created); }
     get path() { return storageData.get(this).path; }
