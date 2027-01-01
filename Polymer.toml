@@ -1241,6 +1241,7 @@ class = "theme"
 path = "plugins/theme/silk"
 name = "Silk"
 description = "A Cocoon-inspired library and in-game overlay with downloadable and local Cocoon Shell themes."
+icon = "plugins/theme/silk/asset/icon.png"
 authors = ["SnowflakePowered"]
 maintainers = ["chyyran"]
 
