@@ -10,6 +10,7 @@ resources = true
 name = "Silk"
 author = "chyyran"
 description = "A Cocoon-inspired library and in-game overlay with downloadable and local Cocoon Shell themes."
+icon = "asset/icon.png"
 
 [[plugin.caches]]
 key = "downloads"
