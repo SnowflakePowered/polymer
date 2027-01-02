@@ -12,7 +12,7 @@ pub mod savegame;
 mod savegroups;
 mod storage;
 
-pub use console::{ConsoleStorage, StorageKind};
+pub use console::{ConsoleStorage, PreparedCard, StorageKind};
 pub use error::Error;
 pub use history::{
     AttachmentInfo, AttachmentScope, DeletedSaveInfo, Save, SaveAttachmentKind, SaveCommit,

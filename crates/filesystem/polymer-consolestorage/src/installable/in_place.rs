@@ -7,20 +7,18 @@ use crate::impls::ps3::depots::Ps3GameDirectory;
 use crate::impls::vita::VitaDirectoryDepot;
 use crate::impls::wiiu::depots::WiiUMetaXmlDepot;
 use crate::installable::artifacts::ArtifactEntrypoint;
-use crate::installable::{DepotType, EmbeddedKeys};
+use crate::installable::{Depot, DepotType, EmbeddedKeys};
 use crate::keys::KeyRecord;
 
 /// A title directory that runs from where it is, mounted read-only at its
 /// install path instead of being installed.
-pub trait InPlaceDepot: EmbeddedKeys + Sized {
+pub trait InPlaceDepot: Depot<Context = ()> + EmbeddedKeys {
     const PLATFORM: &'static str;
     /// Files that make a directory this depot, relative to its root.
     const MARKERS: &'static [&'static str];
     /// Whether managed updates can install beside it. PS3 updates replace the
     /// game directory itself, so an in-place PS3 game carries its own.
     const MANAGED_UPDATES: bool = true;
-
-    fn locate(path: &Path) -> Result<Self, Error>;
 
     /// The base title whose components live at `install_path`.
     fn title_at(install_path: &str) -> Option<String>;
@@ -58,7 +56,7 @@ macro_rules! in_place_depots {
         pub fn locate(path: &Path) -> Result<Self, Error> {
             let mut errors = Vec::new();
             $(
-                match <$depot>::locate(path) {
+                match <$depot>::open(path, ()) {
                     Ok(depot) => return Self::from_depot(depot),
                     Err(error) => errors.push(error.to_string()),
                 }

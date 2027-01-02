@@ -1,4 +1,5 @@
 pub(in crate::impls::ctr) mod content;
+mod executable;
 mod install;
 mod metadata;
 pub(in crate::impls::ctr) mod ncch;
@@ -7,7 +8,8 @@ use crate::impls::ctr::{CtrNand, layout::Layout};
 use crate::{
     Error,
     installable::{
-        Depot, DepotType, EmbeddedKeys, IconHint, InstallContext, InstallPreview, Installable,
+        Depot, DepotType, EmbeddedKeys, IconHint, InstallContext, InstallDepot, InstallPreview,
+        Installable,
     },
     nand::VirtualNand,
 };
@@ -97,7 +99,9 @@ impl EmbeddedKeys for CiaDepot {
 }
 
 impl Depot for CiaDepot {
-    fn open(path: &Path) -> Result<Self, Error> {
+    type Context = ();
+
+    fn open(path: &Path, _: ()) -> Result<Self, Error> {
         let archive = CiaArchive::open(path).map_err(|e| Error::malformed("CIA", e.to_string()))?;
         let id = archive.title_id();
         if id >> 48 != 4 || archive.items().is_empty() {
@@ -126,7 +130,9 @@ impl Depot for CiaDepot {
             kind,
         })
     }
+}
 
+impl InstallDepot for CiaDepot {
     fn satisfies<N: VirtualNand + ?Sized>(&self, nand: &N) -> Result<(), Error> {
         if !(CtrNand::supports(nand.platform()) && nand.root().read_dir("nand/dbs", false).is_ok())
         {

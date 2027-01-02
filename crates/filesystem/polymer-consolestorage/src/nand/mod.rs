@@ -37,6 +37,13 @@ pub enum NandCompletion {
     Verified,
 }
 
+#[derive(Clone, Debug)]
+pub struct ModLayer {
+    pub lease: Arc<tempfile::TempDir>,
+    pub mount: TitleMount,
+    pub hidden: std::collections::BTreeSet<String>,
+}
+
 #[async_trait]
 pub trait VirtualNand: Send + Sync {
     /// Lay out an empty NAND on `storage`. The label is optional and can be
@@ -81,6 +88,17 @@ pub trait VirtualNand: Send + Sync {
         &self,
         saves: Option<Arc<dyn SaveRepo>>,
         keys: Arc<dyn KeyReader>,
+    ) -> Result<Arc<dyn MountableStorage>, Error> {
+        self.compose_layers(saves, keys, Vec::new(), Vec::new())
+            .await
+    }
+
+    async fn compose_layers(
+        &self,
+        saves: Option<Arc<dyn SaveRepo>>,
+        keys: Arc<dyn KeyReader>,
+        mounts: Vec<TitleMount>,
+        mods: Vec<ModLayer>,
     ) -> Result<Arc<dyn MountableStorage>, Error>;
 
     /// Layer optional `keys`, the save repository and a scratch overlay of this
@@ -90,6 +108,8 @@ pub trait VirtualNand: Send + Sync {
         keys: Option<Arc<dyn MountableStorage>>,
         saves: Option<Arc<dyn SaveRepo>>,
         scratch_directories: &[&str],
+        mounts: Vec<TitleMount>,
+        mods: Vec<ModLayer>,
     ) -> Result<Arc<dyn MountableStorage>, Error> {
         let mut layers = Vec::new();
         if let Some(keys) = keys {
@@ -98,7 +118,30 @@ pub trait VirtualNand: Send + Sync {
         if let Some(saves) = saves {
             layers.push(ComposedLayer::saves("saves", saves));
         }
-        let scratch = ScratchStorage::new(self.root());
+        let root = self.root();
+        for (n, layer) in mods.into_iter().enumerate().rev() {
+            let prefix = &layer.mount.install_path;
+            if prefix.is_empty()
+                || prefix.split('/').any(|p| matches!(p, "" | "." | ".."))
+                || self.permissions(prefix).contains(Permissions::WRITE)
+            {
+                return Err(Error::Unsupported(format!("invalid mod layer at {prefix}")));
+            }
+            let storage = ExternalTitleStorage::overlay(layer, &*root as &dyn Storage);
+            layers.push(ComposedLayer::volatile(
+                &format!("mod-{n}"),
+                Arc::new(storage),
+            ));
+        }
+        let mounts = mounts
+            .into_iter()
+            .filter(|m| !root.exists(&m.install_path))
+            .collect::<Vec<_>>();
+        if !mounts.is_empty() {
+            let external = ExternalTitleStorage::new(mounts, &*root as &dyn Storage);
+            layers.push(ComposedLayer::volatile("external", Arc::new(external)));
+        }
+        let scratch = ScratchStorage::new(root);
         for path in scratch_directories {
             scratch.create_dir_all(path)?;
         }
@@ -115,25 +158,7 @@ pub trait VirtualNand: Send + Sync {
         keys: Arc<dyn KeyReader>,
         mounts: Vec<TitleMount>,
     ) -> Result<Arc<dyn MountableStorage>, Error> {
-        let composed = self.compose(saves, keys).await?;
-        let root = self.root();
-        let mounts: Vec<_> = mounts
-            .into_iter()
-            .filter(|mount| !root.exists(&mount.install_path))
-            .collect();
-        if mounts.is_empty() {
-            return Ok(composed);
-        }
-        Ok(Arc::new(ComposedStorage::with_layers(vec![
-            ComposedLayer::volatile(
-                "external",
-                Arc::new(ExternalTitleStorage::new(
-                    mounts,
-                    &*root as &dyn crate::Storage,
-                )),
-            ),
-            ComposedLayer::volatile("nand", composed),
-        ])?))
+        self.compose_layers(saves, keys, mounts, Vec::new()).await
     }
 
     /// The consolespec platform ID this NAND was created for.
@@ -232,7 +257,7 @@ macro_rules! nand_depots {
             use crate::installable::Depot;
             let mut errors = Vec::new();
             $(
-                match <$depot>::open(path) {
+                match <$depot>::open(path, ()) {
                     Ok(depot) => {
                         return crate::installable::Installation::new(depot, path, nand, keys);
                     }

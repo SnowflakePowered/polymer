@@ -15,6 +15,7 @@ pub use id::SaveDepotId;
 pub mod directory;
 pub mod icons;
 pub mod id;
+pub mod sdcard;
 
 pub struct SaveDescriptor {
     pub id: SaveDepotId,

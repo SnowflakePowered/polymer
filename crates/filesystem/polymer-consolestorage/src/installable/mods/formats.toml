@@ -1,0 +1,81 @@
+[[formats]]
+id = "wii.sd"
+version = 1
+platforms = ["NINTENDO_WII"]
+stack = "merge"
+handler = "sdcard"
+device = "sd"
+entrypointGroup = "wii.boot"
+roots = [
+    { directory = "apps", requireEntrypoint = true },
+    { name = "sd", ancestor = "wii", depth = 3, orHint = true },
+]
+
+[[formats]]
+id = "wii.riivolution"
+version = 1
+platforms = ["NINTENDO_WII"]
+stack = "native"
+requiresVariant = true
+handler = "riivolution"
+group = "wii.boot"
+roots = [{ directory = "riivolution" }]
+
+[[formats]]
+id = "wiiu.sdcafiine"
+version = 1
+platforms = ["NINTENDO_WIIU"]
+stack = "merge"
+handler = "wiiu"
+requireTitle = true
+roots = [{ directory = "content", ancestor = "sdcafiine", depth = 3 }]
+include = '^(content|aoc)/'
+
+[[formats]]
+id = "ps3.usrdir"
+version = 1
+platforms = ["SONY_PS3"]
+stack = "merge"
+handler = "usrdir"
+roots = [{ directory = "USRDIR", absent = "PARAM.SFO" }]
+include = '^USRDIR/'
+
+[[formats]]
+id = "3ds.layeredfs"
+version = 1
+platforms = ["NINTENDO_3DS", "NINTENDO_N3DS"]
+stack = "merge"
+handler = "ctr"
+binds = "romfs"
+roots = [
+    { directory = "romfs", ancestor = "luma", depth = 5 },
+    { file = "exheader.bin" },
+    { directory = "romfs_ext" },
+    { file = "exefs/code.bin" },
+    { file = "code.ips", ancestor = "luma", depth = 5, orHint = true },
+    { file = "exefs/icon.bin", ancestor = "luma", depth = 5, orHint = true },
+    { file = "exefs/banner.bnr", ancestor = "luma", depth = 5, orHint = true },
+    { file = "exefs/logo.bcma.lz", ancestor = "luma", depth = 5, orHint = true },
+]
+include = '^romfs/|^(exheader\.bin|code\.ips|exefs/(code\.bin|icon\.bin|banner\.bnr|logo\.bcma\.lz)|romfs_ext/[^/]+\.stub)$'
+
+[[formats]]
+id = "nsw.layeredfs"
+version = 1
+platforms = ["NINTENDO_NSW"]
+stack = "merge"
+handler = "switch"
+binds = "romfs"
+roots = [{ directory = "romfs", ancestor = "atmosphere", depth = 5 }]
+include = '^romfs/'
+exclude = '\.stub$'
+
+[[formats]]
+id = "romfs"
+version = 1
+platforms = []
+handler = "files"
+stack = "merge"
+roots = [{ directory = "romfs" }]
+include = '^romfs/'
+exclude = '\.stub$'

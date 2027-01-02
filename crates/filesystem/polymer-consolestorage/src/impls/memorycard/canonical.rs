@@ -311,7 +311,18 @@ impl<C: MemoryCardCodec> SaveRepo for CanonicalMemoryCard<C> {
 }
 
 impl<C: MemoryCardCodec> MemoryCard for CanonicalMemoryCard<C> {
-    const RAW_RECONCILE_NAME: &'static str = C::RAW_RECONCILE_NAME;
+    fn raw_view(&self, primary: &[SaveDepotId]) -> Result<MemoryCardView, Error> {
+        let image = self.raw_image(primary)?;
+        let storage =
+            crate::impls::memorycard::MemoryCardStorage::new(self.clone(), primary, image)?;
+        MemoryCardView::new(
+            Arc::new(crate::ReconcileStorage::new(
+                storage,
+                C::RAW_RECONCILE_NAME,
+            )?),
+            "",
+        )
+    }
 
     fn storage(&self) -> &dyn Storage {
         self.storage.as_ref()

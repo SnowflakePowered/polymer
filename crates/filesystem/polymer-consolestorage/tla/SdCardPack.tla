@@ -1,100 +1,62 @@
 --------------------------- MODULE SdCardPack ---------------------------
-EXTENDS Naturals
+EXTENDS Integers
 CONSTANT Bug
+Paths == {"asset", "save"}
+Missing == 0
+Deleted == -1
+VARIABLES lower, upper, before, final, next, todo, phase, crashed
+vars == <<lower, upper, before, final, next, todo, phase, crashed>>
 
-Paths == {"kept", "dropped", "new", "save"}
-Empty == [p \in Paths |-> 0]
-VARIABLES op, before, work, tip, catalog, checkpoint, phase, todo, mounted, crashed, commits
-vars == <<op, before, work, tip, catalog, checkpoint, phase, todo, mounted, crashed, commits>>
-Pending == phase \notin {"idle", "done", "rolledBack"}
-Old == IF op \in {"update", "unbind"} THEN {"kept", "dropped"} ELSE {}
-New == IF op = "unbind" THEN {} ELSE {"kept", "new"}
-Value(p) ==
-  CASE p \in New -> 2
-    [] p \in Old /\ (before[p] = 1 \/ Bug = "DeleteEdit") -> 0
-    [] OTHER -> before[p]
+View(base, edits) == [p \in Paths |->
+    IF edits[p] = Deleted THEN Missing
+    ELSE IF edits[p] # Missing THEN edits[p] ELSE base[p]]
 
 Init ==
-  /\ op \in {"create", "bind", "unbind", "update"}
-  /\ before \in [Paths -> {0,1,3}]
-  /\ (op = "create" => before = Empty)
-  /\ work = before /\ tip = 0 /\ catalog = 0 /\ checkpoint = {}
-  /\ phase = "idle" /\ todo = {} /\ mounted = FALSE /\ crashed = FALSE /\ commits = 0
+    /\ lower \in [Paths -> {Missing,1}]
+    /\ upper \in [Paths -> {Missing,Deleted,3}]
+    /\ before = upper
+    /\ final \in [Paths -> {Missing,1,4}]
+    /\ next \in [Paths -> {Missing,1,2}]
+    /\ phase = "mounted" /\ todo = {} /\ crashed = FALSE
 
-Mount ==
-  /\ ~mounted /\ (~Pending \/ (Bug = "RecoverMount" /\ phase = "recover"))
-  /\ mounted' = TRUE
-  /\ UNCHANGED <<phase, work, tip, catalog, checkpoint, todo, crashed, commits>>
+Delta(p) ==
+    CASE final[p] = View(lower,before)[p] -> before[p]
+      [] final[p] = Missing /\ lower[p] # Missing -> Deleted
+      [] OTHER -> final[p]
 
-Unmount ==
-  /\ mounted /\ mounted' = FALSE
-  /\ UNCHANGED <<phase, work, tip, catalog, checkpoint, todo, crashed, commits>>
+Close ==
+    /\ phase = "mounted"
+    /\ phase' = "replay" /\ todo' = Paths
+    /\ UNCHANGED <<lower, upper, before, final, next, crashed>>
 
-Begin ==
-  /\ phase = "idle" /\ (~mounted \/ Bug = "Mounted")
-  /\ phase' = "prepare"
-  /\ UNCHANGED <<work, tip, catalog, checkpoint, todo, mounted, crashed, commits>>
-
-Prepare ==
-  /\ phase = "prepare"
-  /\ checkpoint' = IF Bug = "SkipCheckpoint" THEN {} ELSE checkpoint \cup {work}
-  /\ todo' = Old \cup New /\ phase' = "apply"
-  /\ UNCHANGED <<work, tip, catalog, mounted, crashed, commits>>
-
-Copy(p) ==
-  /\ phase = "apply" /\ p \in todo
-  /\ work' = [work EXCEPT ![p] = Value(p)]
-  /\ todo' = todo \ {p}
-  /\ UNCHANGED <<phase, tip, catalog, checkpoint, mounted, crashed, commits>>
-
-Commit ==
-  /\ phase = "apply" /\ todo = {}
-  /\ IF Bug = "EarlyPublish"
-     THEN /\ catalog' = 1 /\ phase' = "finish" /\ UNCHANGED <<tip, commits>>
-     ELSE /\ tip' = 1 /\ commits' = commits + 1 /\ phase' = "publish" /\ UNCHANGED catalog
-  /\ UNCHANGED <<work, checkpoint, todo, mounted, crashed>>
-
-Publish ==
-  /\ phase = "publish" /\ catalog' = 1 /\ phase' = "finish"
-  /\ UNCHANGED <<work, tip, checkpoint, todo, mounted, crashed, commits>>
-
-Rollback ==
-  /\ phase = "publish" /\ catalog = 0
-  /\ work' \in checkpoint /\ tip' = 2 /\ phase' = "abort"
-  /\ UNCHANGED <<catalog, checkpoint, todo, mounted, crashed, commits>>
-
-Finish ==
-  /\ phase \in {"finish", "abort"}
-  /\ phase' = IF phase = "finish" THEN "done" ELSE "rolledBack"
-  /\ UNCHANGED <<work, tip, catalog, checkpoint, todo, mounted, crashed, commits>>
+Replay ==
+    /\ phase = "replay" /\ todo # {}
+    /\ \E p \in todo:
+        /\ upper' = [upper EXCEPT ![p] =
+            CASE Bug = "Copy" -> final[p]
+              [] Bug = "DeleteEdit" /\ Delta(p) = Deleted -> Missing
+              [] OTHER -> Delta(p)]
+        /\ todo' = todo \ {p}
+    /\ UNCHANGED <<lower, before, final, next, phase, crashed>>
 
 Crash ==
-  /\ Pending /\ ~crashed /\ crashed' = TRUE
-  /\ phase' = "recover" /\ todo' = {}
-  /\ UNCHANGED <<work, tip, catalog, checkpoint, mounted, commits>>
+    /\ phase = "replay" /\ ~crashed
+    /\ crashed' = TRUE /\ todo' = Paths
+    /\ phase' = IF Bug = "RecoverMount" THEN "ready" ELSE "replay"
+    /\ UNCHANGED <<lower, upper, before, final, next>>
 
-Recover ==
-  /\ phase = "recover"
-  /\ phase' = CASE catalog = 1 -> IF Bug = "Replay" THEN "prepare" ELSE "finish"
-                [] tip = 1 -> "publish"
-                [] tip = 2 -> "abort"
-                [] OTHER -> "prepare"
-  /\ work' = IF tip = 0 THEN before ELSE work
-  /\ UNCHANGED <<tip, catalog, checkpoint, todo, mounted, crashed, commits>>
+Finish ==
+    /\ phase = "replay" /\ todo = {}
+    /\ phase' = "ready"
+    /\ UNCHANGED <<lower, upper, before, final, next, todo, crashed>>
 
-Progress == Prepare \/ (\E p \in Paths : Copy(p)) \/ Commit \/ Publish \/ Rollback \/ Finish \/ Recover
-Next == (Mount \/ Unmount \/ Begin \/ Crash \/ Progress) /\ UNCHANGED <<op, before>>
-Spec == Init /\ [][Next]_vars /\ WF_vars(Progress /\ UNCHANGED <<op, before>>)
-GameFilesUntouched == \A p \in Paths \ (Old \cup New) : work[p] = before[p]
-GameEditsInHistory == work # before => before \in checkpoint
-UnbindKeepsGameEdits == \A p \in Old \ New : before[p] = 3 => work[p] = 3
-UpdateMatchesNewPack ==
-  /\ tip = 1 => (\A p \in New : work[p] = 2) /\ (\A p \in Old \ New : work[p] # 1)
-  /\ tip = 2 => work = before
-PendingUpdatePreventsLaunch == Pending => ~mounted
-PublishedVariantMatchesCommittedCard ==
-  /\ catalog = 1 => tip = 1
-  /\ ~Pending => (catalog = 1 <=> tip = 1)
-PublishedOnce == commits <= 1
-UpdateEventuallyCompletesOrRecovers == Pending ~> ~Pending
+Step == Close \/ Replay \/ Crash \/ Finish \/ (phase = "ready" /\ UNCHANGED vars)
+Spec == Init /\ [][Step]_vars /\ WF_vars(Step)
+Recovered == phase = "ready" => View(lower,upper) = final
+CleanFilesFollowPack == phase = "ready" => \A p \in Paths:
+    (before[p] = Missing /\ final[p] = lower[p]) => View(next,upper)[p] = next[p]
+EditsSurviveRebind == phase = "ready" => \A p \in Paths:
+    (Delta(p) # Missing) => View(next,upper)[p] = final[p]
+ReplayBeforeMount == phase = "ready" => todo = {}
+EventuallyReady == <>(phase = "ready")
 =============================================================================

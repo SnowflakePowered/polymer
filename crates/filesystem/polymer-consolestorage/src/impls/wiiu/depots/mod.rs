@@ -5,7 +5,7 @@ use crate::impls::wiiu::{nand::WiiUNand, xml};
 use crate::installable::artifacts::{Artifact, ArtifactEntrypoint};
 use crate::installable::{
     Depot, DepotFile, DepotType, DirectoryInstall, EmbeddedKeys, IconHint, InPlaceDepot,
-    InstallContext, Installable,
+    InstallContext, InstallDepot, Installable,
 };
 use crate::nand::VirtualNand;
 use crate::requires_structure;
@@ -104,10 +104,6 @@ impl InPlaceDepot for WiiUMetaXmlDepot {
     const PLATFORM: &'static str = WiiUNand::PLATFORM;
     const MARKERS: &'static [&'static str] = &["meta/meta.xml", "code/app.xml", "code/cos.xml"];
 
-    fn locate(path: &Path) -> Result<Self, Error> {
-        <Self as Depot>::open(path)
-    }
-
     fn title_at(install_path: &str) -> Option<String> {
         let (high, low) = install_path.strip_prefix("usr/title/")?.split_once('/')?;
         let id = (u64::from_str_radix(high, 16).ok()? << 32) | u64::from_str_radix(low, 16).ok()?;
@@ -166,7 +162,9 @@ impl EmbeddedKeys for WiiUMetaXmlDepot {
 }
 
 impl Depot for WiiUMetaXmlDepot {
-    fn open(path: &Path) -> Result<WiiUMetaXmlDepot, Error> {
+    type Context = ();
+
+    fn open(path: &Path, _: ()) -> Result<WiiUMetaXmlDepot, Error> {
         requires_structure!(
             path,
             "meta/",
@@ -186,7 +184,9 @@ impl Depot for WiiUMetaXmlDepot {
             meta_title_id: meta.title_id.0,
         })
     }
+}
 
+impl InstallDepot for WiiUMetaXmlDepot {
     fn satisfies<N: VirtualNand + ?Sized>(&self, nand: &N) -> Result<(), Error> {
         if nand.platform() != WiiUNand::PLATFORM {
             return Err(Error::IncompatibleNand);

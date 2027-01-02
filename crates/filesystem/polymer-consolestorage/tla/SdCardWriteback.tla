@@ -8,10 +8,9 @@ VARIABLES session, phase, layout, dirty, sent, burst, checkout, tip, history, jo
           crashed, updated, other, torn
 vars == <<session, phase, layout, dirty, sent, burst, checkout, tip, history, journal,
           crashed, updated, other, torn>>
-Valid == "dir" \notin dirty \/ "fat" \in dirty
 Linked == {"fat", "dir"} \subseteq dirty
-Decode == IF Linked THEN (IF Payload \subseteq dirty THEN session ELSE 0)
-          ELSE IF Valid THEN checkout ELSE 3
+Valid == ("dir" \notin dirty \/ "fat" \in dirty) /\ (Linked => Payload \subseteq dirty)
+Decode == IF ~Valid THEN 3 ELSE IF Linked THEN session ELSE tip
 Settled == phase \in {"between", "end"}
 ExpectedLayout == IF session = 1 THEN 1 ELSE IF updated THEN 3 ELSE 2
 
@@ -32,7 +31,7 @@ Write(s, startBurst) ==
 
 Pass ==
   /\ phase \in {"live", "closing", "replay"}
-  /\ ~burst \/ Bug = "NoQuiet" \/ phase = "replay"
+  /\ phase # "live" \/ Bug \in {"NoQuiet","Orphan"}
   /\ checkout' = IF Valid \/ Bug = "Invalid" THEN Decode ELSE checkout
   /\ dirty' = IF Bug = "Orphan" /\ ~Linked THEN dirty \ Payload ELSE dirty
   /\ other' = (other /\ Bug # "Rewrite")
@@ -43,14 +42,15 @@ Pass ==
   /\ UNCHANGED <<session, layout, sent, burst, tip, history, journal, crashed, updated>>
 
 Checkpoint ==
-  /\ phase \in {"live", "commit"} /\ ~burst
+  /\ phase = "commit"
   /\ tip' = checkout /\ history' = history \cup {checkout}
   /\ phase' = IF phase = "commit" THEN "between" ELSE phase
-  /\ UNCHANGED <<session, layout, dirty, sent, burst, checkout, journal,
+  /\ journal' = journal \cup {<<layout, dirty>>}
+  /\ UNCHANGED <<session, layout, dirty, sent, burst, checkout,
                  crashed, updated, other, torn>>
 
 Close ==
-  /\ phase = "live" /\ sent = Sectors
+  /\ phase = "live"
   /\ phase' = "closing"
   /\ UNCHANGED <<session, layout, dirty, sent, burst, checkout, tip, history,
                  journal, crashed, updated, other, torn>>
@@ -64,10 +64,11 @@ Crash ==
 
 Restore ==
   /\ phase = "restore"
-  /\ history' = history \cup {checkout} /\ checkout' = tip
+  /\ history' = history \cup {checkout} /\ checkout' = IF Bug = "DropReplay" THEN tip ELSE checkout
+  /\ tip' = checkout
   /\ journal' = journal \cup {<<layout, dirty>>}
   /\ phase' = "between"
-  /\ UNCHANGED <<session, layout, dirty, sent, burst, tip, crashed, updated, other, torn>>
+  /\ UNCHANGED <<session, layout, dirty, sent, burst, crashed, updated, other, torn>>
 
 Update ==
   /\ phase = "between" /\ session = 1 /\ ~updated
@@ -91,7 +92,7 @@ Advance == (\E s \in Sectors, b \in BOOLEAN : Write(s,b)) \/ Close \/ Restore \/
 Next == Advance \/ Pass \/ Checkpoint \/ Crash \/ Update \/ (phase = "end" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars /\ WF_vars(Advance)
 
-GuestViewConsistent == checkout \in 0..2 /\ tip \in 0..2 /\ ~torn
+GuestViewConsistent == checkout \in 0..2 /\ tip \in 0..2 /\ ~torn /\ (Settled => checkout = tip)
 LayoutStableInSession == layout = ExpectedLayout
 NothingDestroyed ==
   /\ other

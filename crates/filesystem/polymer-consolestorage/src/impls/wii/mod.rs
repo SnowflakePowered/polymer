@@ -3,6 +3,8 @@ pub mod depots;
 mod index;
 pub mod nand;
 pub mod save_repo;
+mod sdcard;
+pub use sdcard::SdCard;
 pub mod ticket;
 
 pub use nand::WiiNand;

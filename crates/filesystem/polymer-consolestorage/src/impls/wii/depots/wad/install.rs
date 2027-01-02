@@ -1,7 +1,9 @@
 use std::{io::Cursor, path::PathBuf, sync::Arc};
 
 use super::{WiiWadDepot, tmd::Content};
-use crate::installable::{Depot, DepotFile, InstallContext, Installable, artifacts::Artifact};
+use crate::installable::{
+    DepotFile, InstallContext, InstallDepot, Installable, artifacts::Artifact,
+};
 use crate::{Error, Storage};
 
 pub(super) struct WadInstall {

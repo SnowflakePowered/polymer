@@ -1,6 +1,6 @@
 use super::SwitchLayout;
 use crate::{
-    installable::{DepotType, FileDepot, FileTitle, PackageAddon},
+    installable::{Depot, DepotType, FileDepot, FileTitle, PackageAddon},
     keys::{KeyQuery, KeyReader},
     nand::NandLayout,
     savegame::Package as StoragePackage,
@@ -23,20 +23,51 @@ use tokio::io::AsyncReadExt;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
-pub struct SwitchDepot;
+pub struct SwitchDepot(FileTitle);
+
+impl From<SwitchDepot> for FileTitle {
+    fn from(depot: SwitchDepot) -> Self {
+        depot.0
+    }
+}
+
+impl Depot for SwitchDepot {
+    type Context = Option<Keyset>;
+
+    fn open(path: &Path, context: Self::Context) -> Result<Self, crate::Error> {
+        let (file, extension) = Self::probe(path)?;
+        let keys =
+            match extension {
+                "nro" => None,
+                _ => Some(context.ok_or_else(|| {
+                    crate::Error::malformed("Switch keys", "missing metadata keys")
+                })?),
+            };
+        Self::read(file, extension == "nsp", keys)
+            .map(Self)
+            .map_err(|e| crate::Error::malformed("Switch package", e.to_string()))
+    }
+}
 
 impl FileDepot for SwitchDepot {
-    type Layout = SwitchLayout;
+    fn extension(path: &Path) -> Result<&str, crate::Error> {
+        Self::probe(path).map(|(_, extension)| extension)
+    }
+}
 
-    fn extension(path: &Path) -> Result<&'static str, crate::Error> {
+impl SwitchDepot {
+    fn probe(path: &Path) -> Result<(File, &'static str), crate::Error> {
+        let mut file = File::open(path).map_err(|e| crate::Error::io(path, e))?;
         let mut header = [0; 0x104];
-        File::open(path)
-            .and_then(|mut file| file.read_exact(&mut header))
+        file.read_exact(&mut header)
             .map_err(|e| crate::Error::io(path, e))?;
-        Self::container(&header)
+        Ok((file, Self::container(&header)?))
     }
 
-    async fn open(path: &Path, keys: &dyn KeyReader) -> Result<FileTitle, crate::Error> {
+    pub(crate) async fn context(
+        path: &Path,
+        keys: &dyn KeyReader,
+    ) -> Result<Option<Keyset>, crate::Error> {
         let mut file = tokio::fs::File::open(path)
             .await
             .map_err(|e| crate::Error::io(path, e))?;
@@ -44,27 +75,15 @@ impl FileDepot for SwitchDepot {
         file.read_exact(&mut header)
             .await
             .map_err(|e| crate::Error::io(path, e))?;
-        let extension = Self::container(&header)?;
-        let keys = if extension == "nro" {
-            None
-        } else {
-            Some(
-                Self::metadata_keys(keys)
-                    .await
-                    .map_err(|e| crate::Error::malformed("Switch keys", e))?,
-            )
-        };
-        let file = file.into_std().await;
-        tokio::task::spawn_blocking(move || {
-            Self::read(file, extension == "nsp", keys)
-                .map_err(|e| crate::Error::malformed("Switch package", e.to_string()))
-        })
-        .await
-        .map_err(|e| crate::Error::malformed("Switch package", e.to_string()))?
+        if Self::container(&header)? == "nro" {
+            return Ok(None);
+        }
+        Self::metadata_keys(keys)
+            .await
+            .map(Some)
+            .map_err(|e| crate::Error::malformed("Switch keys", e))
     }
-}
 
-impl SwitchDepot {
     fn container(header: &[u8; 0x104]) -> Result<&'static str, crate::Error> {
         if header.starts_with(b"PFS0") {
             Ok("nsp")

@@ -1,7 +1,7 @@
 use super::SwitchNand;
 use crate::installable::{
     ComponentStage, Depot, DepotFile, DepotType, EmbeddedKeys, IconHint, InstallContext,
-    InstallPhase, Installable, artifacts::Artifact,
+    InstallDepot, InstallPhase, Installable, artifacts::Artifact,
 };
 use crate::nand::VirtualNand;
 use crate::{ArtifactComponent, Error, Storage};
@@ -139,7 +139,9 @@ impl SwitchFirmware {
 impl EmbeddedKeys for SwitchFirmware {}
 
 impl Depot for SwitchFirmware {
-    fn open(path: &Path) -> Result<Self, Error> {
+    type Context = ();
+
+    fn open(path: &Path, _: ()) -> Result<Self, Error> {
         let (version, digest) = path
             .file_name()
             .and_then(|v| v.to_str())
@@ -160,6 +162,9 @@ impl Depot for SwitchFirmware {
             digest: digest.into(),
         })
     }
+}
+
+impl InstallDepot for SwitchFirmware {
     fn satisfies<N: VirtualNand + ?Sized>(&self, nand: &N) -> Result<(), Error> {
         if nand.platform() != SwitchNand::PLATFORM || !SwitchNand::has_structure(&*nand.root()) {
             return Err(Error::IncompatibleNand);

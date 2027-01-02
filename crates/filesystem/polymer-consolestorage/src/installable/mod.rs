@@ -6,7 +6,12 @@ mod component;
 pub(crate) use component::ComponentStage;
 mod directory;
 mod file;
-pub use file::{FileDepot, FileTitle, PackageAddon};
+pub(crate) mod mods;
+pub use file::{FileDepot, FileTitle, ModFile, PackageAddon};
+pub use mods::{
+    ModDefinition, ModDepot, ModDepots, ModFormat, ModMount, ModOverride, ModPack, ModPreparation,
+    ModStack, ModStorage,
+};
 mod in_place;
 mod installation;
 mod progress;
@@ -61,11 +66,15 @@ pub trait EmbeddedKeys {
     }
 }
 
-#[allow(async_fn_in_trait)]
-pub trait Depot: EmbeddedKeys + Sized + Send + 'static {
-    /// Parse this depot type from a path. Invalid input must fail construction.
-    fn open(path: &Path) -> Result<Self, crate::Error>;
+pub trait Depot: Sized {
+    type Context;
 
+    /// Parse this depot type from a path. Invalid input must fail construction.
+    fn open(path: &Path, context: Self::Context) -> Result<Self, crate::Error>;
+}
+
+#[allow(async_fn_in_trait)]
+pub trait InstallDepot: Depot + EmbeddedKeys + Send + 'static {
     /// The title this depot installs, when it can be read without extraction.
     fn preview(&self) -> Option<InstallPreview> {
         None

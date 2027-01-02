@@ -25,6 +25,8 @@ pub struct TitleMount {
 pub struct ExternalTitleStorage {
     mounts: Vec<(String, DirectoryStorage)>,
     scaffold: BTreeSet<String>,
+    hidden: Option<BTreeSet<String>>,
+    lease: Option<Arc<tempfile::TempDir>>,
 }
 
 impl ExternalTitleStorage {
@@ -46,7 +48,16 @@ impl ExternalTitleStorage {
                 .map(|mount| (mount.install_path, DirectoryStorage::unmanaged(mount.host)))
                 .collect(),
             scaffold,
+            hidden: None,
+            lease: None,
         }
+    }
+
+    pub(crate) fn overlay(layer: crate::nand::ModLayer, base: &dyn Storage) -> Self {
+        let mut storage = Self::new(vec![layer.mount], base);
+        storage.hidden = Some(layer.hidden);
+        storage.lease = Some(layer.lease);
+        storage
     }
 
     fn locate<'a>(&self, path: &'a str) -> Option<(&str, &DirectoryStorage, &'a str)> {
@@ -113,7 +124,12 @@ impl ExternalTitleStorage {
 
 impl Storage for ExternalTitleStorage {
     fn claims(&self, path: &str) -> bool {
-        self.scaffold.contains(path) || self.locate(path).is_some()
+        self.scaffold.contains(path)
+            || self.locate(path).is_some_and(|(_, storage, relative)| {
+                self.hidden
+                    .as_ref()
+                    .is_none_or(|hidden| hidden.contains(relative) || storage.exists(relative))
+            })
     }
 
     fn exists(&self, path: &str) -> bool {

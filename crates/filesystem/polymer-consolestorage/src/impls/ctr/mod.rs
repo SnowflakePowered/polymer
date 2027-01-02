@@ -9,5 +9,5 @@ mod smdh;
 pub mod ticket;
 
 pub use depots::cia::CiaDepot;
-pub use nand::CtrNand;
+pub use nand::{CtrLayout, CtrNand};
 pub use save_repo::CtrSaveRepo;

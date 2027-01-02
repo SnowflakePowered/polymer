@@ -203,6 +203,9 @@ impl GitVolumeStorage {
                 "meta/volume/created",
                 &info.created.as_second().to_string(),
             )?;
+            if let Some(owner) = &info.owner {
+                PlatformRepository::write_text(&mut editor, "meta/volume/owner", owner)?;
+            }
             if let Some(profile) = &info.battery_profile {
                 PlatformRepository::write_text(
                     &mut editor,

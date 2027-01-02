@@ -77,6 +77,16 @@ macro_rules! console_platforms {
             ]
         )
     };
+    (@prepare ($repo:expr,$package:expr) nands [$($nand:ident),+] cards [$($card:ident),+]) => {{
+        let card=$repo.into_any();
+        $(
+            if let Ok(card)=card.clone().downcast::<$card>() {
+                let primary=vec![crate::savegame::SaveGameSink::infer_save_depot(&*card,$package)];
+                return Ok(Self::Saves {card,primary});
+            }
+        )+
+        Err(std::io::Error::other("unsupported memory card"))
+    }};
     (@keys ($path:expr) nands [$($nand:ident),+] cards [$($card:ident),+]) => {{
         $(
             if let Some(records) = $nand::read_key_file($path)? {
@@ -98,7 +108,7 @@ macro_rules! console_platforms {
             StorageKind::Nand | StorageKind::SaveRepo => {
                 matches!($platform, $($nand::PLATFORM)|+ | CtrNand::PLATFORM | CtrNand::NEW_PLATFORM)
             }
-            StorageKind::MemoryCard => matches!($platform, $($card::PLATFORM)|+),
+            StorageKind::MemoryCard => matches!($platform, $($card::PLATFORM)|+ | WiiNand::PLATFORM),
             StorageKind::Battery => BatterySaveRepo::supports($platform),
         }
     };
@@ -120,6 +130,7 @@ macro_rules! console_platforms {
             (StorageKind::SaveRepo, platform) if CtrNand::supports(platform) => Ok(Self::SaveRepo(
                 CtrSaveRepo::create(VersionedStorage::new($storage)?, $id, platform, $label).await?,
             )),
+            (StorageKind::MemoryCard,WiiNand::PLATFORM)=>Ok(Self::MemoryCard(crate::impls::wii::SdCard::create_default(VersionedStorage::new($storage)?,$id,$label).await?)),
             (StorageKind::Battery, platform) if BatterySaveRepo::supports(platform) => {
                 Ok(Self::Battery(
                     BatterySaveRepo::create(VersionedStorage::new($storage)?, $id, platform, $label)
@@ -150,6 +161,7 @@ macro_rules! console_platforms {
             (StorageKind::SaveRepo, platform) if CtrNand::supports(platform) => Ok(Self::SaveRepo(
                 CtrNand::open_save_repo(VersionedStorage::new($storage)?).await?,
             )),
+            (StorageKind::MemoryCard,WiiNand::PLATFORM)=>Ok(Self::MemoryCard(crate::impls::wii::SdCard::open(VersionedStorage::new($storage)?).await?)),
             (StorageKind::Battery, platform) if BatterySaveRepo::supports(platform) => Ok(
                 Self::Battery(BatterySaveRepo::open(VersionedStorage::new($storage)?).await?),
             ),
@@ -159,6 +171,44 @@ macro_rules! console_platforms {
             ))),
         }
     };
+}
+
+pub enum PreparedCard {
+    Saves {
+        card: Arc<dyn crate::MemoryCard>,
+        primary: Vec<crate::savegame::SaveDepotId>,
+    },
+    Filesystem(Arc<crate::savegame::sdcard::CardSession>),
+}
+
+impl PreparedCard {
+    pub fn prepare(
+        repo: Arc<dyn SaveRepo>,
+        package: Option<&crate::savegame::Package>,
+        state: std::path::PathBuf,
+        layers: &[crate::nand::ModLayer],
+    ) -> std::io::Result<Self> {
+        if repo.clone().into_any().is::<crate::impls::wii::SdCard>() {
+            let session = crate::savegame::sdcard::CardSession::prepare(repo, state, layers)?;
+            return Ok(Self::Filesystem(Arc::new(session)));
+        }
+        if !layers.is_empty() {
+            return Err(std::io::Error::other(
+                "memory card does not support filesystem layers",
+            ));
+        }
+        let package = package
+            .filter(|p| p.serial().is_some())
+            .ok_or_else(|| std::io::Error::other("memory card requires a product ID"))?;
+        console_platforms!(prepare repo,package)
+    }
+
+    pub fn directory(&self) -> Option<(&Arc<tempfile::TempDir>, u64)> {
+        match self {
+            Self::Filesystem(session) => Some((&session.tree, session.capacity)),
+            Self::Saves { .. } => None,
+        }
+    }
 }
 
 pub enum ConsoleStorage {
@@ -177,6 +227,13 @@ impl ConsoleStorage {
     /// that volume's kind. A NAND device also carries the platform's save repository.
     pub fn default_device(platform: &str) -> Option<(&'static str, StorageKind)> {
         console_platforms!(device platform)
+    }
+
+    pub fn device_for(platform: &str, kind: StorageKind) -> Option<&'static str> {
+        if kind == StorageKind::MemoryCard && platform == WiiNand::PLATFORM {
+            return Some(crate::impls::wii::SdCard::DEFAULT_DEVICE);
+        }
+        Self::default_device(platform).map(|(name, _)| name)
     }
 
     pub fn supports(kind: StorageKind, platform: &str) -> bool {

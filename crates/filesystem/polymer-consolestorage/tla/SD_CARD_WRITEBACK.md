@@ -8,7 +8,7 @@ The model treats a directory without its FAT link as invalid. A complete version
 
 ## TLC results
 
-The reference configuration explored 1,412 distinct states.
+The reference configuration explored 7,893 distinct states. Both Invalid and DropReplay violate `GuestViewConsistent` when recovery accepts an incomplete close or loses the replay journal.
 
 | Configuration suffix | Expected violation |
 | --- | --- |

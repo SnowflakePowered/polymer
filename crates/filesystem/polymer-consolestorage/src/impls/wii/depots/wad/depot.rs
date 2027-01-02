@@ -10,7 +10,8 @@ use crate::Error;
 use crate::impls::wii::nand::WiiNand;
 use crate::impls::wii::ticket::Ticket;
 use crate::installable::{
-    Depot, DepotType, EmbeddedIcon, EmbeddedKeys, InstallContext, InstallPreview, Installable,
+    Depot, DepotType, EmbeddedIcon, EmbeddedKeys, InstallContext, InstallDepot, InstallPreview,
+    Installable,
 };
 use crate::keys::{KeyIdentity, KeyRecord};
 use crate::nand::VirtualNand;
@@ -151,7 +152,9 @@ impl EmbeddedKeys for WiiWadDepot {
 }
 
 impl Depot for WiiWadDepot {
-    fn open(path: &Path) -> Result<Self, Error> {
+    type Context = ();
+
+    fn open(path: &Path, _: ()) -> Result<Self, Error> {
         let mut file = File::open(path).map_err(|source| Error::io(path, source))?;
         let file_size = file
             .metadata()
@@ -200,7 +203,9 @@ impl Depot for WiiWadDepot {
             channel: std::sync::OnceLock::new(),
         })
     }
+}
 
+impl InstallDepot for WiiWadDepot {
     fn satisfies<N: VirtualNand + ?Sized>(&self, nand: &N) -> Result<(), Error> {
         if !(nand.platform() == WiiNand::PLATFORM && WiiNand::has_structure(&*nand.root())) {
             return Err(Error::IncompatibleNand);

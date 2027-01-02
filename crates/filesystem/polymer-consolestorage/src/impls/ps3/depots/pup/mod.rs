@@ -4,7 +4,7 @@ mod sce;
 
 use super::super::Ps3Nand;
 use crate::Error;
-use crate::installable::{Depot, DepotType, EmbeddedKeys, Installable};
+use crate::installable::{Depot, DepotType, EmbeddedKeys, InstallDepot, Installable};
 use crate::nand::VirtualNand;
 use std::path::{Path, PathBuf};
 
@@ -38,7 +38,9 @@ impl Ps3PupDepot {
 impl EmbeddedKeys for Ps3PupDepot {}
 
 impl Depot for Ps3PupDepot {
-    fn open(path: &Path) -> Result<Self, Error> {
+    type Context = ();
+
+    fn open(path: &Path, _: ()) -> Result<Self, Error> {
         let mut pup = reader::Pup::open(path).map_err(|e| Error::io(path, e))?;
         let version = pup.version().map_err(|e| Error::io(path, e))?;
         pup.entry(0x300).map_err(|e| Error::io(path, e))?;
@@ -47,7 +49,9 @@ impl Depot for Ps3PupDepot {
             version,
         })
     }
+}
 
+impl InstallDepot for Ps3PupDepot {
     fn satisfies<N: VirtualNand + ?Sized>(&self, nand: &N) -> Result<(), Error> {
         if !(nand.platform() == Ps3Nand::PLATFORM && Ps3Nand::has_structure(&*nand.root())) {
             return Err(Error::IncompatibleNand);
