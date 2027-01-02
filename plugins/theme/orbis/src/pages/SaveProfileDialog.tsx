@@ -13,7 +13,7 @@ export function SaveProfileDialog(props: { prepared?: Prepared; unavailable: boo
   const [data] = createResource(() => props.prepared, async ({ launchableId, draft }) => {
     const key = SAVE_PROFILE_PREFIX + launchableId;
     const [selected, volumes, { kind, battery }] = await Promise.all([
-      localStorage.getItem(key), SaveLibrary.volumes(draft.platform), SaveLibrary.capabilities(draft.platform),
+      localStorage.getItem(key), SaveLibrary.profiles(draft.platform), SaveLibrary.capabilities(draft.platform),
     ]);
     const profiles = volumes.filter(volume => volume.platform === draft.platform && volume.kind === kind);
     const options = [

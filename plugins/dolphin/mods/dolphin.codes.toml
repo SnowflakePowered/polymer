@@ -1,0 +1,6 @@
+id = "dolphin.codes"
+version = 1
+platforms = ["NINTENDO_WII", "NINTENDO_GCN"]
+marker = ".ini"
+layout = "(?i)/([a-z0-9]{6})\\.ini$"
+stack = "codes"

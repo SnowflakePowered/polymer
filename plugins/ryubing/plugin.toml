@@ -23,6 +23,7 @@ key = "logs"
 label = "Emulator Logs"
 
 [emulator]
+console-mods = ["nsw.layeredfs"]
 platforms = ["NINTENDO_NSW"]
 
 [emulator.configuration]

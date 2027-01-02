@@ -158,6 +158,19 @@ impl PlatformRepository {
             .map_err(|error| Error::git("find volume reference", error))
     }
 
+    pub fn default_id(&self, kind: StorageKind) -> Result<Option<Uuid>, Error> {
+        for id in self.ids(kind)? {
+            if self
+                .volume(kind, id)
+                .read_value("meta/volume/owner")?
+                .is_none()
+            {
+                return Ok(Some(id));
+            }
+        }
+        Ok(None)
+    }
+
     pub fn ids(&self, kind: StorageKind) -> Result<Vec<Uuid>, Error> {
         let repo = self.0.repository.to_thread_local();
         let namespace = match kind {

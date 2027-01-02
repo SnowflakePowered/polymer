@@ -1,0 +1,6 @@
+id = "duckstation.codes"
+version = 1
+platforms = ["SONY_PSX"]
+marker = ".cht"
+layout = "(?i)/([a-z0-9-]+)(?:_[a-f0-9]{16})?\\.cht$"
+stack = "codes"

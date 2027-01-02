@@ -1,0 +1,6 @@
+id = "dolphin.graphicmods"
+version = 1
+platforms = ["NINTENDO_GCN", "NINTENDO_WII"]
+marker = "metadata.json"
+layout = "(?i)/load/graphicmods/([a-z0-9]{6})(?:/[^/]+)*$"
+stack = "native"

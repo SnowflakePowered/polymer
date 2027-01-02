@@ -207,7 +207,7 @@ impl NcchHeader {
         };
         let start = HEADER_SIZE + u64::from(entry.offset.get());
         let length = u64::from(entry.size.get());
-        if start + length > size {
+        if start + length > size || length > 64 * 1024 * 1024 {
             return Ok(None);
         }
         let mut file = vec![0; length as usize];

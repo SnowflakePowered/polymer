@@ -123,6 +123,7 @@ impl GitVolumeInner {
 pub struct GitVolumeStorage {
     pub(super) inner: Arc<GitVolumeInner>,
     pub(super) artifacts: GitArtifactRegistry,
+    pub(super) owner: Option<String>,
     pub(super) battery_profile: Option<String>,
 }
 
@@ -170,9 +171,15 @@ impl GitVolumeStorage {
         drop(entry);
         Self {
             artifacts: GitArtifactRegistry(inner.clone()),
+            owner: None,
             battery_profile: None,
             inner,
         }
+    }
+
+    pub fn with_owner(mut self, key: &str) -> Self {
+        self.owner = Some(key.to_owned());
+        self
     }
 
     pub fn with_battery_profile(mut self, profile: Option<&str>) -> Self {
@@ -306,6 +313,10 @@ impl GitVolumeStorage {
             id,
             platform,
             label,
+            owner: Self::tree_value(&tree, "meta/volume/owner")?
+                .map(String::from_utf8)
+                .transpose()
+                .map_err(|e| Error::git("read variant owner", e))?,
             battery_profile: Self::tree_value(&tree, "meta/volume/battery-profile")?
                 .map(String::from_utf8)
                 .transpose()

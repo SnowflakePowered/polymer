@@ -523,3 +523,17 @@ title = "mupen64plus-rsp-plugin"
 type = "string"
 default = "parallel"
 emit = { key = "mupen64plus-rsp-plugin" }
+
+[[sections.core.options]]
+key = "mupen64plus-txHiresEnable"
+title = "High resolution textures"
+type = "string"
+default = "False"
+emit = { key = "mupen64plus-txHiresEnable" }
+
+[[sections.core.options]]
+key = "mupen64plus-EnableEnhancedHighResStorage"
+title = "Stream high-resolution texture cache"
+type = "string"
+default = "False"
+emit = { key = "mupen64plus-EnableEnhancedHighResStorage" }

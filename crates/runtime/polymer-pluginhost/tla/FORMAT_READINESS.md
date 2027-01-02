@@ -1,4 +1,6 @@
-# Format discovery during plugin startup
+# Historical model of JavaScript format discovery
+
+The current plugin registry loads mod descriptors from TOML during registration. This model documents the earlier worker startup race.
 
 [FormatReadiness.tla](FormatReadiness.tla) models two overlapping imports and two providers of the same format. Each provider starts once and either populates the export cache or fails. An import can invoke the elected identifier only after both outcomes are known. A failed provider is skipped. A completed empty result is valid when neither loaded.
 
@@ -8,11 +10,12 @@ Loader settlement and identification are weakly fair. The model abstracts a shar
 
 ## TLC results
 
-The reference configuration explored 43 distinct states. Both imports finish under weak fairness, including when both providers fail.
+The reference configuration explored 119 distinct states. Both imports finish under weak fairness, including when both providers fail.
 
 | Configuration suffix | Expected violation |
 | --- | --- |
 | Early | `NoMisclassifyBeforeLoad` |
+| Late | `CorrectProvider` |
 | Duplicate | `IdentifyOncePerFormat` |
 
 Run from the repository root. The first command should pass and the second should report the indicated violation.

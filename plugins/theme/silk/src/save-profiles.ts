@@ -26,7 +26,7 @@ export class SaveProfiles implements EditPage {
   private async load() {
     const { platform, parentBinaryId, binaryId } = this.launch;
     const [game, volumes, { kind, battery }] = await Promise.all([
-      window.Polymer.library.games.get(parentBinaryId ?? binaryId), SaveLibrary.volumes(platform), SaveLibrary.capabilities(platform),
+      window.Polymer.library.games.get(parentBinaryId ?? binaryId), SaveLibrary.profiles(platform), SaveLibrary.capabilities(platform),
     ]);
     if (game?.metadata.some(row => row.key === "play.suspended" && row.data.kind === "scalar")) {
       this.message = "Close the suspended game before switching profiles.";

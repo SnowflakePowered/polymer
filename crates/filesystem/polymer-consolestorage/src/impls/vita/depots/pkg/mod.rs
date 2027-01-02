@@ -4,7 +4,7 @@ use super::VitaDirectoryDepot;
 use crate::Error;
 use crate::impls::sony::{TitleId, metadata::SonyMetadata, pkg::SonyPkg};
 use crate::installable::{
-    Depot, DepotType, EmbeddedKeys, InstallContext, InstallPreview, Installable,
+    Depot, DepotType, EmbeddedKeys, InstallContext, InstallDepot, InstallPreview, Installable,
 };
 use crate::keys::KeyReader;
 use crate::nand::VirtualNand;
@@ -27,7 +27,9 @@ impl VitaPkgDepot {
 impl EmbeddedKeys for VitaPkgDepot {}
 
 impl Depot for VitaPkgDepot {
-    fn open(path: &Path) -> Result<Self, Error> {
+    type Context = ();
+
+    fn open(path: &Path, _: ()) -> Result<Self, Error> {
         let mut file = File::open(path).map_err(|e| Error::io(path, e))?;
         let mut archive = Archive::read(&mut file, PackageKind::Title)?;
         let bytes = archive.metadata("sce_sys/param.sfo")?;
@@ -67,7 +69,9 @@ impl Depot for VitaPkgDepot {
             preview,
         })
     }
+}
 
+impl InstallDepot for VitaPkgDepot {
     fn preview(&self) -> Option<InstallPreview> {
         Some(self.preview.clone())
     }

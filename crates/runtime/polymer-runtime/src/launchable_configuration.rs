@@ -75,7 +75,12 @@ impl LaunchableConfigurations {
             .launchable(id)
             .await
             .map_err(|error| error.to_string())?;
-        Ok(Package::from_launchable(launchable))
+        Ok(Package::from_launchable(
+            self.catalog
+                .resolve_variant(launchable)
+                .await
+                .map_err(|e| e.to_string())?,
+        ))
     }
 
     pub(crate) async fn describe(
@@ -86,11 +91,26 @@ impl LaunchableConfigurations {
     ) -> Result<Value, String> {
         let package = self.package(id).await?;
         let uuid = Uuid::parse_str(id).map_err(|error| error.to_string())?;
+        let record = self
+            .catalog
+            .launchable(uuid)
+            .await
+            .map_err(|e| e.to_string())?;
+        let game = record
+            .identified
+            .parent_binary_id
+            .unwrap_or(record.binary_id);
+        let required = self
+            .catalog
+            .pack_formats(game)
+            .await
+            .map_err(|e| e.to_string())?;
         let mut description = crate::configuration::describe_api(
             self.plugins.clone(),
             defaults,
             package.clone(),
             preferred.clone(),
+            &required,
         )
         .await?;
         let metadata = polymer_consolestorage::savegame::Package::new(

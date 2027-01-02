@@ -22,6 +22,8 @@ type NativeString = BString;
 #[cfg(not(any(windows, unix)))]
 compile_error!("polymer-vfs path handling requires a Windows or Unix target");
 
+pub(crate) type NormalizedPath = Vec<Vec<VfsPathUnit>>;
+
 pub trait PathStr: 'static + Eq + Hash {
     type Unit: Copy + Eq + Hash;
 

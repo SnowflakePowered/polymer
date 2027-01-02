@@ -25,7 +25,9 @@ impl LibraryBinding {
         match recipient.send(message).await {
             Ok(Ok(value)) => Ok(value),
             Ok(Err(LibraryError::Type(message))) => Err(JsErrorBox::type_error(message)),
-            Ok(Err(LibraryError::Generic(message))) => Err(JsErrorBox::generic(message)),
+            Ok(Err(LibraryError::Generic(message) | LibraryError::Unrecognized(message))) => {
+                Err(JsErrorBox::generic(message))
+            }
             Err(error) => Err(JsErrorBox::generic(format!(
                 "the library is unavailable: {error}"
             ))),

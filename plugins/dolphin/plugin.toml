@@ -36,6 +36,8 @@ default = "stable"
 choices = ["stable", "preview", "nightly"]
 
 [emulator]
+mod-formats = ["mods/*.toml"]
+console-mods = ["wii.riivolution", "wii.sd"]
 platforms = ["NINTENDO_GCN", "NINTENDO_WII"]
 
 [emulator.android]

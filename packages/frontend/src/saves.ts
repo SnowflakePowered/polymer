@@ -65,7 +65,7 @@ export class SaveLibrary {
 
   static async launchStorage(platform: string, id?: string | null) {
     if (!id) return;
-    const volumes = (await window.Polymer.consolestorage.Storage.list()).filter(volume => volume.platform === platform);
+    const volumes = (await window.Polymer.consolestorage.Storage.list()).filter(volume => volume.platform === platform && !volume.keyed);
     const profile = volumes.find(volume => volume.id === id);
     const device = profile?.defaultDevice;
     if (device && profile.kind === "memoryCard") return { [device]: id };
@@ -85,10 +85,14 @@ export class SaveLibrary {
     return window.Polymer.consolestorage.Storage.create(kind, platform, label ? { label } : undefined);
   }
 
+  static async profiles(platform?: string): Promise<SaveVolume[]> {
+    return (await this.volumes(platform)).filter(v => v instanceof BatteryProfile || !v.keyed);
+  }
+
   static async volumes(includeBattery?: string): Promise<SaveVolume[]> {
     const volumes = await window.Polymer.consolestorage.Storage.list();
     const result = volumes.filter((v): v is ConsoleStorageVolume & { kind: "memoryCard" | "saveRepo" } => v.kind === "saveRepo" || v.kind === "memoryCard");
-    const batteries = volumes.filter(volume => volume.kind === "battery");
+    const batteries = volumes.filter(volume => volume.kind === "battery" && !volume.keyed);
     const systems = new Set(batteries.map(volume => volume.platform));
     if (includeBattery) systems.add(includeBattery);
     const profiles = await Promise.all([...systems].map(platform => BatteryProfile.list(platform, batteries.filter(v => v.platform === platform))));

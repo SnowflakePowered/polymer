@@ -6,8 +6,7 @@ use polymer_consolestorage::impls::dreamcast::DreamcastMemoryCard;
 use polymer_consolestorage::impls::dreamcast::vmi::Vmi;
 use polymer_consolestorage::savegame::SaveDepotId;
 use polymer_consolestorage::{
-    MemoryCard, MemoryCardView, PlatformRepository, Storage, StorageFile, StorageKind,
-    VersionedStorage,
+    MemoryCardView, PlatformRepository, Storage, StorageFile, StorageKind, VersionedStorage,
 };
 use uuid::Uuid;
 

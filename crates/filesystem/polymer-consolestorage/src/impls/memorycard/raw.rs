@@ -1,23 +1,21 @@
 use std::fmt;
 
 use crate::storage::MountableOverlay;
-use crate::{
-    BoxFuture, Error, InstallResult, MemoryCard, MemoryStorage, MountableStorage, Reconcile,
-};
+use crate::{BoxFuture, Error, InstallResult, MemoryStorage, MountableStorage, Reconcile};
 
-pub(crate) struct MemoryCardStorage<T: MemoryCard + 'static> {
-    _backing: T,
+pub(crate) struct MemoryCardStorage<C: super::MemoryCardCodec> {
+    _backing: super::CanonicalMemoryCard<C>,
     storage: MemoryStorage,
     reconcile: Reconcile,
 }
 
-impl<T: MemoryCard + 'static> MemoryCardStorage<T> {
+impl<C: super::MemoryCardCodec> MemoryCardStorage<C> {
     pub(crate) fn new(
-        card: T,
+        card: super::CanonicalMemoryCard<C>,
         primary: &[crate::savegame::SaveDepotId],
         bytes: Vec<u8>,
     ) -> Result<Self, Error> {
-        let reconcile = card.reconcile(primary)?;
+        let reconcile = C::reconcile(&card, primary)?;
         Ok(Self {
             _backing: card,
             storage: MemoryStorage::file(bytes, true),
@@ -26,7 +24,7 @@ impl<T: MemoryCard + 'static> MemoryCardStorage<T> {
     }
 }
 
-impl<T: MemoryCard + 'static> crate::ReconciliableStorage for MemoryCardStorage<T> {
+impl<C: super::MemoryCardCodec> crate::ReconciliableStorage for MemoryCardStorage<C> {
     fn reconcile(&self) -> Result<(), Error> {
         (self.reconcile)(&self.storage.read("")?)
     }
@@ -36,7 +34,7 @@ impl<T: MemoryCard + 'static> crate::ReconciliableStorage for MemoryCardStorage<
     }
 }
 
-impl<T: MemoryCard + 'static> fmt::Debug for MemoryCardStorage<T> {
+impl<C: super::MemoryCardCodec> fmt::Debug for MemoryCardStorage<C> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("MemoryCardStorage")
@@ -44,7 +42,7 @@ impl<T: MemoryCard + 'static> fmt::Debug for MemoryCardStorage<T> {
     }
 }
 
-impl<T: MemoryCard + 'static> MountableOverlay for MemoryCardStorage<T> {
+impl<C: super::MemoryCardCodec> MountableOverlay for MemoryCardStorage<C> {
     fn inner(&self) -> &dyn MountableStorage {
         &self.storage
     }

@@ -12,7 +12,7 @@ use pkgrip::PkgArchive;
 use super::super::composer::PkgContribution;
 use super::super::{Ps3Nand, TitleId};
 use crate::Error;
-use crate::installable::{Depot, DepotType, EmbeddedKeys, Installable};
+use crate::installable::{Depot, DepotType, EmbeddedKeys, InstallDepot, Installable};
 use crate::nand::VirtualNand;
 
 /// A retail PS3 game, update, or additional-content PKG.
@@ -75,7 +75,9 @@ impl Ps3PkgDepot {
 impl EmbeddedKeys for Ps3PkgDepot {}
 
 impl Depot for Ps3PkgDepot {
-    fn open(path: &Path) -> Result<Self, Error> {
+    type Context = ();
+
+    fn open(path: &Path, _: ()) -> Result<Self, Error> {
         let mut file = File::open(path).map_err(|error| Error::io(path, error))?;
         let metadata = metadata::PackageMetadata::read(&mut file)?;
         let kind = metadata.depot_type()?;
@@ -169,7 +171,9 @@ impl Depot for Ps3PkgDepot {
             contribution,
         })
     }
+}
 
+impl InstallDepot for Ps3PkgDepot {
     fn preview(&self) -> Option<InstallPreview> {
         let icon = self.icon.as_deref().and_then(SonyPkg::preview_icon);
         Some(InstallPreview {

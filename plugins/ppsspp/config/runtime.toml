@@ -183,3 +183,17 @@ title = "AchievementsHost"
 type = "string"
 default = ""
 emit = { key = "AchievementsHost" }
+
+[[sections.graphics.options]]
+key = "ReplaceTextures"
+title = "Replace textures"
+type = "bool"
+default = true
+emit = { key = "ReplaceTextures", bool_style = "ppsspp" }
+
+[[sections.general.options]]
+key = "EnableCheats"
+title = "Enable Cheats"
+type = "bool"
+default = false
+emit = { key = "EnableCheats", bool_style = "ppsspp" }

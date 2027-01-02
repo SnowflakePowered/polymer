@@ -16,7 +16,7 @@ impl ServiceError for LibraryError {
     fn into_js(self) -> JsErrorBox {
         match self {
             Self::Type(message) => JsErrorBox::type_error(message),
-            Self::Generic(message) => JsErrorBox::generic(message),
+            Self::Generic(message) | Self::Unrecognized(message) => JsErrorBox::generic(message),
         }
     }
 }
@@ -52,6 +52,9 @@ service_ops! {
         firmware_list(FirmwareList { platform });
     #[serde]
     fn op_library_firmware_platforms() -> [Vec<String>] = firmware_platforms(FirmwarePlatforms);
+    #[serde]
+    fn op_library_mods(#[serde] command: polymer_library::games::ModCommand)
+        -> [serde_json::Value] = mods(Mods { command });
     #[serde]
     fn op_library_games_list(#[serde] query: polymer_library::GameQuery)
         -> [serde_json::Value] = games_list(GamesList { query });

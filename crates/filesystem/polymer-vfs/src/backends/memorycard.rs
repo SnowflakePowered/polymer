@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use polymer_consolestorage::savegame::SaveDepotId;
-use polymer_consolestorage::{EntryKind, MemoryCard, MemoryCardView};
+use polymer_consolestorage::{EntryKind, MemoryCardSession, MemoryCardView};
 use uuid::Uuid;
 
 use crate::{
@@ -45,26 +44,18 @@ impl ResourceFactory<dyn FileNode> for MemoryCardFileFactory {
     }
 }
 
-pub struct MemoryCardStorageFactory<M: ?Sized> {
-    card: Arc<M>,
-    primary: Vec<SaveDepotId>,
+pub struct MemoryCardStorageFactory {
+    card: Arc<dyn MemoryCardSession>,
     resource_id: Uuid,
 }
 
-impl<M: ?Sized> MemoryCardStorageFactory<M> {
-    pub fn new(card: Arc<M>, primary: Vec<SaveDepotId>, resource_id: Uuid) -> Self {
-        Self {
-            card,
-            primary,
-            resource_id,
-        }
+impl MemoryCardStorageFactory {
+    pub fn new(card: Arc<dyn MemoryCardSession>, resource_id: Uuid) -> Self {
+        Self { card, resource_id }
     }
 }
 
-impl<M> ResourceFactory<dyn Volume> for MemoryCardStorageFactory<M>
-where
-    M: MemoryCard + ?Sized + 'static,
-{
+impl ResourceFactory<dyn Volume> for MemoryCardStorageFactory {
     fn resource_keys(&self) -> Vec<ExclusiveResourceKey> {
         vec![ExclusiveResourceKey::Resource(self.resource_id)]
     }
@@ -72,7 +63,6 @@ where
     fn materialize_in(&self, scope: &mut MaterializationScope) -> VfsResult<Arc<dyn Volume>> {
         let volume = Arc::new(MemoryCardStorageVolume {
             card: self.card.clone(),
-            primary: self.primary.clone(),
             view: Mutex::new(None),
         });
         scope.push(volume.clone());
@@ -80,9 +70,8 @@ where
     }
 }
 
-struct MemoryCardStorageVolume<M: ?Sized> {
-    card: Arc<M>,
-    primary: Vec<SaveDepotId>,
+struct MemoryCardStorageVolume {
+    card: Arc<dyn MemoryCardSession>,
     view: Mutex<Option<MountedMemoryCardView>>,
 }
 
@@ -92,10 +81,7 @@ struct MountedMemoryCardView {
     volume: Option<Arc<dyn Volume>>,
 }
 
-impl<M> Volume for MemoryCardStorageVolume<M>
-where
-    M: MemoryCard + ?Sized + 'static,
-{
+impl Volume for MemoryCardStorageVolume {
     fn root(&self) -> VfsResult<Arc<dyn crate::DirectoryNode>> {
         Err(VfsError::Unsupported(
             "memory-card storage has no directory root".into(),
@@ -106,10 +92,9 @@ where
         let format = codec
             .as_ref()
             .map_or_else(|| "raw".to_owned(), |codec| codec.name().to_owned());
-        let view = self.card.view(
-            &self.primary,
-            codec.map(crate::StorageCodec::folder).transpose()?,
-        )?;
+        let view = self
+            .card
+            .view(codec.map(crate::StorageCodec::folder).transpose()?)?;
         self.attach(format, view).map(crate::StorageMount::Node)
     }
 
@@ -127,10 +112,7 @@ where
     }
 }
 
-impl<M> MemoryCardStorageVolume<M>
-where
-    M: MemoryCard + ?Sized + 'static,
-{
+impl MemoryCardStorageVolume {
     fn attach(&self, format: String, view: MemoryCardView) -> VfsResult<Node> {
         let (node, volume) = match view.kind() {
             EntryKind::File => (
@@ -157,9 +139,7 @@ where
         });
         Ok(node)
     }
-}
 
-impl<M: ?Sized> MemoryCardStorageVolume<M> {
     fn route_pair(
         &self,
         source: &VfsPath,
@@ -192,22 +172,13 @@ impl<M: ?Sized> MemoryCardStorageVolume<M> {
     }
 }
 
-impl<M> ResourceLease for MemoryCardStorageVolume<M>
-where
-    M: MemoryCard + ?Sized,
-{
+impl ResourceLease for MemoryCardStorageVolume {
     fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
-        if reason == FinalizationReason::LaunchFailed {
-            return Ok(());
-        }
-        let view = self
-            .view
-            .lock()
-            .as_ref()
-            .map(|mounted| mounted.view.clone());
-        match view {
-            Some(view) => Ok(view.storage().finish(view.entry())?),
-            None => Ok(()),
-        }
+        let mounted = self.view.lock();
+        self.card.finish(
+            mounted.as_ref().map(|m| &m.view),
+            reason == FinalizationReason::LaunchFailed,
+        )?;
+        Ok(())
     }
 }

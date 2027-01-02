@@ -98,7 +98,7 @@ macro_rules! console_platforms {
             StorageKind::Nand | StorageKind::SaveRepo => {
                 matches!($platform, $($nand::PLATFORM)|+ | CtrNand::PLATFORM | CtrNand::NEW_PLATFORM)
             }
-            StorageKind::MemoryCard => matches!($platform, $($card::PLATFORM)|+),
+            StorageKind::MemoryCard => matches!($platform, $($card::PLATFORM)|+ | WiiNand::PLATFORM),
             StorageKind::Battery => BatterySaveRepo::supports($platform),
         }
     };
@@ -120,6 +120,7 @@ macro_rules! console_platforms {
             (StorageKind::SaveRepo, platform) if CtrNand::supports(platform) => Ok(Self::SaveRepo(
                 CtrSaveRepo::create(VersionedStorage::new($storage)?, $id, platform, $label).await?,
             )),
+            (StorageKind::MemoryCard,WiiNand::PLATFORM)=>Ok(Self::MemoryCard(crate::impls::wii::SdCard::create_default(VersionedStorage::new($storage)?,$id,$label).await?)),
             (StorageKind::Battery, platform) if BatterySaveRepo::supports(platform) => {
                 Ok(Self::Battery(
                     BatterySaveRepo::create(VersionedStorage::new($storage)?, $id, platform, $label)
@@ -150,6 +151,7 @@ macro_rules! console_platforms {
             (StorageKind::SaveRepo, platform) if CtrNand::supports(platform) => Ok(Self::SaveRepo(
                 CtrNand::open_save_repo(VersionedStorage::new($storage)?).await?,
             )),
+            (StorageKind::MemoryCard,WiiNand::PLATFORM)=>Ok(Self::MemoryCard(crate::impls::wii::SdCard::open(VersionedStorage::new($storage)?).await?)),
             (StorageKind::Battery, platform) if BatterySaveRepo::supports(platform) => Ok(
                 Self::Battery(BatterySaveRepo::open(VersionedStorage::new($storage)?).await?),
             ),
@@ -164,7 +166,7 @@ macro_rules! console_platforms {
 pub enum ConsoleStorage {
     Nand(Arc<dyn VirtualNand>),
     SaveRepo(Arc<dyn SaveRepo>),
-    MemoryCard(Arc<dyn SaveRepo>),
+    MemoryCard(Arc<dyn crate::MemoryCard>),
     Battery(Arc<dyn SaveRepo>),
 }
 
@@ -177,6 +179,13 @@ impl ConsoleStorage {
     /// that volume's kind. A NAND device also carries the platform's save repository.
     pub fn default_device(platform: &str) -> Option<(&'static str, StorageKind)> {
         console_platforms!(device platform)
+    }
+
+    pub fn device_for(platform: &str, kind: StorageKind) -> Option<&'static str> {
+        if kind == StorageKind::MemoryCard && platform == WiiNand::PLATFORM {
+            return Some(crate::impls::wii::SdCard::DEFAULT_DEVICE);
+        }
+        Self::default_device(platform).map(|(name, _)| name)
     }
 
     pub fn supports(kind: StorageKind, platform: &str) -> bool {
@@ -205,15 +214,16 @@ impl ConsoleStorage {
         }
     }
 
-    pub fn save_repo(&self) -> Option<&Arc<dyn SaveRepo>> {
+    pub fn save_repo(&self) -> Option<Arc<dyn SaveRepo>> {
         match self {
             Self::Nand(_) => None,
-            Self::SaveRepo(repo) | Self::MemoryCard(repo) | Self::Battery(repo) => Some(repo),
+            Self::MemoryCard(repo) => Some(repo.clone()),
+            Self::SaveRepo(repo) | Self::Battery(repo) => Some(repo.clone()),
         }
     }
 
     pub fn downcast<T: SaveRepo + 'static>(&self) -> Option<Arc<T>> {
-        Arc::clone(self.save_repo()?).into_any().downcast().ok()
+        self.save_repo()?.into_any().downcast().ok()
     }
 
     pub const fn kind(&self) -> StorageKind {
@@ -228,16 +238,16 @@ impl ConsoleStorage {
     pub async fn metadata(&self) -> Result<VolumeInfo, Error> {
         match self {
             Self::Nand(nand) => nand.metadata().await,
-            Self::SaveRepo(repo) | Self::MemoryCard(repo) | Self::Battery(repo) => {
-                repo.require_volumeinfo().await
-            }
+            Self::MemoryCard(repo) => repo.require_volumeinfo().await,
+            Self::SaveRepo(repo) | Self::Battery(repo) => repo.require_volumeinfo().await,
         }
     }
 
     pub async fn set_label(&self, label: Option<&str>) -> Result<(), Error> {
         match self {
             Self::Nand(nand) => nand.set_label(label).await,
-            Self::SaveRepo(repo) | Self::MemoryCard(repo) | Self::Battery(repo) => {
+            Self::MemoryCard(repo) => VolumeStorage::set_label(&**repo, label).await,
+            Self::SaveRepo(repo) | Self::Battery(repo) => {
                 VolumeStorage::set_label(&**repo, label).await
             }
         }

@@ -19,8 +19,7 @@ async fn mount(platform: &PlatformRepository, mounts: usize) -> VfsResult<Prepar
     .unwrap();
     let resource: Arc<Resource<dyn Volume>> = Arc::new(Resource::new(
         Arc::new(MemoryCardStorageFactory::new(
-            Arc::new(card),
-            Vec::new(),
+            Arc::new(card).session(Vec::new()),
             id,
         )),
         Permissions::ALL,

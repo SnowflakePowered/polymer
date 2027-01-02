@@ -62,3 +62,85 @@ impl Unarchiver for ZipUnarchiver {
         Ok(())
     }
 }
+
+pub struct ZipReader(ZipUnarchiver);
+
+pub struct ZipEntry {
+    pub path: String,
+    pub size: u64,
+    pub crc32: u32,
+    index: usize,
+}
+
+impl ZipReader {
+    pub fn open(path: &Path, max_entries: usize) -> Result<Self, Error> {
+        let archive = ZipUnarchiver::open(path)?;
+        if archive.0.len() > max_entries {
+            return Err(Error::invalid(Format::Zip, "too many archive members"));
+        }
+        Ok(Self(archive))
+    }
+
+    pub fn files(&mut self) -> Result<Vec<ZipEntry>, Error> {
+        let mut files = Vec::new();
+        let archive = &mut self.0.0;
+        for index in 0..archive.len() {
+            let file = archive
+                .by_index_raw(index)
+                .map_err(|e| Error::invalid(Format::Zip, e))?;
+            if file.is_dir() {
+                continue;
+            }
+            let path = file
+                .name()
+                .map_err(|e| Error::invalid(Format::Zip, e))?
+                .replace('\\', "/");
+            if file.is_symlink()
+                || file
+                    .unix_mode()
+                    .is_some_and(|m| !matches!(m & 0o170000, 0 | 0o100000))
+                || path.contains(':')
+                || path.split('/').any(|p| !crate::Archive::valid_component(p))
+            {
+                return Err(Error::UnsafePath(path));
+            }
+            files.push(ZipEntry {
+                path,
+                index,
+                size: file.size(),
+                crc32: file.crc32(),
+            });
+        }
+        Ok(files)
+    }
+
+    pub fn read(&mut self, entry: &ZipEntry, limit: u64) -> Result<Vec<u8>, Error> {
+        let mut bytes = Vec::new();
+        self.copy(entry, &mut bytes, limit)?;
+        Ok(bytes)
+    }
+
+    pub fn copy(
+        &mut self,
+        entry: &ZipEntry,
+        output: &mut impl std::io::Write,
+        limit: u64,
+    ) -> Result<(), Error> {
+        if entry.size > limit {
+            return Err(Error::invalid(Format::Zip, "entry exceeds output limit"));
+        }
+        let file = self
+            .0
+            .0
+            .by_index(entry.index)
+            .map_err(|e| Error::invalid(Format::Zip, e))?;
+        if file.size() != entry.size || file.crc32() != entry.crc32 || file.is_symlink() {
+            return Err(Error::invalid(Format::Zip, "archive entry changed"));
+        }
+        let length = std::io::copy(&mut file.take(entry.size.saturating_add(1)), output)?;
+        if length != entry.size {
+            return Err(Error::invalid(Format::Zip, "invalid decoded length"));
+        }
+        Ok(())
+    }
+}

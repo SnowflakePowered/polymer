@@ -6,6 +6,8 @@ mod digest;
 mod disc_change;
 #[path = "pluginhost/grant.rs"]
 mod grant;
+#[path = "pluginhost/mod_files.rs"]
+mod mod_files;
 #[path = "pluginhost/package_mount.rs"]
 mod package_mount;
 #[path = "pluginhost/packages.rs"]

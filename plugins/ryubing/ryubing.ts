@@ -60,6 +60,7 @@ export async function onLaunch(args: EmulatorLaunchArgs<{
         const file = namespace === "system" ? "prod.keys" : "title.keys";
         fs.mount("/Ryubing/portable/system/" + file, encoder.encode(lines.join("\n") + "\n"), { mode: "r" });
     }
+    for (const mod of args.mods) if (mod.format === "nsw.layeredfs") fs.mount("/Ryubing/portable/mods/contents/" + mod.title.toLowerCase() + "/Polymer", mod.root, { mode: "rx" });
     const pkg = args.launchSet[0].package;
     const homebrew = /\.nro$/i.test(pkg.filename);
     if (homebrew && (pkg.length ?? 0) > 256 * 1024 * 1024) {

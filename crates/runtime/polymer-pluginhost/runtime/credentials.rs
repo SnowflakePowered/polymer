@@ -361,7 +361,7 @@ impl PluginRuntimeHandle {
     ) -> Result<Value, PluginInvocationError> {
         let (plugin, declaration) = self.declaring_plugin(id)?;
         let mut worker = self
-            .worker_options(plugin.as_ref(), BTreeMap::new(), None)
+            .worker_options(plugin.as_ref(), Default::default(), None)
             .await?;
         worker.credentials.session = session.map(|session| SessionBinding {
             origins: declaration.origins,

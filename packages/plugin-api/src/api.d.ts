@@ -27,6 +27,11 @@ export type FileEntry = Digestible & Readonly<{
 
 export type DirEntry = DirectoryEntry | FileEntry;
 export type DirectoryResource = DirectoryEntry;
+export type ReadonlyDirectory = Readonly<{
+    name: string;
+    kind: "directory";
+    [Symbol.asyncIterator](): AsyncIterator<ReadonlyDirectory | FileEntry>;
+}>;
 
 export type PluginStorage = Readonly<{
     getItem<T = unknown>(key: string): T | null,
@@ -161,7 +166,7 @@ export type ScrapeInlineMedia = Readonly<{
 export type ScrapeResult = Readonly<{ key: string, value: ScrapeScalar | ScrapeInlineMedia, source: string }>;
 export type OnScrape = (input: ScrapeInput) => AsyncGenerator<ScrapeResult, void, void>;
 
-export type Mountable = DirEntry | Uint8Array | Configuration | Storage | Package | import("./channel.d.ts").Channel;
+export type Mountable = ReadonlyDirectory | DirEntry | Uint8Array | Configuration | Storage | Package | import("./channel.d.ts").Channel;
 
 export type Filesystem = {
     /** Mounts a temporary scratch directory; mode defaults to rwx. */
@@ -333,10 +338,24 @@ export type FileAddon = Readonly<{
 
 export type Addon = InstalledAddon | FileAddon;
 
+export type CodeListArgs = Readonly<{
+    game: { serial: string | null; titleId: string | null; platform: string };
+    format: string;
+    file: FileEntry;
+}>;
+export type CodeEntry = Readonly<{
+    id: string; name: string; body: string; section?: string; target?: string;
+    source: "user" | "database" | "bundled"; category: "cheat" | "enhancement";
+    hardcore: "blocked" | "allowed";
+}>;
+export type EnabledCode = CodeEntry & Readonly<{ format: string; sourceId: string; value: unknown }>;
+
 export type EmulatorLaunchArgs<Options = unknown, Storages = Readonly<Record<string, Storage | undefined>>> =
     EmulatorLaunchSet & FirmwareContext & KeyReaderContext & Readonly<{
         console: string,
         addons: readonly Addon[],
+        mods: readonly Readonly<{ entrypoint: string | null; capacity?: number; format: string; title: string; root: ReadonlyDirectory | FileEntry; required: boolean; revision: string; options: Record<string, unknown> | null; overrides: number }>[],
+        codes: readonly EnabledCode[],
         controllerTopology: ControllerTopology,
         configuration: Configuration<Options>,
         filesystem: Filesystem,
@@ -348,7 +367,7 @@ export type EmulatorLaunchArgs<Options = unknown, Storages = Readonly<Record<str
         /** The credentials the game's configuration turned on. */
         credentials: readonly string[],
         /** The relay address to give the emulator as its RetroAchievements server, or null when the game's configuration did not turn RetroAchievements on or it is not active for the launch. */
-        retroAchievements: Readonly<{ host: string }> | null,
+        retroAchievements: Readonly<{ host: string; hardcore: boolean }> | null,
     }>;
 
 export type DepotType = import("@polymer-fe/types").DepotType;

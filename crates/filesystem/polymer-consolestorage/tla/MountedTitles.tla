@@ -190,7 +190,7 @@ Claims(layer, path, bug) ==
   CASE layer = "keys" -> path = "key"
     [] layer = "saves" -> path = "save"
     [] layer = "mod" -> path = "replacement" \/ (bug = "Writable" /\ path = "writable")
-    [] layer = "external" -> view["base"] = "external"
+    [] layer = "external" -> view["base"] = "external" /\ path \in {"replacement","original"}
     [] OTHER -> TRUE
 
 Layers(bug) ==
@@ -206,7 +206,7 @@ Owner(path, bug) ==
 LayerOrder(bug) ==
   session =>
     /\ Owner("key", bug) = "keys" /\ Owner("save", bug) = "saves"
-    /\ Owner("replacement", bug) = "mod"
+    /\ Owner("replacement", bug) = "mod" /\ Owner("writable",bug) = "scratch"
     /\ Owner("original", bug) = (IF view["base"] = "external" THEN "external" ELSE "scratch")
 
 ReadOnly(bug) == session => \A p \in Writable : ~Claims("mod", p, bug) /\ Owner(p, bug) # "mod"

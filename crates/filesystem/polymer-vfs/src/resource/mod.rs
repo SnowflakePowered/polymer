@@ -20,6 +20,8 @@ pub enum ResourceOrigin {
     Cache(String),
     Package(String),
     Asar(String),
+    Mod(String),
+    Overlay,
     HostFile,
     Other(String),
 }

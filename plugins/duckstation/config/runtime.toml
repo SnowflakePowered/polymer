@@ -80,3 +80,15 @@ key = "view"
 title = "View"
 type = "string"
 emit = { key = "View" }
+
+[targets.settings.Cheats]
+
+[sections.cheats]
+title = "Cheats"
+target = "settings.Cheats"
+
+[[sections.cheats.options]]
+key = "enable_cheats"
+title = "Enable cheats"
+type = "bool"
+emit = { key = "EnableCheats" }

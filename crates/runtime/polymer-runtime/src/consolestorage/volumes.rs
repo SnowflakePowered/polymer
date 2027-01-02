@@ -144,8 +144,8 @@ impl StorageActor {
             id: metadata.id.simple().to_string(),
             platform: metadata.platform.clone(),
             label: metadata.label.clone(),
-            default_device: ConsoleStorage::default_device(&metadata.platform)
-                .map(|(device, _)| device.to_owned()),
+            keyed: metadata.owner.is_some(),
+            default_device: ConsoleStorage::device_for(&metadata.platform, kind).map(str::to_owned),
             battery_profile: metadata.battery_profile.clone(),
             created: metadata.created.to_string(),
             path: manager

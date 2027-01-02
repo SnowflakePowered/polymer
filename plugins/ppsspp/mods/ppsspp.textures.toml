@@ -1,0 +1,7 @@
+id = "ppsspp.textures"
+version = 1
+platforms = ["SONY_PSP"]
+marker = "textures.ini"
+targets = "(?im)^([a-z]{4}-?[0-9]{5})[ \\t]*="
+layout = "(?i)/textures/([a-z0-9_-]+)$"
+stack = "none"

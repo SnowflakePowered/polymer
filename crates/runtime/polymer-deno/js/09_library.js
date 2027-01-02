@@ -11,7 +11,7 @@ import {
   op_library_keys_remove,
   op_library_firmware_list,
   op_library_firmware_platforms,
-  op_library_games_list, op_library_games_platforms, op_library_games_get, op_library_games_delete,
+  op_library_mods, op_library_games_list, op_library_games_platforms, op_library_games_get, op_library_games_delete,
   op_library_launchables_add, op_library_launchables_find, op_library_launchables_delete,
   op_library_metadata_add, op_library_metadata_update, op_library_metadata_delete,
   op_library_metadata_replace, op_library_metadata_set, op_library_metadata_text, op_library_metadata_url,
@@ -110,6 +110,11 @@ function hostKey(path) {
 
 export function createLibrary(pluginApi) {
   const Library = new EventTarget();
+  const changeMod = async command => {
+    const result = await op_library_mods(command);
+    Library.dispatchEvent(new CustomEvent("contentchange", { detail: Object.freeze({}) }));
+    return result;
+  };
   const games = Object.freeze({
     async list(options = {}) {
       const page = await op_library_games_list(gameQuery(options));
@@ -248,6 +253,24 @@ export function createLibrary(pluginApi) {
         if (removed) Library.dispatchEvent(new CustomEvent("contentchange", { detail: Object.freeze({ platform }) }));
         return removed;
       },
+    }), enumerable: true },
+    mods: { value: Object.freeze({
+      formats: () => op_library_mods({ op: "formats" }),
+      list: () => op_library_mods({ op: "list" }),
+      summary: game => op_library_mods({ op: "summary", game }),
+      compatible: base => op_library_mods({ op: "compatible", base }),
+      remove: id => changeMod({ op: "remove", id }),
+      variant: id => op_library_mods({ op: "variant", id }),
+      create: (name, discs, revisions = {}) => changeMod({ op: "create", name, discs, revisions }),
+      update: (id, name, discs, revisions = {}) => changeMod({ op: "update", id, name, discs, revisions }),
+      stack: Object.freeze({
+        get: game => op_library_mods({ op: "stack", game }),
+        set: (game, bindings) => changeMod({ op: "setStack", game, bindings }),
+      }),
+      codes: Object.freeze({
+        list: game => op_library_mods({ op: "codes", game }),
+        toggle: (game, format, source, id, enabled, value) => changeMod({ op: "toggle", game, format, source, id, enabled, value }),
+      }),
     }), enumerable: true },
     games: { value: games, enumerable: true },
     launchables: { value: launchables, enumerable: true },

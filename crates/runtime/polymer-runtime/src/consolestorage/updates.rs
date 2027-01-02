@@ -22,7 +22,7 @@ impl super::StorageService {
                     "this title runs from its own folder and takes updates there",
                 ));
             }
-            LaunchableUri::File(_) | LaunchableUri::Mounted(_) => None,
+            LaunchableUri::File(_) | LaunchableUri::Mounted(_) | LaunchableUri::Variant(_) => None,
         };
         let title = json!({ "titleId": title_id, "version": null, "artifactId": artifact });
         let spec = Self::title_spec(
@@ -72,7 +72,7 @@ impl super::StorageService {
     ) -> JobSpec {
         let storage = match &launchable.identified.path {
             LaunchableUri::Artifact(artifact) => Some(artifact.storage.simple().to_string()),
-            LaunchableUri::File(_) | LaunchableUri::Mounted(_) => None,
+            LaunchableUri::File(_) | LaunchableUri::Mounted(_) | LaunchableUri::Variant(_) => None,
         };
         params["platform"] = json!(launchable.identified.platform);
         params["storage"] = json!(storage);
@@ -116,6 +116,9 @@ impl super::StorageService {
     }
 
     fn title_id(launchable: &Launchable) -> Result<&str, StorageError> {
+        if matches!(launchable.identified.path, LaunchableUri::Variant(_)) {
+            return Err(StorageError("check updates on the base game".into()));
+        }
         launchable.identified.title_id.as_deref().ok_or_else(|| {
             StorageError("the title has no title ID to check for updates".to_owned())
         })

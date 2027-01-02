@@ -6,7 +6,7 @@ import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
-import { unarchive } from "polymer:unarchive";
+import { unarchive, zipText } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import type {
@@ -23,6 +23,7 @@ const isLinux = osIdentifier.startsWith("linux-");
 const isAndroid = osIdentifier.startsWith("android-");
 
 type Options = {
+        cheats: { enable_cheats: boolean },
         cheevos: { enabled: boolean, challenge_mode: boolean },
         retroachievements: { username: string, token: string, login_timestamp: string, host: string },
         main: {
@@ -68,7 +69,8 @@ type Options = {
         input_sources: { sdl: boolean },
         gamelist: { recursive_paths: string },
         autoupdater: { check_at_startup: boolean },
-        gpu: { resolution_scale: number, renderer: string },
+        texturereplacements: { enable_texture_replacements: boolean, enable_vram_write_replacements: boolean },
+        gpu: { enable_texture_cache: boolean, resolution_scale: number, renderer: string },
         cpu: { overclock_enable: boolean, overclock_numerator: number, overclock_denominator: number },
 };
 
@@ -345,6 +347,12 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     options.folders.patches = path("/User/patches");
     options.folders.save_states = path("/User/savestates");
     options.folders.screenshots = path("/User/screenshots");
+    for (const mod of args.mods) if (mod.format === "duckstation.textures") {
+        args.filesystem.mount("/User/textures/" + mod.title + "/replacements", mod.root, { mode: "rx" });
+        options.texturereplacements.enable_texture_replacements = true;
+        options.texturereplacements.enable_vram_write_replacements = true;
+        options.gpu.enable_texture_cache = true;
+    }
     options.folders.textures = path("/User/textures");
     if (!isAndroid) options.folders.user_resources = path("/DuckStation/resources");
     options.memorycards.card1_type = args.storage.card1 ? "Shared" : "None";
@@ -363,7 +371,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ card
     const account = args.retroAchievements && await credentials.get("retroachievements");
     options.cheevos.enabled = Boolean(account);
     if (args.retroAchievements && account) {
-        options.cheevos.challenge_mode = account.options.hardcore === true;
+        options.cheevos.challenge_mode = args.retroAchievements.hardcore;
         options.retroachievements.username = account.username;
         options.retroachievements.token = encryptLoginToken(account.secrets.token, account.username);
         options.retroachievements.login_timestamp = String(Math.floor(Date.now() / 1000));
@@ -439,3 +447,49 @@ export const onQuit = (context: QuitContext) => StateSlots.save(context.actions,
 export default {
     onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onPauseResume, onDiscChange, onStateSave, onStateResume, onQuit,
 };
+
+export async function databaseCodes({ game }: Pick<import("polymer:api").CodeListArgs, "game">) {
+    const active = await runtime.active();
+    if (!active || !game.serial) return {};
+    const result: Record<string, unknown[]> = {};
+    for (const kind of ["patches", "cheats"]) {
+        const archive = caches.runtime.open(active.name + "/resources/" + kind + ".zip", { read: true });
+        try {
+            const files = await zipText(archive, game.serial);
+            result[kind] = Object.entries(files).flatMap(([path, text]) => {
+                const filename = path.split("/").pop()!;
+                if (filename.split(/[_.]/)[0].toUpperCase() !== game.serial?.toUpperCase()) return [];
+                return parseGroups(text).filter(entry => kind === "cheats" || !/OverrideAspectRatio|EnableWithWidescreen|EnableWithPGXP/i.test(entry.body))
+                    .map(entry => ({ ...entry, id: path + "/" + entry.id, source: "bundled", body: "",
+                        category: kind === "patches" ? "enhancement" : "cheat", hardcore: "blocked" }));
+            });
+        } catch (error) { console.warn("Failed to read " + kind, error); }
+    }
+    return result;
+}
+
+export async function listCodes({ file }: import("polymer:api").CodeListArgs) {
+    return parseGroups(await file.text());
+}
+
+function parseGroups(text: string) {
+    return [...text.matchAll(/^\[([^\]\r\n]+)\]\s*([\s\S]*?)(?=^\[|(?![\s\S]))/gm)].map(m => ({
+        id: m[1], name: m[1], body: m[2].trim(),
+    }));
+}
+
+export function applyCodes(args: Parameters<typeof onLaunch>[0]) {
+    args.configuration.options().cheats.enable_cheats = true;
+    const cheats = args.codes.filter(code => code.source !== "bundled");
+    const bundled = args.codes.filter(code => code.source === "bundled");
+    const names = cheats.map((_, index) => "Polymer " + index);
+    const body = cheats.map((code, i) => "[" + names[i] + "]\n" + code.body).join("\n\n");
+    const settings = ["[Cheats]", "EnableCheats = true", ...names.map(name => "Enable = " + name),
+        ...bundled.filter(code => code.category === "cheat").map(code => "Enable = " + code.name),
+        "[Patches]", ...bundled.filter(code => code.category === "enhancement").map(code => "Enable = " + code.name)].join("\n");
+    for (const id of new Set(args.launchSet.map(disc => disc.package.serial))) {
+        if (!id || !/^[a-z0-9_.-]+$/i.test(id)) throw new Error("Missing game serial");
+        if (cheats.length) args.filesystem.mount("/User/cheats/" + id + ".cht", new TextEncoder().encode(body), { mode: "r" });
+        args.filesystem.mount("/User/gamesettings/" + id + ".ini", new TextEncoder().encode(settings), { mode: "r" });
+    }
+}

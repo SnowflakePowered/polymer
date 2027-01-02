@@ -29,8 +29,8 @@ pub use storage::manifest::{
 };
 pub use storage::memorycard::{
     BatteryFolderSave, FolderBuild, FolderCodec, FolderEntry, FolderFiles, FolderSave, FolderSplit,
-    GameCubeFolderSave, MemoryCard, MemoryCardView, Playstation2FolderFile, Playstation2FolderSave,
-    Reconcile,
+    GameCubeFolderSave, MemoryCard, MemoryCardSession, MemoryCardView, Playstation2FolderFile,
+    Playstation2FolderSave, Reconcile,
 };
 pub use storage::{
     BoxFuture, ChangeSignal, ComposedStorage, DirEntry, DirectoryStorage, EntryKind,

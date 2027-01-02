@@ -168,7 +168,7 @@ pub struct PluginManifest<B> {
     plugin: PluginBlock,
     block: B,
     credentials: Vec<CredentialDeclaration>,
-    document: serde_json::Value,
+    pub(crate) document: serde_json::Value,
 }
 
 pub trait PluginClass: DeserializeOwned + Send + Sync + Sized + 'static {

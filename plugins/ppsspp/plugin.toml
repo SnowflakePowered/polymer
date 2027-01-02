@@ -16,7 +16,7 @@ icon = "icon.png"
 uses = ["retroachievements"]
 
 [plugin.permissions.net]
-allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
+allowed-hosts = ["api.github.com", "raw.githubusercontent.com", "emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
 
 [[plugin.caches]]
 key = "runtime"
@@ -28,6 +28,7 @@ default = "stable"
 choices = ["stable", "preview", "nightly"]
 
 [emulator]
+mod-formats = ["mods/*.toml"]
 platforms = ["SONY_PSP"]
 
 [emulator.android]
@@ -39,3 +40,7 @@ definitions = ["config/runtime.toml", "config/actions.toml", "config/input.toml"
 [emulator.savestates]
 max = 10
 revision = "1.20.4"
+
+[[plugin.caches]]
+key = "codes"
+label = "CWCheat database"

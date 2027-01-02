@@ -141,6 +141,33 @@ export async function onConfigure(
     };
 }
 
+async function mountGraphicMods(args: EmulatorLaunchArgs<Options, Storages>) {
+    const id = normalizeTitleId(args.launchSet[0].package.titleId);
+    for (const [index, mod] of args.mods.entries()) {
+        if (!id) throw new Error("Graphic packs require a title ID");
+        const path = "graphicPacks/imported/" + index;
+        let rules = "[Definition]\ntitleIds = 0x" + id + "\nname = Polymer " + index + "\npath = Polymer/" + index + "\nversion = 6\n";
+        let found = false;
+        if (mod.root.kind !== "directory") throw new Error("Graphic packs require a directory");
+        for await (const item of mod.root) {
+            if (item.name.toLowerCase() === "rules.txt" && item.kind === "file") {
+                rules = await item.text();
+                found = true;
+            } else {
+                args.filesystem.mount("/Cemu/" + path + "/" + item.name, item, { mode: item.kind === "directory" ? "rx" : "r" });
+            }
+        }
+        if (mod.format === "cemu.graphicpack" && !found) throw new Error("Missing rules.txt");
+        const titles = rules.match(/^\s*titleIds\s*=\s*([^\r\n]+)/im)?.[1].split(",").map(x => normalizeTitleId(x.trim()));
+        if (!titles?.includes(id) || !/^\s*\[Definition\]/im.test(rules)) throw new Error("Graphic pack does not match this game");
+        rules = rules.replace(/^[ \t]*fsPriority[ \t]*=.*$/gim, "").replace(/\[Definition\]/i, "[Definition]\nfsPriority = " + (10000 + index));
+        args.filesystem.mount("/Cemu/" + path + "/rules.txt", new TextEncoder().encode(rules), { mode: "r" });
+        const entry = args.configuration.options().content.graphics_packs.append();
+        entry.filename = path + "/rules.txt";
+        entry.enabled = true;
+    }
+}
+
 export async function onLaunch(args: EmulatorLaunchArgs<Options, Storages>) {
     const userConfiguration = validUserConfiguration(args.userConfiguration);
     const api = selectedApi(userConfiguration);
@@ -170,6 +197,7 @@ export async function onLaunch(args: EmulatorLaunchArgs<Options, Storages>) {
         }
     }
 
+    await mountGraphicMods(args);
     args.filesystem.mount("/Cemu/Cemu.exe", entries.get("Cemu.exe")!, { mode: "rx" });
     const discKeys: string[] = [];
     for (const key of await args.keyStore.list({ namespace: "content" })) {

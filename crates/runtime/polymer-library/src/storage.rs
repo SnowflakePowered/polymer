@@ -101,6 +101,17 @@ impl StorageManager {
         &self.root
     }
 
+    pub async fn prepare_card(
+        &self,
+        id: Uuid,
+        repo: Arc<dyn polymer_consolestorage::MemoryCard>,
+        package: Option<polymer_consolestorage::savegame::Package>,
+        layers: Vec<polymer_consolestorage::nand::ModLayer>,
+    ) -> std::io::Result<Arc<dyn polymer_consolestorage::MemoryCardSession>> {
+        let state = self.root.join("cards").join(id.to_string());
+        tokio::task::spawn_blocking(move || repo.prepare(package.as_ref(), state, &layers)).await?
+    }
+
     pub fn platform_path(&self, platform: &str) -> PathBuf {
         self.root.join("platforms").join(platform)
     }
@@ -156,6 +167,48 @@ impl StorageManager {
         } else {
             ConsoleStorage::create(StorageKind::Battery, platform, storage, id, label).await
         }
+    }
+
+    pub async fn open_keyed(
+        &self,
+        kind: StorageKind,
+        platform: &str,
+        key: &str,
+        device: &str,
+        profile: Option<&str>,
+    ) -> Result<Uuid, Error> {
+        if kind == StorageKind::Nand || !ConsoleStorage::supports(kind, platform) {
+            return Err(Error::Unsupported(format!(
+                "no keyed {} on {platform}",
+                kind.as_str()
+            )));
+        }
+        let bytes = serde_json::json!([
+            "polymer:keyed:v1",
+            platform,
+            key,
+            kind.as_str(),
+            device,
+            profile
+        ])
+        .to_string();
+        let digest = blake3::hash(bytes.as_bytes());
+        let id = uuid::Builder::from_custom_bytes(digest.as_bytes()[..16].try_into().unwrap())
+            .into_uuid();
+        let repository = self.repository(platform)?;
+        if !repository.contains(kind, id)? {
+            let label = Some(format!(
+                "Variant {} · {}",
+                key.chars().take(8).collect::<String>(),
+                profile.unwrap_or("Default")
+            ));
+            let storage = repository
+                .volume(kind, id)
+                .with_owner(key)
+                .with_battery_profile(profile.filter(|_| kind == StorageKind::Battery));
+            ConsoleStorage::create(kind, platform, storage, id, label).await?;
+        }
+        Ok(id)
     }
 
     pub async fn open(
@@ -275,7 +328,7 @@ impl StorageManager {
 
     /// The platform's oldest volume of `kind`, which launches use by default.
     pub fn oldest(&self, kind: StorageKind, platform: &str) -> Result<Option<Uuid>, Error> {
-        Ok(self.repository(platform)?.ids(kind)?.into_iter().min())
+        self.repository(platform)?.default_id(kind)
     }
 
     /// The platform's oldest volume of `kind`, created on first use.
@@ -358,7 +411,30 @@ impl StorageManager {
     }
 
     pub async fn delete(&self, kind: StorageKind, platform: &str, id: Uuid) -> Result<(), Error> {
-        self.repository(platform)?.delete(kind, id)
+        let repository = self.repository(platform)?;
+        let state = self.root().join("cards").join(id.to_string());
+        if kind != StorageKind::MemoryCard || !state.is_dir() {
+            return repository.delete(kind, id);
+        }
+        let lock = state.with_extension("session.lock");
+        let lease = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&lock)
+            .map_err(|e| Error::io(&lock, e))?;
+        lease.try_lock().map_err(|e| Error::io(&lock, e.into()))?;
+        let removed = tempfile::tempdir_in(self.root()).map_err(|e| Error::io(&state, e))?;
+        let backup = removed.path().join("card");
+        std::fs::rename(&state, &backup).map_err(|e| Error::io(&state, e))?;
+        if let Err(error) = repository.delete(kind, id) {
+            let path = removed.keep().join("card");
+            std::fs::rename(path, &state).map_err(|e| Error::io(&state, e))?;
+            return Err(error);
+        }
+        drop(lease);
+        Ok(())
     }
 
     async fn platforms(path: &Path) -> Vec<String> {

@@ -4,6 +4,7 @@
 
 mod configuration;
 mod consolestorage;
+mod content;
 pub mod controllers;
 pub mod frontend;
 mod instance;
@@ -13,7 +14,6 @@ mod launchable_configuration;
 mod library;
 mod session;
 mod sources;
-mod content;
 mod storage;
 
 pub use configuration::{
@@ -22,6 +22,7 @@ pub use configuration::{
     PreparedGame, describe_api as describe_configuration,
 };
 pub use consolestorage::StorageService;
+pub use content::LaunchContent;
 pub use controllers::{
     ControllerAssignmentSnapshot, ControllerCommandOutcome, ControllerManager,
     ControllerManagerEffect, ControllerProfiles, ControllerSessionCommit,

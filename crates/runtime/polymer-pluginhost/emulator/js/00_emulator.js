@@ -45,6 +45,16 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
   args.configuration = configuration;
   args.filesystem = __polymerFilesystem.filesystem;
   args.storage = __polymerFilesystem.storage;
+  const emulator = __polymerPlugin.manifest.emulator;
+  const supported = new Set([...(emulator?.["console-mods"] ?? []), ...(emulator?.["mod-formats"] ?? []).map(format => format.id)]);
+  args.mods = Object.freeze((args.mods ?? []).filter(info => info.required || supported.has(info.format)).map(({ resource, ...info }) => {
+    if (!supported.has(info.format)) throw new Error("This emulator does not support " + info.format);
+    const root = info.file ? __polymerFilesystem.fileResource(info.file) : __polymerFilesystem.content[resource];
+    delete info.file;
+    if (!root) throw new Error("Missing content resource for " + info.format);
+    return Object.freeze({ ...info, root });
+  }));
+  args.codes = Object.freeze((args.codes ?? []).filter(code => supported.has(code.format)));
   args.prompt = __polymerChannels.prompt;
   args.firmwareStore = __polymerFirmware.store;
   args.keyStore = __polymerKeys.reader;
@@ -73,6 +83,7 @@ async function launch(entrypoint, args, configurationId, explicitDefault) {
 
   let result;
   try {
+    if (args.codes.length) await module.applyCodes(args);
     result = await Reflect.apply(onLaunch, receiver, [args]);
   } catch (error) {
     if (error instanceof EmulatorNotInstalledError && __polymerFilesystem.installed === null) {

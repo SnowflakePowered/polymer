@@ -28,6 +28,10 @@ impl BiosFile {
             ));
         }
         let byte_length = metadata.len();
+        const MAX_BIOS_BYTES: u64 = 64 * 1024 * 1024;
+        if byte_length > MAX_BIOS_BYTES {
+            return Ok(None);
+        }
         let mut hashes = HashMap::new();
         for machine in consolespec::MachineSpec::all() {
             for bios in machine.bios() {

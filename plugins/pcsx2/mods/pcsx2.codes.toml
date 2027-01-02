@@ -1,0 +1,6 @@
+id = "pcsx2.codes"
+version = 1
+platforms = ["SONY_PS2"]
+marker = ".pnach"
+layout = "(?i)/(?:([a-z0-9_.-]+)_)?[0-9a-f]{8}[^/]*\\.pnach$"
+stack = "codes"

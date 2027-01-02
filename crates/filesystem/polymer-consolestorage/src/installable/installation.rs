@@ -1,5 +1,5 @@
 use super::progress::ProgressReporter;
-use super::{Depot, DepotFile, InstallContext, InstallEvent, artifacts::Artifact};
+use super::{DepotFile, InstallContext, InstallDepot, InstallEvent, artifacts::Artifact};
 use crate::Error;
 use crate::nand::VirtualNand;
 use genawaiter::{
@@ -43,7 +43,7 @@ pub struct Installation<'a> {
     outcome: Option<Result<Artifact, Error>>,
 }
 impl<'a> Installation<'a> {
-    pub fn new<D: Depot, N: VirtualNand + ?Sized>(
+    pub fn new<D: InstallDepot, N: VirtualNand + ?Sized>(
         depot: D,
         path: &Path,
         nand: &'a N,
@@ -91,7 +91,7 @@ impl<'a> Installation<'a> {
 
     /// Yields the title, then validates and extracts each batch, yielding progress as it
     /// is reported and every installed file, then records the artifact.
-    async fn drive<D: Depot, N: VirtualNand + ?Sized>(
+    async fn drive<D: InstallDepot, N: VirtualNand + ?Sized>(
         co: Co<InstallEvent>,
         depot: D,
         root: String,
@@ -121,7 +121,7 @@ impl<'a> Installation<'a> {
     }
 
     /// Checks the NAND and the depot's contents, then prepares extraction.
-    async fn prepare<D: Depot, N: VirtualNand + ?Sized>(
+    async fn prepare<D: InstallDepot, N: VirtualNand + ?Sized>(
         depot: D,
         root: String,
         nand: &N,

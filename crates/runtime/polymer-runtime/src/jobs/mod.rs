@@ -195,6 +195,7 @@ impl JobService {
         storage: Option<crate::StorageService>,
         library: Option<polymer_deno::polymer::Library>,
         catalog: Option<Arc<GameCatalog>>,
+        plugins: polymer_pluginhost::runtime::PluginRuntimeHandle,
     ) -> Result<Self, std::io::Error> {
         let (ready, startup) = std::sync::mpsc::sync_channel(1);
         std::thread::Builder::new()
@@ -203,9 +204,15 @@ impl JobService {
                 let system = System::new();
                 let actor = system.block_on(async move {
                     let importer = match (&store, library, &storage, &catalog) {
-                        (Some(store), Some(library), Some(storage), Some(catalog)) => Some(
-                            Importer::new(store.clone(), library, storage.clone(), catalog.clone()),
-                        ),
+                        (Some(store), Some(library), Some(storage), Some(catalog)) => {
+                            Some(Importer::new(
+                                store.clone(),
+                                library,
+                                storage.clone(),
+                                catalog.clone(),
+                                plugins,
+                            ))
+                        }
                         _ => None,
                     };
                     JobActor {

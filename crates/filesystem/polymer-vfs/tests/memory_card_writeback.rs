@@ -4,8 +4,7 @@ use std::time::{Duration, Instant};
 
 use polymer_consolestorage::impls::ps1::PlaystationMemoryCard;
 use polymer_consolestorage::{
-    GitVolumeStorage, MemoryCard, MemoryCardView, PlatformRepository, Storage, StorageKind,
-    VersionedStorage,
+    GitVolumeStorage, MemoryCardView, PlatformRepository, Storage, StorageKind, VersionedStorage,
 };
 use polymer_vfs::{
     ExclusiveResourceKey, FilesystemPlan, FinalizationReason, MemoryCardFileFactory, Permissions,

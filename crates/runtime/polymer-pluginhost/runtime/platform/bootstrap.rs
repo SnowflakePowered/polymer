@@ -2,7 +2,7 @@ use super::super::{PluginInvocationError, PluginRuntimeHandle, worker::invoke_ex
 use polymer_library::jobs::JobHandle;
 use polymer_library::{StorageInspection, StorageManager};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 use uuid::Uuid;
 
 impl PluginRuntimeHandle {
@@ -20,7 +20,7 @@ impl PluginRuntimeHandle {
             .platform(platform)
             .ok_or_else(|| PluginInvocationError::worker("Platform provider unavailable"))?;
         let mut worker = self
-            .worker_options(provider.as_ref(), BTreeMap::new(), None)
+            .worker_options(provider.as_ref(), Default::default(), None)
             .await?;
         worker.platform.target = Some((manager.clone(), platform.to_owned(), id));
         worker.firmware.platform = Some(platform.to_owned());

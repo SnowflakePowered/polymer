@@ -30,7 +30,7 @@ impl CtrSaveRepo {
         platform: &str,
         label: Option<String>,
     ) -> Result<Arc<dyn SaveRepo>, Error> {
-        Self::create_for_platform(storage, id, platform, label).await
+        Ok(Self::create_for_platform(storage, id, platform, label).await?)
     }
 }
 

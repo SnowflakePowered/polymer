@@ -1,4 +1,5 @@
-pub(super) const SCHEMA: &str = r#"
+pub(super) const SCHEMA: &str = concat!(
+    r#"
 CREATE TABLE IF NOT EXISTS binaries (
     id BLOB PRIMARY KEY NOT NULL CHECK (length(id) = 16),
     blake3 BLOB NOT NULL CHECK (length(blake3) = 32),
@@ -25,6 +26,9 @@ CREATE TABLE IF NOT EXISTS launchables (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS launchables_host ON launchables(host_key);
 CREATE INDEX IF NOT EXISTS launchables_install ON launchables(install_path);
+"#,
+    include_str!("mods.sql"),
+    r#"
 CREATE TABLE IF NOT EXISTS library_sources (
     id BLOB PRIMARY KEY NOT NULL CHECK (length(id) = 16),
     root TEXT NOT NULL CHECK (length(root) > 0),
@@ -201,4 +205,5 @@ BEGIN
         WHERE root_binary_id = COALESCE(OLD.parent_binary_id, OLD.id));
 END;
 PRAGMA user_version = 1;
-"#;
+"#
+);

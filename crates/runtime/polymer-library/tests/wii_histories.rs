@@ -7,6 +7,57 @@ use polymer_consolestorage::{Error, PlatformRepository, Storage, StorageKind, Vo
 use wii_support::{Wad, WiiFixture};
 
 #[tokio::test]
+async fn shared_wii_settings_survive_remount_and_follow_the_profile() {
+    use polymer_consolestorage::VersionedStorage;
+    use std::sync::Arc;
+
+    let fixture = WiiFixture::new().await;
+    let first = uuid::Uuid::new_v4();
+    let second = uuid::Uuid::new_v4();
+    let profiles = [(first, b"first".as_slice()), (second, b"second".as_slice())];
+    let settings = "shared2/Pulsar/RetroRewind6/RRGameSettings.pul";
+    for (id, bytes) in profiles {
+        let profile = fixture.platform.volume(StorageKind::SaveRepo, id);
+        let saves = WiiNand::new_save_repo(VersionedStorage::new(profile).unwrap(), id, None)
+            .await
+            .unwrap();
+        let mounted = fixture
+            .nand
+            .compose(Some(saves.clone()), Arc::new(fixture.keys.clone()))
+            .await
+            .unwrap();
+        assert_eq!(
+            mounted.read_bytes("shared2/ec/shopsetu.log").unwrap(),
+            [0; 32]
+        );
+        assert!(!mounted.exists(settings));
+        mounted
+            .create_dir_all("shared2/Pulsar/RetroRewind6")
+            .unwrap();
+        mounted
+            .create(settings)
+            .unwrap()
+            .write_all_at(0, bytes)
+            .unwrap();
+        mounted.sync(settings).unwrap();
+        saves.checkpoint_saves().await.unwrap();
+    }
+    for (id, bytes) in profiles {
+        let profile = fixture.platform.volume(StorageKind::SaveRepo, id);
+        let saves = WiiNand::open_save_repo(VersionedStorage::new(profile).unwrap())
+            .await
+            .unwrap();
+        let mounted = fixture
+            .nand
+            .compose(Some(saves.clone()), Arc::new(fixture.keys.clone()))
+            .await
+            .unwrap();
+        assert_eq!(mounted.read_bytes(settings).unwrap(), bytes);
+        assert!(saves.enumerate_saves().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
 async fn composed_rename_refuses_pending_save_restore_until_recovery() {
     use polymer_consolestorage::savegame::SaveDepotId;
     use polymer_consolestorage::{Save, VersionedStorage};

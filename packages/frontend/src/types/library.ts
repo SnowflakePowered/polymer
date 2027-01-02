@@ -84,7 +84,15 @@ export type LibraryPlayKey =
 
 export type GameImport = Readonly<{ launchable: LibraryLaunchable; job: Job | null }>;
 /** What an import found and applied, as `detail.result` of its completed `import` job. */
+export type ModSetting = Readonly<{ xml: string; "section-name": string; "option-name": string; "option-id": string; choice: number; choices: string[] }>;
+export type LibraryMod = Readonly<{ entrypoint: string | null; settings: ModSetting[]; requiresVariant: boolean; id: string; name: string; format: string; digest: string; lineage: string; title: string | null; platform: string | null; platforms: string[] | null; stack: string | null; sourceSize: number | null; sourceCrc32: number | null }>;
+export type VariantDisc = Readonly<{ base: string; steps: readonly string[]; options?: Record<string, unknown> }>;
+export type VariantInfo = Readonly<{ binaryId: string; root: string; base: string | null; baseBinary: string; steps: readonly string[]; options: Record<string, unknown>; filename: string; byteLength: number; saveKey: string; chain: string }>;
+export type ModBinding = Readonly<{ modId: string; enabled: boolean; options?: unknown }>;
+export type ModCode = Readonly<{ format: string; sourceId: string; id: string; name: string; enabled: boolean; value?: unknown }>;
 export type LibraryImportResult =
+  | Readonly<{ kind: "mods"; mods: readonly Pick<LibraryMod, "id" | "name" | "format">[] }>
+  | Readonly<{ kind: "patch"; id: string; name: string; format: string }>
   | Readonly<{ kind: "games"; imports: readonly Readonly<{ launchable: LibraryLaunchableData; job: Job | null }>[] }>
   | Readonly<{ kind: "firmware"; firmware: FirmwareDescription }>
   | Readonly<{ kind: "installables"; installables: readonly InstallablePackage[] }>
@@ -154,6 +162,24 @@ export interface LibraryApi extends EventTarget {
     /** False only when the title needs a license and no key for it has been imported. */
     licensed(platform: string, titleId: string): Promise<boolean>;
     remove(platform: string, namespace: "system" | "content", id: string): Promise<boolean>;
+  }>;
+  readonly mods: Readonly<{
+    formats(): Promise<readonly Readonly<{ id: string; provider: string; class: "console" | "emulator"; label: string; platforms: string[]; version: number }>[]>;
+    list(): Promise<LibraryMod[]>;
+    summary(game: string): Promise<{format: string; title: string; overrides: number; files: number}[]>;
+    compatible(base: string): Promise<string[]>;
+    remove(id: string): Promise<void>;
+    variant(id: string): Promise<VariantInfo | null>;
+    create(name: string, discs: readonly VariantDisc[], revisions?: Record<string, string>): Promise<string>;
+    update(id: string, name: string, discs: readonly VariantDisc[], revisions?: Record<string, string>): Promise<string>;
+    stack: Readonly<{
+      get(game: string): Promise<ModBinding[]>;
+      set(game: string, bindings: readonly ModBinding[]): Promise<ModBinding[]>;
+    }>;
+    codes: Readonly<{
+      list(game: string): Promise<ModCode[]>;
+      toggle(game: string, format: string, source: string, id: string, enabled: boolean, value?: unknown): Promise<void>;
+    }>;
   }>;
   readonly games: Readonly<{
     /**

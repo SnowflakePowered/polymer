@@ -43,6 +43,36 @@ async function invoke(entrypoint, path, args, job) {
     throw new TypeError(`plugin export '${path.join(".")}' is not a function`);
   }
   const name = path.at(-1);
+  if (name === "listCodes") {
+    const { game, format, sources } = args[0];
+    const listings = Object.create(null);
+    for (const { modId, resource } of sources) {
+      try {
+        const root = __polymerFilesystem.content[resource];
+        const entries = [];
+        for await (const file of root) {
+          if (file.kind !== "file") continue;
+          for (const entry of await value.call(receiver, { game, format, file })) {
+            entries.push({ ...entry, source: "user", category: "cheat", hardcore: "blocked" });
+          }
+        }
+        listings[modId] = entries;
+      } catch (error) {
+        console.warn("Failed to list code pack", modId, error);
+      }
+    }
+    if (typeof namespace.databaseCodes === "function") {
+      try {
+        const databases = await namespace.databaseCodes({ game, format });
+        for (const [source, entries] of Object.entries(databases)) {
+          if (/^[a-z][a-z0-9_.-]{0,63}$/i.test(source)) listings[args[0].plugin + ":" + source] = entries;
+        }
+      } catch (error) {
+        console.warn("Failed to list code database", format, error);
+      }
+    }
+    return listings;
+  }
   if (name === "onImportResource") {
     const [source, { stage, name }] = args;
     const directory = __polymerResources.directory(stage);
@@ -100,7 +130,8 @@ async function exports(entrypoint) {
   const fallback = namespace.default !== null && typeof namespace.default === "object"
     ? Object.entries(namespace.default)
     : [];
-  return [...new Set([...named, ...fallback].filter(([, value]) => typeof value === "function").map(([name]) => name))];
+  const functions = [...new Set([...named, ...fallback].filter(([, value]) => typeof value === "function").map(([name]) => name))];
+  return functions;
 }
 
 Object.defineProperty(globalThis, "__polymerPluginRuntime", {

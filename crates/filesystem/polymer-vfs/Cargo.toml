@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+polymer-patch.workspace = true
 asar.workspace = true
 blake3.workspace = true
 bstr = "1"

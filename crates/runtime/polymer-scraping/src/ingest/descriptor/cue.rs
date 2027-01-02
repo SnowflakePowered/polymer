@@ -8,25 +8,7 @@ impl Descriptor for Cue {
     const ENTRYPOINT: &'static str = "disc.cue";
 
     fn operands(manifest: &PackageManifest) -> Result<usize, ScrapingError> {
-        let sheet = cuna::CueSheet::new(&manifest.cue)
-            .map_err(|error| ScrapingError::InvalidMedia(error.to_string()))?;
-        let references: Vec<_> = sheet
-            .files
-            .iter()
-            .map(|file| file.name.as_str())
-            .chain(sheet.header.cdtextfile.as_deref())
-            .collect();
-        for name in references {
-            if !manifest
-                .files
-                .iter()
-                .any(|file| file.name.replace('\\', "/") == name.replace('\\', "/"))
-            {
-                return Err(ScrapingError::InvalidMedia(format!(
-                    "CUE references an unbound file: {name}"
-                )));
-            }
-        }
+        let sheet = manifest.cue_sheet().map_err(ScrapingError::InvalidMedia)?;
         Ok(sheet.files.len() + usize::from(sheet.header.cdtextfile.is_some()))
     }
 

@@ -1,0 +1,8 @@
+id = "pcsx2.textures"
+version = 1
+platforms = ["SONY_PS2"]
+marker = "replacements"
+layout = "(?i)/textures/([a-z0-9_.-]+)/replacements$"
+stack = "merge"
+key = "(?i)(?:^|/)([^/]+?)(?:-mip\\d+)?\\.(?:dds|png)$"
+evidence = "(?i)^[0-9a-f]{8}(?:-.*)?\\.(?:png|dds)$"

@@ -195,6 +195,7 @@ impl LibraryService {
             games_list: self.reader.clone().recipient(),
             games_platforms: self.reader.clone().recipient(),
             games_get: self.reader.clone().recipient(),
+            mods: self.actor.clone().recipient(),
             games_delete: self.actor.clone().recipient(),
             launchables_add: self.actor.clone().recipient(),
             launchables_find: self.reader.clone().recipient(),

@@ -32,12 +32,26 @@ impl FilesystemState {
         authority: Permissions,
         permissions: Permissions,
     ) -> Result<VfsPathBuf, VfsError> {
-        match uri.resolve()? {
+        let resolved = match uri {
+            LaunchableUri::File(path) if self.content_files.contains_key(path) => {
+                ResolvedLaunchable::File(path.clone())
+            }
+            _ => uri.resolve()?,
+        };
+        match resolved {
             ResolvedLaunchable::Directory { path, entrypoint } => {
+                let origin = if self.overlays.contains_key(&path) {
+                    ResourceOrigin::Overlay
+                } else {
+                    ResourceOrigin::HostFile
+                };
                 let handle = self.insert_volume(Resource::new(
-                    Arc::new(PackageDirectoryFactory::new(path)),
+                    self.overlays
+                        .get(&path)
+                        .cloned()
+                        .unwrap_or_else(|| Arc::new(PackageDirectoryFactory::new(path))),
                     authority,
-                    ResourceOrigin::HostFile,
+                    origin,
                 ));
                 self.plan
                     .mount_tree(target.clone(), self.volume(handle)?, permissions);
@@ -109,7 +123,10 @@ impl FilesystemState {
         permissions: Permissions,
     ) -> Result<(), VfsError> {
         let handle = self.insert_file(Resource::new(
-            Arc::new(HostFileFactory::new(path, false)),
+            self.content_files
+                .get(&path)
+                .cloned()
+                .unwrap_or_else(|| Arc::new(HostFileFactory::new(path, false))),
             authority,
             ResourceOrigin::HostFile,
         ));

@@ -16,7 +16,7 @@ impl Package {
         catalog: &GameCatalog,
     ) -> Result<Self, crate::ScrapingError> {
         let id = launchable.id;
-        let mut package = Self::from_launchable(launchable);
+        let mut package = Self::from_launchable(catalog.resolve_variant(launchable).await?);
         let Some(manifest) = &package.manifest else {
             package.prepare_launch()?;
             return Ok(package);

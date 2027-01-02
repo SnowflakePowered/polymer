@@ -1,0 +1,7 @@
+id = "cemu.graphicpack"
+version = 1
+platforms = ["NINTENDO_WIIU"]
+marker = "rules.txt"
+targets = "(?im)^[ \\t]*titleIds[ \\t]*=[ \\t]*([0-9a-fx, \\t]+)"
+layout = "(?i)/[^/]+$"
+stack = "native"

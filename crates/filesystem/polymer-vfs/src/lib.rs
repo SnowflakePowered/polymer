@@ -16,8 +16,9 @@ mod traits;
 pub use backends::AppImageVolumeFactory;
 pub use backends::{
     AsarVolumeFactory, BatteryStorageFactory, ChannelVolume, HostDirectoryFactory, HostFileFactory,
-    MemoryCardFileFactory, MemoryCardStorageFactory, MemoryFileFactory, NandVolumeFactory,
-    PackageDirectoryFactory, TempDirectoryFactory,
+    ManifestVolume, MemoryCardFileFactory, MemoryCardStorageFactory, MemoryFileFactory,
+    NandVolumeFactory, OverlayFactory, PackageDirectoryFactory, PatchedFileFactory,
+    TempDirectoryFactory,
 };
 pub use error::{VfsError, VfsResult};
 pub use host::{

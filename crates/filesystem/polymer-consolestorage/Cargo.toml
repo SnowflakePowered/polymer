@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+polymer-patch.workspace = true
 nx-archive = "0.1.2"
 tracing.workspace = true
 polymer-banner.workspace = true
@@ -22,6 +23,7 @@ image = { version = "0.25", default-features = false, features = ["png", "tga"] 
 base64.workspace = true
 jiff = { version = "0.2.35", features = ["serde"] }
 walkdir = "2.5.0"
+regex.workspace = true
 tokio = { version = "1.53.0", features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
 quick-xml = { version = "0.39.4", features = ["serialize"] }
 serde.workspace = true

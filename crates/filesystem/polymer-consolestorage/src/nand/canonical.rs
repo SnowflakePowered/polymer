@@ -115,11 +115,11 @@ impl<L: NandLayout> CanonicalNand<L> {
         id: Uuid,
         label: Option<String>,
     ) -> Result<Arc<dyn SaveRepo>, Error> {
-        DirectorySaveRepo::<L::SaveLayout>::create_default(storage, id, label).await
+        Ok(DirectorySaveRepo::<L::SaveLayout>::create_default(storage, id, label).await?)
     }
 
     pub async fn open_save_repo(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
-        DirectorySaveRepo::<L::SaveLayout>::open(storage).await
+        Ok(DirectorySaveRepo::<L::SaveLayout>::open(storage).await?)
     }
 }
 
@@ -161,15 +161,17 @@ impl<L: NandLayout> VirtualNand for CanonicalNand<L> {
         L::try_install(self, path, keys)
     }
 
-    async fn compose(
+    async fn compose_layers(
         &self,
         saves: Option<Arc<dyn SaveRepo>>,
         keys: Arc<dyn KeyReader>,
+        mounts: Vec<crate::TitleMount>,
+        mods: Vec<super::ModLayer>,
     ) -> Result<Arc<dyn MountableStorage>, Error> {
         <dyn SaveRepo>::require::<DirectorySaveRepo<L::SaveLayout>>(saves.as_ref(), L::NAME)?;
         let keys = L::compose_keys(&self.storage, keys).await?;
         L::prepare_compose(&*self.storage, saves.as_deref())?;
-        self.compose_standard(keys, saves, L::SCRATCH_DIRS)
+        self.compose_standard(keys, saves, L::SCRATCH_DIRS, mounts, mods)
     }
 
     fn platform(&self) -> &str {

@@ -5,7 +5,7 @@ use crate::Error;
 use crate::impls::ps3::{Ps3Nand, TitleId};
 use crate::impls::sony::metadata::SonyMetadata;
 use crate::installable::artifacts::ArtifactEntrypoint;
-use crate::installable::{DepotType, EmbeddedKeys, InPlaceDepot};
+use crate::installable::{Depot, DepotType, EmbeddedKeys, InPlaceDepot};
 
 /// An installed HDD game directory, as found in another emulator's
 /// `dev_hdd0/game`.
@@ -16,12 +16,10 @@ pub struct Ps3GameDirectory {
 
 impl EmbeddedKeys for Ps3GameDirectory {}
 
-impl InPlaceDepot for Ps3GameDirectory {
-    const PLATFORM: &'static str = Ps3Nand::PLATFORM;
-    const MARKERS: &'static [&'static str] = &["PARAM.SFO"];
-    const MANAGED_UPDATES: bool = false;
+impl Depot for Ps3GameDirectory {
+    type Context = ();
 
-    fn locate(root: &Path) -> Result<Self, Error> {
+    fn open(root: &Path, _: ()) -> Result<Self, Error> {
         let path = root.join("PARAM.SFO");
         let sfo = SonyMetadata::read(
             File::open(&path).map_err(|error| Error::io(&path, error))?,
@@ -51,6 +49,12 @@ impl InPlaceDepot for Ps3GameDirectory {
             install_path: format!("dev_hdd0/game/{directory}"),
         })
     }
+}
+
+impl InPlaceDepot for Ps3GameDirectory {
+    const PLATFORM: &'static str = Ps3Nand::PLATFORM;
+    const MARKERS: &'static [&'static str] = &["PARAM.SFO"];
+    const MANAGED_UPDATES: bool = false;
 
     fn title_at(install_path: &str) -> Option<String> {
         install_path

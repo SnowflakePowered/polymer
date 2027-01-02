@@ -38,12 +38,8 @@ impl CuePreparation {
             };
             let name = line[start..end].trim_matches('"');
             let index = manifest
-                .files
-                .iter()
-                .position(|file| file.name.replace('\\', "/") == name.replace('\\', "/"))
-                .ok_or_else(|| {
-                    ScrapingError::InvalidMedia(format!("unbound CUE operand: {name}"))
-                })?;
+                .file_index(name)
+                .map_err(ScrapingError::InvalidMedia)?;
             parts.push(CuePart::Text(line[..start].to_owned()));
             parts.push(CuePart::File(index));
             parts.push(CuePart::Text(line[end..].to_owned()));

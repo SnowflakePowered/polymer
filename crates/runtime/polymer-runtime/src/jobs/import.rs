@@ -2,7 +2,7 @@ use polymer_deno::polymer::{
     Library,
     consolestorage::List,
     jobs::{Job, JobsError},
-    library::{InstalledArtifact, LaunchablesAdd, LibraryImport},
+    library::{InstalledArtifact, LaunchablesAdd, LibraryError, LibraryImport},
 };
 use polymer_library::GameCatalog;
 use polymer_library::jobs::{
@@ -23,6 +23,7 @@ pub(super) struct Importer {
     library: Library,
     storage: crate::StorageService,
     catalog: Arc<GameCatalog>,
+    plugins: polymer_pluginhost::runtime::PluginRuntimeHandle,
     arbiter: actix::ArbiterHandle,
     identifying: Arc<watch::Sender<usize>>,
 }
@@ -64,12 +65,14 @@ impl Importer {
         library: Library,
         storage: crate::StorageService,
         catalog: Arc<GameCatalog>,
+        plugins: polymer_pluginhost::runtime::PluginRuntimeHandle,
     ) -> Self {
         Self {
             store,
             library,
             storage,
             catalog,
+            plugins,
             arbiter: actix::Arbiter::current(),
             identifying: Arc::new(watch::Sender::new(0)),
         }
@@ -161,12 +164,57 @@ impl Importer {
             "identify",
             format!("Identifying {}", current.title),
             async {
-                let result = Self::call(&self.library.import, LibraryImport { path }).await?;
+                let result = self.identify_content(&path).await?;
                 Self::note(job, |detail| detail["result"] = result.clone()).await?;
                 Ok(result)
             },
         )
         .await
+    }
+
+    async fn identify_content(&self, path: &str) -> Result<Value, JobsError> {
+        let source = Path::new(path);
+        let formats = self.plugins.registry().mod_formats();
+        if (source.is_dir() || formats.iter().any(|f| f.file(source)))
+            && let Some(pack) = self
+                .catalog
+                .import_content(source, None, &formats)
+                .await
+                .map_err(JobsError::from_display)?
+        {
+            return Ok(pack);
+        }
+        let outcome = self
+            .library
+            .import
+            .send(LibraryImport {
+                path: path.to_owned(),
+            })
+            .await
+            .map_err(JobsError::from_display)?;
+        let reason = match outcome {
+            Ok(result) => return Ok(result),
+            Err(LibraryError::Unrecognized(reason)) => reason,
+            Err(error) => return Err(JobsError::from_display(error)),
+        };
+        if !source.is_dir()
+            && let Some(pack) = self
+                .catalog
+                .import_content(source, None, &formats)
+                .await
+                .map_err(JobsError::from_display)?
+        {
+            return Ok(pack);
+        }
+        let patch = self
+            .catalog
+            .import_patch(source)
+            .await
+            .map_err(JobsError::from_display)?
+            .ok_or_else(|| JobsError::from_display(reason))?;
+        Ok(
+            json!({"kind":"patch","id":patch.id.simple().to_string(),"name":patch.name,"format":patch.format}),
+        )
     }
 
     /// Installs one package into a NAND, returning `{ storage, artifact }`.

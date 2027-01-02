@@ -7,7 +7,7 @@ use crate::impls::sony::{TitleId, metadata::SonyMetadata};
 use crate::installable::artifacts::{Artifact, ArtifactEntrypoint};
 use crate::installable::{
     Depot, DepotFile, DepotType, DirectoryInstall, EmbeddedKeys, IconHint, InPlaceDepot,
-    InstallContext, Installable,
+    InstallContext, InstallDepot, Installable,
 };
 use crate::keys::{KeyReader, KeyRecord};
 use crate::nand::VirtualNand;
@@ -137,16 +137,6 @@ impl InPlaceDepot for VitaDirectoryDepot {
     const PLATFORM: &'static str = super::super::VitaNand::PLATFORM;
     const MARKERS: &'static [&'static str] = &["sce_sys/param.sfo"];
 
-    fn locate(path: &Path) -> Result<Self, Error> {
-        let depot = <Self as Depot>::open(path)?;
-        if depot.root.join("sce_pfs").exists() {
-            return Err(Error::Unsupported(
-                "encrypted Vita content requires PFS decryption".to_owned(),
-            ));
-        }
-        Ok(depot)
-    }
-
     fn title_at(install_path: &str) -> Option<String> {
         let rest = ["ux0/app/", "ux0/patch/", "ux0/addcont/"]
             .iter()
@@ -171,6 +161,11 @@ impl InPlaceDepot for VitaDirectoryDepot {
     }
 
     fn entrypoint(&self) -> Result<Option<ArtifactEntrypoint>, Error> {
+        if self.root.join("sce_pfs").exists() {
+            return Err(Error::Unsupported(
+                "encrypted Vita content requires PFS decryption".to_owned(),
+            ));
+        }
         if self.kind != DepotType::App {
             return Ok(None);
         }
@@ -203,7 +198,9 @@ impl EmbeddedKeys for VitaDirectoryDepot {
 }
 
 impl Depot for VitaDirectoryDepot {
-    fn open(root: &Path) -> Result<Self, Error> {
+    type Context = ();
+
+    fn open(root: &Path, _: ()) -> Result<Self, Error> {
         let path = root.join("sce_sys/param.sfo");
         let sfo = SonyMetadata::read(
             File::open(&path).map_err(|error| Error::io(&path, error))?,
@@ -211,7 +208,9 @@ impl Depot for VitaDirectoryDepot {
         )?;
         Self::from_sfo(root.to_owned(), &sfo)
     }
+}
 
+impl InstallDepot for VitaDirectoryDepot {
     fn satisfies<N: VirtualNand + ?Sized>(&self, nand: &N) -> Result<(), Error> {
         if nand.platform() != super::super::VitaNand::PLATFORM {
             return Err(Error::IncompatibleNand);

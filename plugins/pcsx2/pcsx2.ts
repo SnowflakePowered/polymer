@@ -4,7 +4,7 @@ import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
 import { graphicsApis, osIdentifier } from "polymer:sys";
-import { unarchive } from "polymer:unarchive";
+import { unarchive, zipText } from "polymer:unarchive";
 import { EmulatorUpdates } from "jsr:@polymer-fe/emulator-updates@0.1.1";
 import { qtDialogs } from "jsr:@polymer-fe/qt-dialogs@^0.2.0";
 import pcsx2Codec from "pkg:codecs/pcsx2.ts";
@@ -35,6 +35,7 @@ type Options = {
             memory_cards: string,
             logs: string,
             cheats: string,
+            game_settings: string,
             patches: string,
             user_resources: string,
             cache: string,
@@ -52,8 +53,8 @@ type Options = {
             slot2_filename: string,
         },
         input_sources: { sdl: boolean },
-        emucore: { backup_savestate: boolean },
-        "emucore-gs": { renderer: number, upscale_multiplier: number, vsync_enable: boolean },
+        emucore: { backup_savestate: boolean; enable_cheats: boolean; enable_wide_screen_patches: boolean; enable_no_interlacing_patches: boolean },
+        "emucore-gs": { load_texture_replacements: boolean, renderer: number, upscale_multiplier: number, vsync_enable: boolean },
         framerate: { nominal_scalar: number },
         "emucore-speedhacks": { ee_cycle_rate: number },
 };
@@ -306,10 +307,15 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
     options.folders.savestates = args.filesystem.path("/User/sstates");
     options.folders.memory_cards = args.filesystem.path("/User/memcards");
     options.folders.logs = args.filesystem.path("/User/logs");
+    options.folders.game_settings = args.filesystem.path("/User/gamesettings");
     options.folders.cheats = args.filesystem.path("/User/cheats");
     options.folders.patches = args.filesystem.path("/User/patches");
     options.folders.user_resources = args.filesystem.path("/User/resources");
     options.folders.cache = args.filesystem.path("/User/cache");
+    for (const mod of args.mods) if (mod.format === "pcsx2.textures") {
+        args.filesystem.mount("/User/textures/" + mod.title + "/replacements", mod.root, { mode: "rx" });
+        options["emucore-gs"].load_texture_replacements = true;
+    }
     options.folders.textures = args.filesystem.path("/User/textures");
     options.folders.input_profiles = args.filesystem.path("/User/inputprofiles");
     options.folders.videos = args.filesystem.path("/User/videos");
@@ -330,7 +336,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
     const account = args.retroAchievements && await credentials.get("retroachievements");
     options.achievements.enabled = Boolean(account);
     if (args.retroAchievements && account) {
-        options.achievements.challenge_mode = account.options.hardcore === true;
+        options.achievements.challenge_mode = args.retroAchievements.hardcore;
         options.retroachievements.username = account.username;
         options.retroachievements.host = args.retroAchievements.host;
         options.retroachievements_secrets.token = account.secrets.token;
@@ -357,7 +363,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
         argv,
         isolate: false,
         hooks: { graphics: [graphicsApi(args.userConfiguration).hook], input: ["sdl3"], scripts: [qtDialogs, { script: actionHooks, channel: script }] },
-        
+
         surfaces: [
             { index: 0, resolution: [640, 448] },
         ],
@@ -381,3 +387,52 @@ export const onStateResume = (context: StateContext) => StateSlots.activate(cont
 export const onQuit = (context: QuitContext) => StateSlots.save(context.actions, context.directory, QUICK_RESUME_SLOT);
 
 export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onPauseResume, onStateSave, onStateResume, onQuit };
+
+export async function databaseCodes({ game }: Pick<import("polymer:api").CodeListArgs, "game">) {
+    const active = await runtime.active();
+    if (!active || !game.serial) return {};
+    const archive = caches.runtime.open(active.name + "/resources/patches.zip", { read: true });
+    const files = await zipText(archive, game.serial + "_");
+    const patches = Object.entries(files).flatMap(([path, text]) => {
+        const crc = path.match(/_([a-f0-9]{8})[^/]*\.pnach$/i)?.[1].toUpperCase();
+        if (!crc) return [];
+        return text.split(/(?=^\[[^\]]+\])/m).flatMap(group => {
+            const name = group.match(/^\[([^\]\r\n]+)\]/)?.[1];
+            if (!name || !/^\s*patch\s*=/im.test(group)) return [];
+            return [{ id: path + "/" + name, target: crc, name, body: "", source: "bundled",
+                category: "enhancement", hardcore: "blocked" }];
+        });
+    });
+    return { patches };
+}
+
+export async function listCodes({ file }: import("polymer:api").CodeListArgs) {
+    const crc = file.name.match(/(?:^|_)([0-9a-f]{8})[^/]*\.pnach$/i)?.[1].toUpperCase();
+    if (!crc) throw new Error("A PNACH file needs an ELF CRC in the filename");
+    const text = await file.text();
+    return text.split(/(?=^\[[^\]]+\])/m).flatMap((group, i) => {
+        const name = group.match(/^\[([^\]]+)\]/)?.[1] ?? file.name;
+        const body = group.split(/\r?\n/).filter(l => /^\s*patch\s*=/i.test(l)).join("\n");
+        return body ? [{ id: i + ":" + name, name, target: crc, body }] : [];
+    });
+}
+
+export function applyCodes(args: Parameters<typeof onLaunch>[0]) {
+    const options = args.configuration.options().emucore;
+    options.enable_cheats = true;
+    options.enable_wide_screen_patches = false;
+    options.enable_no_interlacing_patches = false;
+    for (const crc of new Set(args.codes.map(code => code.target))) {
+        if (!crc || !/^[A-F0-9]{8}$/.test(crc)) throw new Error("Missing cheat CRC");
+        const entries = args.codes.filter(code => code.target === crc);
+        const cheats = entries.filter(code => code.source !== "bundled");
+        const patches = entries.filter(code => code.source === "bundled");
+        const names = cheats.map((_, index) => "Polymer " + index);
+        const text = cheats.map((code, i) => "[" + names[i] + "]\n" + code.body).join("\n");
+        if (cheats.length) args.filesystem.mount("/User/cheats/" + crc + ".pnach", new TextEncoder().encode(text), { mode: "r" });
+        const settings = ["[Cheats]", ...names.map(name => "Enable = " + name), "[Patches]", ...patches.map(code => "Enable = " + code.name)];
+        const serial = args.launchSet[0].package.serial;
+        if (!serial || !/^[a-z0-9_.-]+$/i.test(serial)) throw new Error("Missing game serial");
+        args.filesystem.mount("/User/gamesettings/" + serial + "_" + crc + ".ini", new TextEncoder().encode(settings.join("\n")), { mode: "r" });
+    }
+}

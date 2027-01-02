@@ -31,3 +31,7 @@ $spec = 'crates/runtime/polymer-library/tla/MCModStore.tla'
 ## Bounds
 
 The marker represents a committed manifest. Data values distinguish absence, published content and an illegal overwrite. The model abstracts a patch file's atomic publication and a cache build into completed objects. A reader stands for a launch or scrape. The model assumes atomic individual filesystem operations and catalog commits. It does not cover disk flush ordering, resumable import jobs or multiple locks. Crash drops volatile leases. One pending SD job retains a durable pin across restart. Losing that pin allows explicit removal of a required input before the job finishes. Weak fairness of publication, sealing, commit, retirement and recovery ensures that staging clears, including by abandoning an interrupted import. This does not guarantee that an import succeeds.
+
+## Recovery across hashes
+
+[PackRecovery.tla](PackRecovery.tla) checks the gap between publishing a tree and committing the catalog row. Two hashes can have independent resumable jobs. A crash drops process-local leases. Recovery retains unmarked data belonging to a durable job until it can be verified and sealed. The reference configuration explored 74 distinct states. The Drop configuration violated Resumable by deleting an unfinished publication. Shared violated Independent by clearing another job’s pin on commit. This complements the single-hash publication and collection races in ModStore.

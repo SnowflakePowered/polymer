@@ -1,27 +1,15 @@
-# Persistent SD pack operations
+# SD card layers and save history
 
-[SdCardPack.tla](SdCardPack.tla) checks initial installation, binding, unbinding and updating. A card has four representative paths covering replacement, removal, addition and unrelated game data. Each starts missing, original or edited. Initial installation starts empty. File copies can occur in any order.
+[SdCardPack.tla](SdCardPack.tla) models two paths across a mount, guest writes, interrupted replay and a subsequent change of packs. Each path can come from a lower layer, a saved replacement, or a persistent deletion. The next mount can keep, replace or remove the lower file.
 
-The operation excludes mounts before checkpointing. Git records the old checkout before the first edit. The worker commits the new card before catalog publication. Recovery uses the committed and published identities to choose between retrying a partial copy, publishing, completing or finishing rollback. A crash after publication must not make a second commit. A failed publication can restore the checkpoint through a compensating commit.
+The model checks that a recovered mount presents the guest’s final files, that unchanged lower files follow the next pack, that edits and deletions survive rebinding, and that replay finishes before another mount. A crash can reset replay once. The model assumes atomic file operations and fair recovery. It does not model FAT parsing or write ordering within a file.
 
-Each run has one operation, up to one crash at any pending boundary, atomic commits and weakly fair worker progress. The model abstracts history as a retained checkpoint and the identity of the latest commit. Dirty-cluster replay is covered in [SdCardWriteback](SD_CARD_WRITEBACK.md). Overlapping add-on provenance, disk failures and multi-volume transactions are outside the bound.
+TLC explored 42,912 distinct states with the reference configuration. Three injected faults produced counterexamples.
 
-## TLC results
+| Configuration | Fault |
+|---|---|
+| MCSdCardPackReplay.cfg | Copy the complete view into the profile |
+| MCSdCardPackDeleteEdit.cfg | Discard deletion markers |
+| MCSdCardPackRecoverMount.cfg | Mount during recovery |
 
-The reference configuration explored 9,116 distinct states.
-
-| Configuration suffix | Expected violation |
-| --- | --- |
-| SkipCheckpoint | `GameEditsInHistory` |
-| DeleteEdit | `UnbindKeepsGameEdits` |
-| Mounted, RecoverMount | `PendingUpdatePreventsLaunch` |
-| EarlyPublish | `PublishedVariantMatchesCommittedCard` |
-| Replay | `PublishedOnce` |
-
-Run from the repository root. The first command should pass and the second should report the indicated violation.
-
-```powershell
-$spec = 'crates/filesystem/polymer-consolestorage/tla/MCSdCardPack.tla'
-./scripts/tlc.ps1 -Spec $spec
-./scripts/tlc.ps1 -Spec $spec -Config MCSdCardPackReplay.cfg
-```
+Run the reference model with `./scripts/tlc.ps1 -Spec crates/filesystem/polymer-consolestorage/tla/MCSdCardPack.tla`. Add `-Config` and a filename above to reproduce a counterexample. The [writeback model](SD_CARD_WRITEBACK.md) covers raw block recovery. The [session model](SD_CARD_SESSION.md) covers concurrent launches, profile isolation and handle lifetime.

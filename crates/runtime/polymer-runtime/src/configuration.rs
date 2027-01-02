@@ -121,6 +121,7 @@ pub async fn describe_api(
     viewer: ConfigurationDefaults,
     package: Package,
     preferred_emulator: Option<String>,
+    required_formats: &[String],
 ) -> Result<serde_json::Value, String> {
     let mut prepared = PreparedGame::new(
         DetectedGame {
@@ -135,7 +136,13 @@ pub async fn describe_api(
     let game = serde_json::to_value(&package).map_err(|error| error.to_string())?;
     let mut errors = Vec::new();
     let mut retained = Vec::new();
-    for mut candidate in prepared.descriptor.candidates.drain(..) {
+    'candidates: for mut candidate in prepared.descriptor.candidates.drain(..) {
+        for format in required_formats {
+            if !plugins.registry().supports_mod(&candidate.id, format) {
+                errors.push(format!("{} cannot load {format}", candidate.id));
+                continue 'candidates;
+            }
+        }
         match plugins.configure(&candidate.id, game.clone(), None).await {
             Ok(configuration) => {
                 candidate.configuration = configuration;

@@ -214,7 +214,7 @@ function internalResolution(configuration?: UserConfiguration): number {
 }
 
 export const onLaunch = async (args: EmulatorLaunchArgs<
-    { storage: { use_custom_storage: boolean, nand_directory: string, sdmc_directory: string }, layout: { layout_option: number, secondary_display_layout: number, screen_orientation: number }, preferences: { user_directory: string }, renderer: { resolution_factor: number, graphics_api: number, use_vsync: boolean, frame_limit: number }, core: { cpu_clock_percentage: number } },
+    { system: { is_new_3ds: boolean }, utility: { custom_textures: boolean }, storage: { use_custom_storage: boolean, nand_directory: string, sdmc_directory: string }, layout: { layout_option: number, secondary_display_layout: number, screen_orientation: number }, preferences: { user_directory: string }, renderer: { resolution_factor: number, graphics_api: number, use_vsync: boolean, frame_limit: number }, core: { cpu_clock_percentage: number } },
     Readonly<{ ctrnand?: Storage }>
 >) => {
     if (!args.storage.ctrnand) {
@@ -224,6 +224,8 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
     script = null;
     paused = false;
     const options = args.configuration.options();
+    options.system.is_new_3ds = args.launchSet[0].package.platform === "NINTENDO_N3DS";
+    options.utility.custom_textures = args.mods.some(mod => mod.format === "azahar.textures");
     options.renderer.resolution_factor = internalResolution(args.userConfiguration);
     options.renderer.graphics_api = graphicsApi(args.userConfiguration).value;
     options.renderer.use_vsync = args.userConfiguration?.graphics?.vsync !== false;
@@ -244,6 +246,8 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
             if (folder === "states") fs.mount("/Storage/states", args.saveStates.directory, { mode: "rwx" });
             else fs.mount(`/Storage/${folder}`);
         }
+        for (const mod of args.mods) if (mod.format === "azahar.textures") fs.mount("/Storage/load/textures/" + mod.title.toUpperCase(), mod.root, { mode: "rx" });
+        for (const mod of args.mods) if (mod.format === "3ds.layeredfs") fs.mount("/Storage/load/mods/" + mod.title.toUpperCase(), mod.root, { mode: "rx" });
         const titleId = args.launchSet[0].package.titleId;
         const quickResume = titleId ? args.saveStates.quickResume : null;
         if (quickResume) fs.mount(`/Storage/states/${StateSlots.file(titleId!, RESUME_SLOT)}`, quickResume.state, { mode: "r" });
@@ -282,6 +286,8 @@ export const onLaunch = async (args: EmulatorLaunchArgs<
     fs.mount("/Storage/nand/dbs/certs.db");
     fs.mount("/User");
     fs.mount("/Azahar/user/states", args.saveStates.directory, { mode: "rwx" });
+    for (const mod of args.mods) if (mod.format === "azahar.textures") fs.mount("/Azahar/user/load/textures/" + mod.title.toUpperCase(), mod.root, { mode: "rx" });
+    for (const mod of args.mods) if (mod.format === "3ds.layeredfs") fs.mount("/Azahar/user/load/mods/" + mod.title.toUpperCase(), mod.root, { mode: "rx" });
     const titleId = args.launchSet[0].package.titleId;
     const quickResume = titleId ? args.saveStates.quickResume : null;
     if (quickResume) fs.mount(`/Azahar/user/states/${StateSlots.file(titleId!, RESUME_SLOT)}`, quickResume.state, { mode: "r" });

@@ -49,6 +49,7 @@ pub struct VolumeInfo {
     pub id: Uuid,
     pub platform: String,
     pub label: Option<String>,
+    pub owner: Option<String>,
     pub battery_profile: Option<String>,
     pub created: Timestamp,
 }

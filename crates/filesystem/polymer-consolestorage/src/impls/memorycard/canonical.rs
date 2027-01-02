@@ -18,8 +18,8 @@ use crate::savegame::{
 };
 use crate::storage::VolumeOverlay;
 use crate::{
-    BoxFuture, Error, FolderCodec, MemoryCard, MemoryCardView, Reconcile, SaveRepo, SaveVersioning,
-    Storage, VersionedStorage, VolumeStorage,
+    BoxFuture, Error, FolderCodec, MemoryCard, MemoryCardSession, MemoryCardView, Reconcile,
+    SaveRepo, SaveVersioning, Storage, VersionedStorage, VolumeStorage,
 };
 
 pub(crate) const SAVE_ROOT: &str = "card";
@@ -120,6 +120,41 @@ impl<C> Clone for CanonicalMemoryCard<C> {
 impl<C: MemoryCardCodec> CanonicalMemoryCard<C> {
     pub const PLATFORM: &'static str = C::PLATFORM;
     pub(crate) const DEFAULT_DEVICE: &'static str = C::DEFAULT_DEVICE;
+
+    pub fn session(self: Arc<Self>, primary: Vec<SaveDepotId>) -> Arc<dyn MemoryCardSession> {
+        Arc::new(CanonicalCardSession {
+            card: self,
+            primary,
+        })
+    }
+
+    pub fn raw_view(&self, primary: &[SaveDepotId]) -> Result<MemoryCardView, Error> {
+        let image = self.raw_image(primary)?;
+        let storage =
+            crate::impls::memorycard::MemoryCardStorage::new(self.clone(), primary, image)?;
+        MemoryCardView::new(
+            Arc::new(crate::ReconcileStorage::new(
+                storage,
+                C::RAW_RECONCILE_NAME,
+            )?),
+            "",
+        )
+    }
+
+    pub fn view(
+        &self,
+        primary: &[SaveDepotId],
+        codec: Option<Arc<dyn FolderCodec>>,
+    ) -> Result<MemoryCardView, Error> {
+        match codec {
+            Some(codec) => C::codec_view(self, primary, codec),
+            None => self.raw_view(primary),
+        }
+    }
+
+    pub fn raw_image(&self, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
+        C::raw_image(self, primary)
+    }
 
     pub async fn new_empty(
         storage: VersionedStorage,
@@ -311,29 +346,33 @@ impl<C: MemoryCardCodec> SaveRepo for CanonicalMemoryCard<C> {
 }
 
 impl<C: MemoryCardCodec> MemoryCard for CanonicalMemoryCard<C> {
-    const RAW_RECONCILE_NAME: &'static str = C::RAW_RECONCILE_NAME;
-
-    fn storage(&self) -> &dyn Storage {
-        self.storage.as_ref()
-    }
-
-    fn reconcile(&self, primary: &[SaveDepotId]) -> Result<Reconcile, Error> {
-        C::reconcile(self, primary)
-    }
-
-    fn view(
-        &self,
-        primary: &[SaveDepotId],
-        codec: Option<Arc<dyn FolderCodec>>,
-    ) -> Result<MemoryCardView, Error> {
-        match codec {
-            Some(codec) => C::codec_view(self, primary, codec),
-            None => self.raw_view(primary),
+    fn prepare(
+        self: Arc<Self>,
+        package: Option<&Package>,
+        _: PathBuf,
+        layers: &[crate::nand::ModLayer],
+    ) -> std::io::Result<Arc<dyn MemoryCardSession>> {
+        if !layers.is_empty() {
+            return Err(std::io::Error::other(
+                "memory card does not support filesystem layers",
+            ));
         }
+        let package = package
+            .filter(|p| p.serial().is_some())
+            .ok_or_else(|| std::io::Error::other("memory card requires a product ID"))?;
+        let primary = self.infer_save_depot(package);
+        Ok(self.session(vec![primary]))
     }
+}
 
-    fn raw_image(&self, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error> {
-        C::raw_image(self, primary)
+struct CanonicalCardSession<C: MemoryCardCodec> {
+    card: Arc<CanonicalMemoryCard<C>>,
+    primary: Vec<SaveDepotId>,
+}
+
+impl<C: MemoryCardCodec> MemoryCardSession for CanonicalCardSession<C> {
+    fn view(&self, codec: Option<Arc<dyn FolderCodec>>) -> Result<MemoryCardView, Error> {
+        self.card.view(&self.primary, codec)
     }
 }
 

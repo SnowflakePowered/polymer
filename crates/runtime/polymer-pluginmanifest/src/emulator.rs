@@ -10,6 +10,10 @@ use crate::{PackageError, PackageSource, PluginClass, PluginManifest};
 pub struct EmulatorBlock {
     platforms: Vec<String>,
     configuration: ConfigurationBlock,
+    #[serde(default, rename = "mod-formats")]
+    mod_formats: Vec<PathBuf>,
+    #[serde(default, rename = "console-mods")]
+    console_mods: Vec<String>,
     #[serde(default)]
     savestates: Option<SaveStateConfig>,
     #[serde(default)]
@@ -128,6 +132,21 @@ impl PluginClass for EmulatorBlock {
         let parsed = ConfigurationToml::try_from_tomls(&arena, sources.iter().map(String::as_str))?;
         let mut definition = ConfigurationDefinition::from(parsed);
         emulator.configuration.add_default_ports(&mut definition)?;
+        let mut formats = Vec::new();
+        for pattern in &emulator.mod_formats {
+            let pattern = PackageSource::relative(pattern)?;
+            let matches = manifest.source().matching(&pattern)?;
+            if matches.is_empty() {
+                return Err(PackageError::EmptyDefinitionPattern(pattern));
+            }
+            for path in matches {
+                let text = manifest.source().read_to_string(&path)?;
+                formats.push(text.parse::<toml::Table>()?);
+            }
+        }
+        let console = serde_json::json!(emulator.console_mods);
+        manifest.document["emulator"]["mod-formats"] = serde_json::json!(formats);
+        manifest.document["emulator"]["console-mods"] = console;
         manifest.block_mut().definition = Some(Arc::new(definition));
         Ok(())
     }

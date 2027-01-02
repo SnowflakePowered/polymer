@@ -3,13 +3,11 @@ use super::super::{
 };
 use crate::{
     DirectoryNode, Metadata, Node, OpenOptions, Permissions, VfsComponent, VfsError, VfsPathBuf,
-    VfsPathUnit, VfsResult, Volume,
+    VfsResult, Volume, path::NormalizedPath,
 };
 use dashmap::DashMap;
 use parking_lot::Mutex;
 use std::{collections::HashMap, sync::Arc};
-
-pub(super) type NormalizedPath = Vec<Vec<VfsPathUnit>>;
 
 pub(super) struct MaterializedResources {
     pub(super) expanded: Option<crate::CompiledFilesystem>,

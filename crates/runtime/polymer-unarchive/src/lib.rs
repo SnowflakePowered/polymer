@@ -5,6 +5,7 @@ mod rar;
 mod sevenz;
 mod tar;
 mod zip;
+pub use zip::{ZipEntry, ZipReader};
 
 use std::{
     fmt::Display,
@@ -234,6 +235,32 @@ impl Archive {
 
     pub fn format(&self) -> Format {
         self.format
+    }
+
+    pub fn valid_component(name: &str) -> bool {
+        let base = name
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .trim_end()
+            .to_ascii_uppercase();
+        !name.is_empty()
+            && !name.ends_with(['.', ' '])
+            && !name.contains([':', '\\', '/', '<', '>', '"', '|', '?', '*'])
+            && !name.chars().any(char::is_control)
+            && !matches!(
+                base.as_str(),
+                "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+            )
+            && !base
+                .strip_prefix("COM")
+                .or_else(|| base.strip_prefix("LPT"))
+                .is_some_and(|n| {
+                    matches!(
+                        n,
+                        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "Â¹" | "Â²" | "Â³"
+                    )
+                })
     }
 
     pub fn extract(

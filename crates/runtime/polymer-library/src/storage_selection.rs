@@ -11,6 +11,7 @@ pub struct StorageSelection {
     pub memory_card: Option<Uuid>,
     pub battery: Option<Uuid>,
     pub missing: Vec<Uuid>,
+    pub owner: Option<String>,
 }
 
 impl StorageSelection {
@@ -48,6 +49,9 @@ impl StorageSelection {
             };
             if info.platform != platform {
                 return Err(Error::Unsupported("Storage platform mismatch".into()));
+            }
+            if let Some(key) = info.owner {
+                selection.owner = Some(key);
             }
             selection.insert(kind, id)?;
         }

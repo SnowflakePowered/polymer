@@ -51,6 +51,19 @@ title = "cpu_clock_percentage"
 type = "int"
 emit = { key = "cpu_clock_percentage" }
 
+[targets.settings."System"]
+
+[sections.system]
+title = "System"
+target = "settings.System"
+
+[[sections.system.options]]
+key = "is_new_3ds"
+title = "New Nintendo 3DS"
+type = "bool"
+default = true
+emit = { key = "is_new_3ds", bool_style = "lower" }
+
 [targets.settings."Layout"]
 
 [sections.layout]
@@ -177,3 +190,16 @@ key = "user_directory"
 title = "user_directory"
 type = "string"
 emit = { key = "CITRA_DIRECTORY" }
+
+[targets.settings.Utility]
+
+[sections.utility]
+title = "Utility"
+target = "settings.Utility"
+
+[[sections.utility.options]]
+key = "custom_textures"
+title = "Custom textures"
+type = "bool"
+default = false
+emit = { key = "custom_textures", bool_style = "lower" }

@@ -1,7 +1,5 @@
 use polymer_consolestorage::impls::ps1::PlaystationMemoryCard;
-use polymer_consolestorage::{
-    MemoryCard, PlatformRepository, Storage, StorageKind, VersionedStorage,
-};
+use polymer_consolestorage::{PlatformRepository, Storage, StorageKind, VersionedStorage};
 use uuid::Uuid;
 
 const FIRST: &str = "card/BASLUS-00001";

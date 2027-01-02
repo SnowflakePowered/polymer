@@ -35,6 +35,7 @@ default = "stable"
 choices = ["stable", "preview", "nightly"]
 
 [emulator]
+mod-formats = ["mods/*.toml"]
 platforms = ["SONY_PS2"]
 
 

@@ -4,7 +4,9 @@ mod sce;
 
 use super::super::VitaNand;
 use super::super::composer::VitaComposer;
-use crate::installable::{Depot, DepotType, EmbeddedKeys, InstallContext, Installable};
+use crate::installable::{
+    Depot, DepotType, EmbeddedKeys, InstallContext, InstallDepot, Installable,
+};
 use crate::nand::VirtualNand;
 use crate::{ArtifactComponent, Error};
 use std::path::{Path, PathBuf};
@@ -34,7 +36,9 @@ impl VitaPupDepot {
 impl EmbeddedKeys for VitaPupDepot {}
 
 impl Depot for VitaPupDepot {
-    fn open(path: &Path) -> Result<Self, Error> {
+    type Context = ();
+
+    fn open(path: &Path, _: ()) -> Result<Self, Error> {
         let pup = reader::Pup::open(path).map_err(|e| Error::io(path, e))?;
         let partitions: Vec<_> = pup
             .partitions
@@ -53,7 +57,9 @@ impl Depot for VitaPupDepot {
             component,
         })
     }
+}
 
+impl InstallDepot for VitaPupDepot {
     fn satisfies<N: VirtualNand + ?Sized>(&self, nand: &N) -> Result<(), Error> {
         if !(nand.platform() == VitaNand::PLATFORM && VitaNand::has_structure(&*nand.root())) {
             return Err(Error::IncompatibleNand);
