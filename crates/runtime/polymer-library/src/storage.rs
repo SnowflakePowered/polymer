@@ -104,15 +104,12 @@ impl StorageManager {
     pub async fn prepare_card(
         &self,
         id: Uuid,
-        repo: Arc<dyn polymer_consolestorage::SaveRepo>,
+        repo: Arc<dyn polymer_consolestorage::MemoryCard>,
         package: Option<polymer_consolestorage::savegame::Package>,
         layers: Vec<polymer_consolestorage::nand::ModLayer>,
-    ) -> std::io::Result<polymer_consolestorage::PreparedCard> {
+    ) -> std::io::Result<Arc<dyn polymer_consolestorage::MemoryCardSession>> {
         let state = self.root.join("cards").join(id.to_string());
-        tokio::task::spawn_blocking(move || {
-            polymer_consolestorage::PreparedCard::prepare(repo, package.as_ref(), state, &layers)
-        })
-        .await?
+        tokio::task::spawn_blocking(move || repo.prepare(package.as_ref(), state, &layers)).await?
     }
 
     pub fn platform_path(&self, platform: &str) -> PathBuf {

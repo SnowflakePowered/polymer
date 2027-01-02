@@ -31,7 +31,6 @@ impl OpenSaves {
             .await
             .map_err(StorageError::from_display)?
             .save_repo()
-            .cloned()
             .ok_or("device does not hold saves")?;
         Ok(Self {
             repo,

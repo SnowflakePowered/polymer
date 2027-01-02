@@ -1,5 +1,6 @@
 use polymer_consolestorage::{
-    ConsoleStorage, PlatformRepository, StorageKind, savegame::sdcard::CardSession,
+    ConsoleStorage, MemoryCardSession, PlatformRepository, StorageKind,
+    savegame::sdcard::CardSession,
 };
 use std::{
     fs,
@@ -17,7 +18,7 @@ async fn card_recovers_fat_writes_and_keeps_modified_and_deleted_files_across_up
         ConsoleStorage::create(kind, "NINTENDO_WII", repository.volume(kind, id), id, None)
             .await
             .unwrap();
-    let repo = volume.save_repo().unwrap().clone();
+    let repo = volume.save_repo().unwrap();
     let state = dir.path().join("session");
     let lease = std::sync::Arc::new(tempfile::tempdir_in(dir.path()).unwrap());
     let pack = lease.path();
@@ -89,7 +90,18 @@ async fn card_recovers_fat_writes_and_keeps_modified_and_deleted_files_across_up
         fs::read(bare.tree.path().join("save.bin")).unwrap(),
         b"modified"
     );
+    let view = bare.view(None).unwrap();
+    let handle = view.storage().open(view.entry(), true).unwrap();
+    bare.finish(Some(&view), true).unwrap();
+    assert!(bare.view(None).is_err());
+    assert!(handle.write_at(0, &[0]).is_err());
+    bare.finish(Some(&view), true).unwrap();
     drop(bare);
+    let fresh = CardSession::prepare(repo.clone(), state.clone(), &[]).unwrap();
+    let fresh_view = fresh.view(None).unwrap();
+    assert!(handle.read_at(0, &mut [0; 1]).is_err());
+    fresh.finish(Some(&fresh_view), false).unwrap();
+    drop(fresh);
     let opened = ConsoleStorage::open(kind, repository.volume(kind, id))
         .await
         .unwrap();

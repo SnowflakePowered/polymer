@@ -380,7 +380,9 @@ async fn sd_layers_recompose_without_installing_pack_files_into_saves() {
         .await
         .unwrap();
     let volume = manager.open(kind, platform, id).await.unwrap();
-    let sd = volume.save_repo().unwrap().clone();
+    let polymer_consolestorage::ConsoleStorage::MemoryCard(sd) = volume else {
+        unreachable!()
+    };
     let boot = async |catalog: &GameCatalog| {
         use polymer_consolestorage::installable::{ModDepots, ModMount};
         use polymer_library::games::PackRoot;

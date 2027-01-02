@@ -1,9 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use polymer_consolestorage::impls::ps2::Playstation2MemoryCard;
-use polymer_consolestorage::{
-    MemoryCard, PlatformRepository, Storage, StorageKind, VersionedStorage,
-};
+use polymer_consolestorage::{PlatformRepository, Storage, StorageKind, VersionedStorage};
 use uuid::Uuid;
 
 const KEPT: &str = "BASLUS-20001";

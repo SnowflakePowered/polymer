@@ -8,7 +8,6 @@ mod manifest;
 mod memory;
 pub use manifest::{ManifestVolume, OverlayFactory};
 mod patched;
-mod sdcard;
 pub use patched::PatchedFileFactory;
 mod memorycard;
 mod nand;

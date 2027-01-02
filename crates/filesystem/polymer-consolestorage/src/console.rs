@@ -77,16 +77,6 @@ macro_rules! console_platforms {
             ]
         )
     };
-    (@prepare ($repo:expr,$package:expr) nands [$($nand:ident),+] cards [$($card:ident),+]) => {{
-        let card=$repo.into_any();
-        $(
-            if let Ok(card)=card.clone().downcast::<$card>() {
-                let primary=vec![crate::savegame::SaveGameSink::infer_save_depot(&*card,$package)];
-                return Ok(Self::Saves {card,primary});
-            }
-        )+
-        Err(std::io::Error::other("unsupported memory card"))
-    }};
     (@keys ($path:expr) nands [$($nand:ident),+] cards [$($card:ident),+]) => {{
         $(
             if let Some(records) = $nand::read_key_file($path)? {
@@ -173,48 +163,10 @@ macro_rules! console_platforms {
     };
 }
 
-pub enum PreparedCard {
-    Saves {
-        card: Arc<dyn crate::MemoryCard>,
-        primary: Vec<crate::savegame::SaveDepotId>,
-    },
-    Filesystem(Arc<crate::savegame::sdcard::CardSession>),
-}
-
-impl PreparedCard {
-    pub fn prepare(
-        repo: Arc<dyn SaveRepo>,
-        package: Option<&crate::savegame::Package>,
-        state: std::path::PathBuf,
-        layers: &[crate::nand::ModLayer],
-    ) -> std::io::Result<Self> {
-        if repo.clone().into_any().is::<crate::impls::wii::SdCard>() {
-            let session = crate::savegame::sdcard::CardSession::prepare(repo, state, layers)?;
-            return Ok(Self::Filesystem(Arc::new(session)));
-        }
-        if !layers.is_empty() {
-            return Err(std::io::Error::other(
-                "memory card does not support filesystem layers",
-            ));
-        }
-        let package = package
-            .filter(|p| p.serial().is_some())
-            .ok_or_else(|| std::io::Error::other("memory card requires a product ID"))?;
-        console_platforms!(prepare repo,package)
-    }
-
-    pub fn directory(&self) -> Option<(&Arc<tempfile::TempDir>, u64)> {
-        match self {
-            Self::Filesystem(session) => Some((&session.tree, session.capacity)),
-            Self::Saves { .. } => None,
-        }
-    }
-}
-
 pub enum ConsoleStorage {
     Nand(Arc<dyn VirtualNand>),
     SaveRepo(Arc<dyn SaveRepo>),
-    MemoryCard(Arc<dyn SaveRepo>),
+    MemoryCard(Arc<dyn crate::MemoryCard>),
     Battery(Arc<dyn SaveRepo>),
 }
 
@@ -262,15 +214,16 @@ impl ConsoleStorage {
         }
     }
 
-    pub fn save_repo(&self) -> Option<&Arc<dyn SaveRepo>> {
+    pub fn save_repo(&self) -> Option<Arc<dyn SaveRepo>> {
         match self {
             Self::Nand(_) => None,
-            Self::SaveRepo(repo) | Self::MemoryCard(repo) | Self::Battery(repo) => Some(repo),
+            Self::MemoryCard(repo) => Some(repo.clone()),
+            Self::SaveRepo(repo) | Self::Battery(repo) => Some(repo.clone()),
         }
     }
 
     pub fn downcast<T: SaveRepo + 'static>(&self) -> Option<Arc<T>> {
-        Arc::clone(self.save_repo()?).into_any().downcast().ok()
+        self.save_repo()?.into_any().downcast().ok()
     }
 
     pub const fn kind(&self) -> StorageKind {
@@ -285,16 +238,16 @@ impl ConsoleStorage {
     pub async fn metadata(&self) -> Result<VolumeInfo, Error> {
         match self {
             Self::Nand(nand) => nand.metadata().await,
-            Self::SaveRepo(repo) | Self::MemoryCard(repo) | Self::Battery(repo) => {
-                repo.require_volumeinfo().await
-            }
+            Self::MemoryCard(repo) => repo.require_volumeinfo().await,
+            Self::SaveRepo(repo) | Self::Battery(repo) => repo.require_volumeinfo().await,
         }
     }
 
     pub async fn set_label(&self, label: Option<&str>) -> Result<(), Error> {
         match self {
             Self::Nand(nand) => nand.set_label(label).await,
-            Self::SaveRepo(repo) | Self::MemoryCard(repo) | Self::Battery(repo) => {
+            Self::MemoryCard(repo) => VolumeStorage::set_label(&**repo, label).await,
+            Self::SaveRepo(repo) | Self::Battery(repo) => {
                 VolumeStorage::set_label(&**repo, label).await
             }
         }

@@ -4,7 +4,7 @@ use polymer_consolestorage::impls::gamecube::GameCubeMemoryCard;
 use polymer_consolestorage::impls::gamecube::gci::Save;
 use polymer_consolestorage::savegame::SaveDepotId;
 use polymer_consolestorage::{
-    MemoryCard, MountableStorage, PlatformRepository, Storage, StorageKind, VersionedStorage,
+    MountableStorage, PlatformRepository, Storage, StorageKind, VersionedStorage,
 };
 use uuid::Uuid;
 

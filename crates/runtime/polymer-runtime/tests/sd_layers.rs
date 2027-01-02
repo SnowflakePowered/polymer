@@ -116,7 +116,16 @@ async fn sd_launcher_and_fat_image_share_the_selected_variant_card() {
     let fs = plan.seal().unwrap();
     fs.materialize().unwrap();
     let mut bytes = [0; 512];
-    let card = fs.open(&raw, OpenOptions::default()).unwrap();
+    let card = fs
+        .open(
+            &raw,
+            OpenOptions {
+                read: true,
+                write: true,
+                truncate: false,
+            },
+        )
+        .unwrap();
     card.read(0, &mut bytes).unwrap();
     assert_eq!(&bytes[510..], &[0x55, 0xaa]);
     let boot = fs
@@ -127,8 +136,31 @@ async fn sd_launcher_and_fat_image_share_the_selected_variant_card() {
         .unwrap();
     boot.read(0, &mut bytes).unwrap();
     assert_eq!(&bytes[..8], b"updated!");
-    drop((boot, card));
-    fs.finalize(FinalizationReason::ProcessExited).unwrap();
+    let mut sectors = vec![0; 64 * 1024];
+    let mut offset = 0;
+    loop {
+        let count = card.read(offset, &mut sectors).unwrap();
+        assert_ne!(count, 0, "launcher missing from FAT image");
+        if let Some(index) = sectors[..count]
+            .chunks(512)
+            .position(|sector| sector.starts_with(b"updated!"))
+        {
+            offset += (index * 512) as u64;
+            break;
+        }
+        offset += count as u64;
+    }
+    assert_eq!(card.write(offset, b"changed!").unwrap(), 8);
+    fs.finalize(FinalizationReason::LaunchFailed).unwrap();
+    assert!(card.read(offset, &mut bytes).is_err());
+    assert_eq!(
+        keyed
+            .save_repo()
+            .unwrap()
+            .read_bytes("card/files/apps/mod/boot.elf")
+            .unwrap(),
+        b"changed!"
+    );
     assert!(
         profile
             .save_repo()

@@ -115,11 +115,11 @@ impl<L: NandLayout> CanonicalNand<L> {
         id: Uuid,
         label: Option<String>,
     ) -> Result<Arc<dyn SaveRepo>, Error> {
-        DirectorySaveRepo::<L::SaveLayout>::create_default(storage, id, label).await
+        Ok(DirectorySaveRepo::<L::SaveLayout>::create_default(storage, id, label).await?)
     }
 
     pub async fn open_save_repo(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
-        DirectorySaveRepo::<L::SaveLayout>::open(storage).await
+        Ok(DirectorySaveRepo::<L::SaveLayout>::open(storage).await?)
     }
 }
 

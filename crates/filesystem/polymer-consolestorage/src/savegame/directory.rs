@@ -111,7 +111,7 @@ impl<L: DirectorySaveLayout> DirectorySaveRepo<L> {
         id: Uuid,
         platform: &str,
         label: Option<String>,
-    ) -> Result<Arc<dyn SaveRepo>, Error> {
+    ) -> Result<Arc<Self>, Error> {
         if !L::supports(platform) {
             return Err(Error::Unsupported(platform.to_owned()));
         }
@@ -128,11 +128,11 @@ impl<L: DirectorySaveLayout> DirectorySaveRepo<L> {
         storage: VersionedStorage,
         id: Uuid,
         label: Option<String>,
-    ) -> Result<Arc<dyn SaveRepo>, Error> {
+    ) -> Result<Arc<Self>, Error> {
         Self::create_for_platform(storage, id, L::PLATFORM, label).await
     }
 
-    pub async fn open(storage: VersionedStorage) -> Result<Arc<dyn SaveRepo>, Error> {
+    pub async fn open(storage: VersionedStorage) -> Result<Arc<Self>, Error> {
         let metadata = storage.require_volumeinfo().await?;
         if !L::supports(&metadata.platform) {
             return Err(Error::Unsupported(metadata.platform));

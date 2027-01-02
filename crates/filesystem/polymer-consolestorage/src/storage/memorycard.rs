@@ -5,9 +5,9 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
 
-use crate::savegame::SaveDepotId;
+use crate::savegame::Package;
 use crate::storage::validate_storage_path;
-use crate::{EntryKind, Error, MountableStorage, Storage};
+use crate::{EntryKind, Error, MountableStorage, SaveRepo};
 
 pub type Reconcile = Arc<dyn Fn(&[u8]) -> Result<(), Error> + Send + Sync>;
 
@@ -152,19 +152,26 @@ impl fmt::Debug for MemoryCardView {
     }
 }
 
-pub trait MemoryCard: fmt::Debug + Send + Sync {
-    fn storage(&self) -> &dyn Storage;
+pub trait MemoryCard: SaveRepo {
+    fn prepare(
+        self: Arc<Self>,
+        package: Option<&Package>,
+        state: std::path::PathBuf,
+        layers: &[crate::nand::ModLayer],
+    ) -> std::io::Result<Arc<dyn MemoryCardSession>>;
+}
 
-    /// The card's raw bytes, or with `codec` the emulator layout the codec builds.
-    fn view(
-        &self,
-        primary: &[SaveDepotId],
-        codec: Option<Arc<dyn FolderCodec>>,
-    ) -> Result<MemoryCardView, Error>;
+pub trait MemoryCardSession: Send + Sync {
+    fn directory(&self) -> Option<(&Arc<tempfile::TempDir>, u64)> {
+        None
+    }
 
-    fn reconcile(&self, primary: &[SaveDepotId]) -> Result<Reconcile, Error>;
+    fn view(&self, codec: Option<Arc<dyn FolderCodec>>) -> Result<MemoryCardView, Error>;
 
-    fn raw_image(&self, primary: &[SaveDepotId]) -> Result<Vec<u8>, Error>;
-
-    fn raw_view(&self, primary: &[SaveDepotId]) -> Result<MemoryCardView, Error>;
+    fn finish(&self, view: Option<&MemoryCardView>, launch_failed: bool) -> Result<(), Error> {
+        if !launch_failed && let Some(view) = view {
+            view.storage().finish(view.entry())?;
+        }
+        Ok(())
+    }
 }

@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use polymer_consolestorage::savegame::SaveDepotId;
-use polymer_consolestorage::{EntryKind, MemoryCard, MemoryCardView, PreparedCard};
+use polymer_consolestorage::{EntryKind, MemoryCardSession, MemoryCardView};
 use uuid::Uuid;
 
 use crate::{
@@ -46,16 +45,12 @@ impl ResourceFactory<dyn FileNode> for MemoryCardFileFactory {
 }
 
 pub struct MemoryCardStorageFactory {
-    card: PreparedCard,
+    card: Arc<dyn MemoryCardSession>,
     resource_id: Uuid,
 }
 
 impl MemoryCardStorageFactory {
-    pub fn new(card: Arc<dyn MemoryCard>, primary: Vec<SaveDepotId>, resource_id: Uuid) -> Self {
-        Self::prepared(PreparedCard::Saves { card, primary }, resource_id)
-    }
-
-    pub fn prepared(card: PreparedCard, resource_id: Uuid) -> Self {
+    pub fn new(card: Arc<dyn MemoryCardSession>, resource_id: Uuid) -> Self {
         Self { card, resource_id }
     }
 }
@@ -66,28 +61,17 @@ impl ResourceFactory<dyn Volume> for MemoryCardStorageFactory {
     }
 
     fn materialize_in(&self, scope: &mut MaterializationScope) -> VfsResult<Arc<dyn Volume>> {
-        match &self.card {
-            PreparedCard::Saves { card, primary } => {
-                let volume = Arc::new(MemoryCardStorageVolume {
-                    card: card.clone(),
-                    primary: primary.clone(),
-                    view: Mutex::new(None),
-                });
-                scope.push(volume.clone());
-                Ok(volume)
-            }
-            PreparedCard::Filesystem(session) => {
-                let volume = Arc::new(super::sdcard::CardVolume::new(session.clone()));
-                scope.push(volume.clone());
-                Ok(volume)
-            }
-        }
+        let volume = Arc::new(MemoryCardStorageVolume {
+            card: self.card.clone(),
+            view: Mutex::new(None),
+        });
+        scope.push(volume.clone());
+        Ok(volume)
     }
 }
 
 struct MemoryCardStorageVolume {
-    card: Arc<dyn MemoryCard>,
-    primary: Vec<SaveDepotId>,
+    card: Arc<dyn MemoryCardSession>,
     view: Mutex<Option<MountedMemoryCardView>>,
 }
 
@@ -108,10 +92,9 @@ impl Volume for MemoryCardStorageVolume {
         let format = codec
             .as_ref()
             .map_or_else(|| "raw".to_owned(), |codec| codec.name().to_owned());
-        let view = self.card.view(
-            &self.primary,
-            codec.map(crate::StorageCodec::folder).transpose()?,
-        )?;
+        let view = self
+            .card
+            .view(codec.map(crate::StorageCodec::folder).transpose()?)?;
         self.attach(format, view).map(crate::StorageMount::Node)
     }
 
@@ -191,17 +174,11 @@ impl MemoryCardStorageVolume {
 
 impl ResourceLease for MemoryCardStorageVolume {
     fn finalize(&self, reason: FinalizationReason) -> VfsResult<()> {
-        if reason == FinalizationReason::LaunchFailed {
-            return Ok(());
-        }
-        let view = self
-            .view
-            .lock()
-            .as_ref()
-            .map(|mounted| mounted.view.clone());
-        match view {
-            Some(view) => Ok(view.storage().finish(view.entry())?),
-            None => Ok(()),
-        }
+        let mounted = self.view.lock();
+        self.card.finish(
+            mounted.as_ref().map(|m| &m.view),
+            reason == FinalizationReason::LaunchFailed,
+        )?;
+        Ok(())
     }
 }

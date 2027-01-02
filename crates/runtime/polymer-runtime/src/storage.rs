@@ -646,7 +646,7 @@ impl<'a> LaunchStorageBuilder<'a> {
     async fn memory_card(
         &mut self,
         name: &str,
-        repo: Arc<dyn SaveRepo>,
+        repo: Arc<dyn polymer_consolestorage::MemoryCard>,
         id: Uuid,
     ) -> Result<(), String> {
         let layers = self.content.layers.remove(name).unwrap_or_default();
@@ -681,7 +681,7 @@ impl<'a> LaunchStorageBuilder<'a> {
         }
         self.watch(
             name,
-            Arc::new(MemoryCardStorageFactory::prepared(card, id)),
+            Arc::new(MemoryCardStorageFactory::new(card, id)),
             repo,
             StorageKind::MemoryCard,
             id,

@@ -7,9 +7,23 @@ use crate::{
     },
 };
 use futures::StreamExt;
+use std::sync::Arc;
 
 pub struct CardLayout;
 pub type SdCard = DirectorySaveRepo<CardLayout>;
+
+impl crate::MemoryCard for SdCard {
+    fn prepare(
+        self: Arc<Self>,
+        _: Option<&Package>,
+        state: std::path::PathBuf,
+        layers: &[crate::nand::ModLayer],
+    ) -> std::io::Result<Arc<dyn crate::MemoryCardSession>> {
+        Ok(Arc::new(crate::savegame::sdcard::CardSession::prepare(
+            self, state, layers,
+        )?))
+    }
+}
 
 impl SdCard {
     pub const DEFAULT_DEVICE: &'static str = "sd";

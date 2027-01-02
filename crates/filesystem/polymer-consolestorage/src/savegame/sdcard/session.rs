@@ -20,10 +20,11 @@ pub struct CardSession {
     repo: Arc<dyn SaveRepo>,
     pub tree: Arc<TempDir>,
     pub capacity: u64,
-    state: PathBuf,
+    pub(super) state: PathBuf,
     lower: BTreeSet<String>,
     deleted: BTreeSet<String>,
     _lease: File,
+    pub(super) image: Arc<parking_lot::Mutex<super::storage::SessionImage>>,
 }
 
 impl CardSession {
@@ -52,6 +53,7 @@ impl CardSession {
             lower: BTreeSet::new(),
             deleted: BTreeSet::new(),
             _lease: lease,
+            image: Default::default(),
         };
         card.recover()?;
         if card.repo.exists("card/deleted.json") {

@@ -12,7 +12,7 @@ pub mod savegame;
 mod savegroups;
 mod storage;
 
-pub use console::{ConsoleStorage, PreparedCard, StorageKind};
+pub use console::{ConsoleStorage, StorageKind};
 pub use error::Error;
 pub use history::{
     AttachmentInfo, AttachmentScope, DeletedSaveInfo, Save, SaveAttachmentKind, SaveCommit,
@@ -29,8 +29,8 @@ pub use storage::manifest::{
 };
 pub use storage::memorycard::{
     BatteryFolderSave, FolderBuild, FolderCodec, FolderEntry, FolderFiles, FolderSave, FolderSplit,
-    GameCubeFolderSave, MemoryCard, MemoryCardView, Playstation2FolderFile, Playstation2FolderSave,
-    Reconcile,
+    GameCubeFolderSave, MemoryCard, MemoryCardSession, MemoryCardView, Playstation2FolderFile,
+    Playstation2FolderSave, Reconcile,
 };
 pub use storage::{
     BoxFuture, ChangeSignal, ComposedStorage, DirEntry, DirectoryStorage, EntryKind,

@@ -129,8 +129,9 @@ async fn package_mounts_images_directories_and_cues_read_only() {
     storage_mounts.devices.insert(
         "card".to_owned(),
         Arc::new(polymer_vfs::MemoryCardStorageFactory::new(
-            card.downcast::<PlaystationMemoryCard>().unwrap(),
-            Vec::new(),
+            card.downcast::<PlaystationMemoryCard>()
+                .unwrap()
+                .session(Vec::new()),
             card_id,
         )),
     );
