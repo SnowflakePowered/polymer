@@ -8,3 +8,5 @@ export const unarchive: (
     directory: import("./api.d.ts").PluginCacheDirectory,
     options?: { stripRoot?: boolean },
 ) => Promise<void>;
+
+export const zipText: (file: import("./api.d.ts").PluginCacheFile, prefix: string) => Promise<Record<string, string>>;

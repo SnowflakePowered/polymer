@@ -78,9 +78,46 @@ async fn op_unarchive(
     result
 }
 
+#[op2]
+#[serde]
+async fn op_zip_text(
+    state: Rc<RefCell<OpState>>,
+    #[string] cache: String,
+    #[string] archive: String,
+    #[string] prefix: String,
+) -> Result<std::collections::BTreeMap<String, String>, JsErrorBox> {
+    let path = state
+        .borrow()
+        .borrow::<CacheState>()
+        .path(&cache, &archive)?;
+    tokio::task::spawn_blocking(move || {
+        let invalid = |error: ::polymer_unarchive::Error| JsErrorBox::generic(error.to_string());
+        let mut zip = ::polymer_unarchive::ZipReader::open(&path, 50000).map_err(invalid)?;
+        let mut files = std::collections::BTreeMap::new();
+        let mut budget = 8 * 1024 * 1024;
+        for entry in zip.files().map_err(invalid)? {
+            if !entry.path.rsplit('/').next().is_some_and(|name| {
+                name.to_ascii_lowercase()
+                    .starts_with(&prefix.to_ascii_lowercase())
+            }) {
+                continue;
+            }
+            let bytes = zip.read(&entry, budget).map_err(invalid)?;
+            budget -= bytes.len() as u64;
+            let text = String::from_utf8(bytes).map_err(|e| JsErrorBox::generic(e.to_string()))?;
+            if files.insert(entry.path, text).is_some() {
+                return Err(JsErrorBox::generic("duplicate zip entry"));
+            }
+        }
+        Ok(files)
+    })
+    .await
+    .map_err(|e| JsErrorBox::generic(e.to_string()))?
+}
+
 deno_core::extension!(polymer_unarchive,
     deps = [polymer_cache],
-    ops = [op_unarchive],
+    ops = [op_unarchive,op_zip_text],
     esm_entry_point = "ext:polymer_unarchive/00_unarchive.js",
     esm = [dir "unarchive/js", "00_unarchive.js"],
 );

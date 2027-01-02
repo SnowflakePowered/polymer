@@ -14,6 +14,8 @@ export type RuntimeSource = Readonly<{
   size?: number;
   /** Generation-relative directory the archive is extracted into. */
   directory?: string;
+  extract?: boolean;
+  filename?: string;
 }>;
 
 /** An entry listed by a cache directory. */
@@ -157,8 +159,9 @@ export class EmulatorUpdates<File, Directory extends CacheDirectory, Entry exten
       const root = `generation-${lastInsertRowid}`;
       for (const source of sources) {
         const target = source.directory ? `${root}/${source.directory}` : root;
-        const file = decodeURIComponent(new URL(source.url).pathname.split("/").pop() ?? "");
-        if (/\.(exe|appimage|apk)$/i.test(file)) {
+        const file = source.filename ?? decodeURIComponent(new URL(source.url).pathname.split("/").pop() ?? "");
+        if (!file || file === "." || file === ".." || /[\\/:]/.test(file)) throw new Error("Invalid update filename");
+        if (source.extract === false || /\.(exe|appimage|apk)$/i.test(file)) {
           await this.#host.download(source.url, this.#host.cache.open(`${target}/${file}`),
             { sha256: source.sha256, byteLength: source.size });
           continue;
