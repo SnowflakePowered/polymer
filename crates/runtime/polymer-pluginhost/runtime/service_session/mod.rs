@@ -6,7 +6,7 @@ use actix::{Actor, Addr, AsyncContext, AtomicResponse, Context, Handler, System}
 use polymer_pluginmanifest::ServiceEventName;
 use serde::Serialize;
 use serde_json::Value;
-use std::{collections::BTreeMap, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 use tokio::sync::mpsc;
 
 const EVENT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -109,7 +109,7 @@ impl PluginRuntimeHandle {
         plugin: Arc<dyn ServicePluginInstance>,
     ) -> Result<ServiceSession, PluginInvocationError> {
         let worker = self
-            .worker_options(plugin.as_ref(), BTreeMap::new(), None)
+            .worker_options(plugin.as_ref(), Default::default(), None)
             .await?;
         let lifecycle = self.lifecycle(plugin.clone());
         let control = Arc::new(InvocationControl::new());

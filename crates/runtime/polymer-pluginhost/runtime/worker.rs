@@ -325,7 +325,7 @@ pub(super) async fn invoke_optional_export(
 pub(super) async fn plugin_exports(
     runtime: &mut deno_core::JsRuntime,
     entrypoint: &str,
-) -> Result<BTreeSet<String>, PluginInvocationError> {
+) -> Result<std::collections::BTreeSet<String>, PluginInvocationError> {
     let exports = ExtensionFunction::get(runtime, "__polymerPluginRuntime", "exports")
         .map_err(PluginInvocationError::worker)?;
     let values =

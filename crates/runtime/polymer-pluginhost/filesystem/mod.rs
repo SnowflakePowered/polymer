@@ -40,7 +40,13 @@ pub struct NamedCache {
     pub path: PathBuf,
 }
 
-pub type StorageFactories = BTreeMap<String, Arc<dyn ResourceFactory<dyn Volume>>>;
+#[derive(Default, Clone)]
+pub struct StorageFactories {
+    pub devices: BTreeMap<String, Arc<dyn ResourceFactory<dyn Volume>>>,
+    pub directories: BTreeMap<String, Arc<dyn ResourceFactory<dyn Volume>>>,
+    pub overlays: BTreeMap<PathBuf, Arc<dyn ResourceFactory<dyn Volume>>>,
+    pub files: BTreeMap<PathBuf, Arc<dyn ResourceFactory<dyn FileNode>>>,
+}
 
 type VolumeResource = Resource<dyn Volume>;
 type FileResource = Resource<dyn FileNode>;
@@ -70,7 +76,7 @@ impl std::fmt::Debug for FilesystemOptions {
             .debug_struct("FilesystemOptions")
             .field("package", &self.package)
             .field("caches", &self.caches)
-            .field("storage", &self.storage.keys().collect::<Vec<_>>())
+            .field("storage", &self.storage.devices.keys().collect::<Vec<_>>())
             .finish()
     }
 }
@@ -82,7 +88,7 @@ impl FilesystemOptions {
             endpoint: None,
             scratch_root: None,
             caches: Vec::new(),
-            storage: BTreeMap::new(),
+            storage: Default::default(),
             quick_resume: None,
             installed: None,
         }
@@ -169,6 +175,8 @@ pub(crate) struct FilesystemState {
     volumes: HashMap<Handle<VolumeResource>, SharedResource<dyn Volume>>,
     files: HashMap<Handle<FileResource>, SharedResource<dyn FileNode>>,
     storage: BTreeMap<String, Handle<VolumeResource>>,
+    overlays: BTreeMap<PathBuf, Arc<dyn ResourceFactory<dyn Volume>>>,
+    content_files: BTreeMap<PathBuf, Arc<dyn ResourceFactory<dyn FileNode>>>,
     storage_volumes: HashMap<Handle<VolumeResource>, Arc<VolumeResource>>,
     caches: BTreeMap<String, CacheResource>,
     used: bool,
@@ -190,6 +198,8 @@ impl FilesystemState {
             volumes: HashMap::new(),
             files: HashMap::new(),
             storage: BTreeMap::new(),
+            overlays: options.storage.overlays,
+            content_files: options.storage.files,
             storage_volumes: HashMap::new(),
             caches: BTreeMap::new(),
             used: false,
@@ -223,7 +233,15 @@ impl FilesystemState {
                 )));
             }
         }
-        for (name, factory) in options.storage {
+        for (name, factory) in options.storage.directories {
+            let handle = state.insert_volume(Resource::new(
+                factory,
+                Permissions::READ | Permissions::EXECUTE,
+                ResourceOrigin::Mod(name.clone()),
+            ));
+            state.storage.insert(name, handle);
+        }
+        for (name, factory) in options.storage.devices {
             let origin = ResourceOrigin::Other(format!("storage:{name}"));
             let handle = Handle::new();
             state.storage_volumes.insert(

@@ -5,12 +5,19 @@ use polymer_pluginhost::{
     runtime::{InvokeOptions, PluginRuntime, PluginRuntimeOptions},
 };
 use polymer_scraping::Package;
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
 #[tokio::test(flavor = "current_thread")]
 async fn package_mounts_images_directories_and_cues_read_only() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("game.iso"), b"game").unwrap();
+    let cache = root.path().join("RACER_HIRESTEXTURES.hts");
+    std::fs::write(&cache, b"game textures").unwrap();
+    std::fs::write(
+        root.path().join("texture.toml"),
+        include_str!("../../../plugins/retroarch/mods/gliden64.hts.toml"),
+    )
+    .unwrap();
     std::fs::write(
         root.path().join("codec.js"),
         "export default { build: () => ({}), split: () => null };",
@@ -34,6 +41,7 @@ async fn package_mounts_images_directories_and_cues_read_only() {
         label = "Shaders"
         [emulator]
         platforms = ["TEST"]
+        mod-formats = ["texture.toml"]
         [emulator.configuration]
         definitions = ["config.toml"]
     "#,
@@ -59,6 +67,11 @@ async fn package_mounts_images_directories_and_cues_read_only() {
         import { caches } from "polymer:plugin";
         import codec from "pkg:codec.js";
         export async function onLaunch(args) {
+            if (args.mods.length) {
+                const mod = args.mods[0];
+                args.filesystem.mount("/User/system");
+                args.filesystem.mount("/User/system/Mupen64plus/cache/" + mod.root.name, mod.root, { mode: "r" });
+            }
             args.filesystem.mount("/ScratchDefault");
             args.filesystem.mount("/ScratchOptions", {});
             args.filesystem.mount("/ScratchReadOnly", { mode: "rx" });
@@ -112,14 +125,15 @@ async fn package_mounts_images_directories_and_cues_read_only() {
         .await
         .unwrap();
     let card_id = card.metadata().await.unwrap().id;
-    let storage_mounts: polymer_pluginhost::filesystem::StorageFactories = BTreeMap::from([(
+    let mut storage_mounts = polymer_pluginhost::filesystem::StorageFactories::default();
+    storage_mounts.devices.insert(
         "card".to_owned(),
         Arc::new(polymer_vfs::MemoryCardStorageFactory::new(
             card.downcast::<PlaystationMemoryCard>().unwrap(),
             Vec::new(),
             card_id,
-        )) as Arc<dyn polymer_vfs::ResourceFactory<dyn polymer_vfs::Volume>>,
-    )]);
+        )),
+    );
     let runtime = PluginRuntime::new(
         registry,
         polymer_library::Directories::rooted(storage.path(), storage.path()),
@@ -162,6 +176,7 @@ async fn package_mounts_images_directories_and_cues_read_only() {
                 "console": "TEST",
                 "controllerTopology": { "mappings": [] }, "virtualize": true,
                 "launchSet": [{ "package": package }],
+                "mods": [{"format":"gliden64.hts", "title":"RACER", "source":cache}],
             })],
             InvokeOptions {
                 storage: storage_mounts,
@@ -208,6 +223,10 @@ async fn package_mounts_images_directories_and_cues_read_only() {
     ));
     for (name, expected) in [
         ("/Game/disc.cue", cue.as_bytes()),
+        (
+            "/User/system/Mupen64plus/cache/RACER_HIRESTEXTURES.hts",
+            b"game textures".as_slice(),
+        ),
         ("/Game/file-0000.bin", track.as_slice()),
         ("/Assets/resource.bin", b"asset".as_slice()),
         ("/Imported.iso", b"game".as_slice()),

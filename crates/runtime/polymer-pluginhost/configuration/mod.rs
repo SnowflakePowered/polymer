@@ -264,6 +264,13 @@ fn op_configuration_set(
     #[string] path: String,
     #[serde] value: serde_json::Value,
 ) -> Result<(), JsErrorBox> {
+    let value = match &value {
+        serde_json::Value::Number(n) if n.is_f64() => n
+            .as_f64()
+            .filter(|v| v.fract() == 0.0 && v.abs() < (1_u64 << 53) as f64)
+            .map_or(value, |v| serde_json::Value::from(v as i64)),
+        _ => value,
+    };
     state
         .borrow_mut::<ConfigurationInstances>()
         .set(id, &path, value)

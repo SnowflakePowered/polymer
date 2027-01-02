@@ -34,7 +34,7 @@ use crate::{
 use controller_session::ControllerActor;
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -67,7 +67,7 @@ struct PluginLifecycle {
     jobs: jobs::PluginJobs,
     storage: Arc<crate::plugin_storage::PluginStorage>,
     /// The functions the plugin exports, discovered when it first loads in this process.
-    loaded: OnceCell<BTreeSet<String>>,
+    loaded: OnceCell<Arc<BTreeSet<String>>>,
     /// Whether the plugin's contents are usable: false when `onPluginLoad` returned false,
     /// until a content refresh succeeds.
     ready: AtomicBool,
@@ -123,7 +123,8 @@ impl PluginLifecycle {
                     Err(_) => self.storage.clear(),
                 }
                 result?;
-                plugin_exports(runtime.js_runtime_mut(), entrypoint).await
+                let exports = plugin_exports(runtime.js_runtime_mut(), entrypoint).await?;
+                Ok::<_, PluginInvocationError>(Arc::new(exports))
             })
             .await
             .map(|_| ())
@@ -365,8 +366,6 @@ impl PluginRuntimeHandle {
         }
     }
 
-    /// The functions a plugin exports, loading it first when nothing has run it yet in this
-    /// process.
     pub async fn exports(
         &self,
         plugin_id: &str,
@@ -374,10 +373,10 @@ impl PluginRuntimeHandle {
         let plugin = self.instance(plugin_id)?;
         let lifecycle = self.lifecycle(plugin.clone());
         if let Some(exports) = lifecycle.loaded.get() {
-            return Ok(exports.clone());
+            return Ok(exports.as_ref().clone());
         }
         let worker = self
-            .worker_options(plugin.as_ref(), BTreeMap::new(), None)
+            .worker_options(plugin.as_ref(), Default::default(), None)
             .await?;
         self.run_plugin_worker(
             plugin.clone(),
@@ -386,7 +385,11 @@ impl PluginRuntimeHandle {
             async |_, _| Ok(()),
         )
         .await?;
-        Ok(lifecycle.loaded.get().cloned().unwrap_or_default())
+        Ok(lifecycle
+            .loaded
+            .get()
+            .map(|e| e.as_ref().clone())
+            .unwrap_or_default())
     }
 
     /// The state shared by the calls to one loaded version of a plugin. A plugin that replaced
@@ -444,7 +447,7 @@ impl PluginRuntimeHandle {
         }
         let cancellation = self.cancellation_token();
         let worker = self
-            .worker_options(plugin.as_ref(), BTreeMap::new(), None)
+            .worker_options(plugin.as_ref(), Default::default(), None)
             .await?;
         let result = self
             .run_plugin_worker(
@@ -498,7 +501,7 @@ impl PluginRuntimeHandle {
             ));
         }
         let worker = self
-            .worker_options(plugin.as_ref(), BTreeMap::new(), None)
+            .worker_options(plugin.as_ref(), Default::default(), None)
             .await?;
         let provided = plugin
             .provides()
@@ -612,8 +615,15 @@ impl PluginRuntimeHandle {
                 "Start bootstrap through console storage",
             ));
         }
-        self.invoke_generic(plugin, export_path, arguments, cancellation, None)
-            .await
+        self.invoke_scoped(
+            plugin,
+            export_path,
+            arguments,
+            cancellation,
+            None,
+            options.storage,
+        )
+        .await
     }
 
     async fn invoke_emulator_launch(
@@ -643,9 +653,27 @@ impl PluginRuntimeHandle {
         cancellation: PluginCancellationToken,
         job: Option<Arc<polymer_library::jobs::JobHandle>>,
     ) -> Result<PluginInvocationResult, PluginInvocationError> {
-        let worker = self
-            .worker_options(plugin.as_ref(), BTreeMap::new(), None)
-            .await?;
+        self.invoke_scoped(
+            plugin,
+            export_path,
+            arguments,
+            cancellation,
+            job,
+            Default::default(),
+        )
+        .await
+    }
+
+    async fn invoke_scoped(
+        &self,
+        plugin: Arc<dyn PluginInstance>,
+        export_path: &[String],
+        arguments: Vec<Value>,
+        cancellation: PluginCancellationToken,
+        job: Option<Arc<polymer_library::jobs::JobHandle>>,
+        storage: StorageFactories,
+    ) -> Result<PluginInvocationResult, PluginInvocationError> {
+        let worker = self.worker_options(plugin.as_ref(), storage, None).await?;
         let path = export_path.to_vec();
         let value = self
             .run_plugin_worker(

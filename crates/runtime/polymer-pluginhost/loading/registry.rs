@@ -7,6 +7,7 @@ use crate::{
     scraper::ScraperPluginInstance, theme::ThemePluginInstance,
 };
 use polymer_distribution::{Index, SignedArchive};
+use polymer_library::games::ModFormat;
 use polymer_pluginmanifest::{AnyPluginManifest, PackageArchive, PackageSource};
 use std::{
     any::{Any, TypeId},
@@ -18,6 +19,7 @@ use std::{
 use thiserror::Error;
 
 struct RegisteredPlugin {
+    formats: Vec<ModFormat>,
     interfaces: HashMap<TypeId, Box<dyn Any + Send + Sync>>,
 }
 
@@ -25,9 +27,33 @@ impl RegisteredPlugin {
     fn new(instance: Arc<dyn PluginInstance>) -> Self {
         let mut registered = Self {
             interfaces: HashMap::new(),
+            formats: Vec::new(),
         };
         registered.insert(instance);
         registered
+    }
+
+    fn read_formats(
+        &mut self,
+        manifest: &polymer_pluginmanifest::PluginManifest<polymer_pluginmanifest::EmulatorBlock>,
+    ) -> Result<(), PluginRegistryError> {
+        let invalid = |e: String| PluginRegistryError::ModFormat(format!("{}: {e}", manifest.id()));
+        let mut ids = std::collections::HashSet::new();
+        for value in manifest.document()["emulator"]["mod-formats"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let mut format: ModFormat =
+                serde_json::from_value(value.clone()).map_err(|e| invalid(e.to_string()))?;
+            format.validate_plugin().map_err(invalid)?;
+            if !ids.insert(format.id.clone()) {
+                return Err(invalid(format!("duplicate format {}", format.id)));
+            }
+            format.provider = manifest.id().to_owned();
+            self.formats.push(format);
+        }
+        Ok(())
     }
 
     fn insert<I>(&mut self, instance: Arc<I>)
@@ -247,6 +273,7 @@ impl PluginRegistry {
             AnyPluginManifest::Emulator(manifest) => {
                 let concrete = Arc::new(EmulatorPlugin::new(manifest)?);
                 registered = RegisteredPlugin::new(concrete.clone());
+                registered.read_formats(&concrete)?;
                 registered.insert::<dyn EmulatorPluginInstance>(concrete.clone());
                 concrete
             }
@@ -331,6 +358,30 @@ impl PluginRegistry {
             })
     }
 
+    pub fn mod_formats(&self) -> Vec<ModFormat> {
+        let plugins = self.plugins.read().unwrap();
+        let mut formats = std::collections::BTreeMap::new();
+        for format in plugins.values().flat_map(|p| &p.formats) {
+            let selected = formats.entry(&format.id).or_insert(format);
+            if format.provider < selected.provider {
+                *selected = format;
+            }
+        }
+        formats.into_values().cloned().collect()
+    }
+
+    pub fn supports_mod(&self, id: &str, format: &str) -> bool {
+        let plugins = self.plugins.read().unwrap();
+        plugins.get(id).is_some_and(|entry| {
+            entry.formats.iter().any(|f| f.id == format)
+                || entry.get::<dyn PluginInstance>().is_some_and(|plugin| {
+                    plugin.manifest()["emulator"]["console-mods"]
+                        .as_array()
+                        .is_some_and(|ids| ids.iter().any(|s| s == format))
+                })
+        })
+    }
+
     fn register(
         &self,
         id: &str,
@@ -342,6 +393,22 @@ impl PluginRegistry {
             return Err(PluginRegistryError::DuplicatePlugin(id.to_owned()));
         }
         if let Some(incoming) = registered.get::<dyn PluginInstance>() {
+            for format in &registered.formats {
+                for existing in plugins
+                    .values()
+                    .flat_map(|p| &p.formats)
+                    .filter(|f| f.provider != id && f.id == format.id)
+                {
+                    let mut compare = format.clone();
+                    compare.provider.clone_from(&existing.provider);
+                    if &compare != existing {
+                        return Err(PluginRegistryError::ModFormat(format!(
+                            "{id}: {} conflicts with {}",
+                            format.id, existing.provider
+                        )));
+                    }
+                }
+            }
             for declaration in incoming.credentials() {
                 if let Some(existing) = plugins
                     .values()
@@ -388,6 +455,8 @@ impl PluginRegistry {
 
 #[derive(Debug, Error)]
 pub enum PluginRegistryError {
+    #[error("invalid mod descriptor: {0}")]
+    ModFormat(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]

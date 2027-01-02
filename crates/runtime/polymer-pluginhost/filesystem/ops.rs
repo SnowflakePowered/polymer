@@ -87,7 +87,13 @@ fn op_vfs_storage(state: &mut OpState) -> Vec<JsResource> {
         .borrow::<FilesystemState>()
         .storage
         .iter()
-        .map(|(name, handle)| JsResource::storage(name.clone(), *handle))
+        .map(|(name, handle)| {
+            if name.starts_with("content:") {
+                JsResource::new(Some(name.clone()), ResourceHandle::Tree(*handle))
+            } else {
+                JsResource::storage(name.clone(), *handle)
+            }
+        })
         .collect()
 }
 

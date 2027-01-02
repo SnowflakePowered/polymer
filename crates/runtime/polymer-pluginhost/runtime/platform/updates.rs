@@ -4,7 +4,7 @@ use super::super::{
 use polymer_library::jobs::JobHandle;
 use polymer_library::{StorageInspection, StorageManager};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 use uuid::Uuid;
 
 /// The NAND an update check sees installed updates in. Without one, nothing counts as
@@ -113,7 +113,7 @@ impl PluginRuntimeHandle {
             )));
         }
         let mut worker = self
-            .worker_options(provider.as_ref(), BTreeMap::new(), None)
+            .worker_options(provider.as_ref(), Default::default(), None)
             .await?;
         worker.firmware.platform = Some(platform.to_owned());
         worker.keys.root = manager.root().join("keys");

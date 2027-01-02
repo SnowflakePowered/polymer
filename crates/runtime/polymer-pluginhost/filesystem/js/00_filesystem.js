@@ -56,13 +56,13 @@ function readableEntry(description, path, entry, root = false, saveState = false
           yield readableEntry(description, current, child, false, saveState);
         }
       },
-      async remove(name) {
+      ...(description.name?.startsWith("content:") ? {} : { async remove(name) {
         name = String(name);
         if (!name || name.includes("/") || name.includes("\\") || name === "." || name === "..") {
           throw new TypeError("resource entry name must be one plain path component");
         }
         op_vfs_resource_remove(description.kind, description.handle, [...current, name]);
-      },
+      }}),
     });
     if (saveState) saveStateEntries.add(value);
     handles.set(value, { ...description, components: current });
@@ -96,7 +96,12 @@ function readableResource(description, saveState = false, methods = {}) {
 }
 
 const storageResources = Object.create(null);
+const contentResources = Object.create(null);
 for (const description of op_vfs_storage()) {
+  if (description.kind === "tree") {
+    contentResources[description.name] = readableResource(description);
+    continue;
+  }
   const value = resource(description);
   storageHandles.add(value);
   Object.defineProperty(storageResources, description.name, {
@@ -223,6 +228,7 @@ Object.defineProperty(globalThis, "__polymerFilesystem", {
       return readableResource(op_vfs_import_package(String(source)));
     },
     storage: storageResources,
+    content: Object.freeze(contentResources),
     quickResume,
     installed,
     createSaveStateDirectory() {

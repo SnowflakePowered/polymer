@@ -62,10 +62,13 @@ impl<'runtime> EmulatorWorker<'runtime> {
             .borrow_mut()
             .borrow_mut::<crate::digest::DigestState>()
             .launch(&mut arguments);
-        if let Some(addons) = arguments
-            .get_mut("addons")
-            .and_then(serde_json::Value::as_array_mut)
-        {
+        for field in ["addons", "mods"] {
+            let Some(addons) = arguments
+                .get_mut(field)
+                .and_then(serde_json::Value::as_array_mut)
+            else {
+                continue;
+            };
             let state = self.runtime.op_state();
             for addon in addons {
                 let Some(source) = addon.as_object_mut().and_then(|o| o.remove("source")) else {
@@ -82,7 +85,7 @@ impl<'runtime> EmulatorWorker<'runtime> {
                     &mut state.borrow_mut(),
                     name,
                     std::sync::Arc::new(polymer_vfs::HostFileFactory::new(path, false)),
-                    "addon",
+                    field,
                 );
                 addon["file"] = serde_json::to_value(resource)
                     .map_err(|e| DenoPluginError::Adapter(e.to_string()))?;
