@@ -12,4 +12,4 @@ TLC explored 42,912 distinct states with the reference configuration. Three inje
 | MCSdCardPackDeleteEdit.cfg | Discard deletion markers |
 | MCSdCardPackRecoverMount.cfg | Mount during recovery |
 
-Run the reference model with `./scripts/tlc.ps1 -Spec crates/filesystem/polymer-consolestorage/tla/MCSdCardPack.tla`. Add `-Config` and a filename above to reproduce a counterexample. The separate [writeback model](SD_CARD_WRITEBACK.md) covers raw block recovery.
+Run the reference model with `./scripts/tlc.ps1 -Spec crates/filesystem/polymer-consolestorage/tla/MCSdCardPack.tla`. Add `-Config` and a filename above to reproduce a counterexample. The [writeback model](SD_CARD_WRITEBACK.md) covers raw block recovery. The [session model](SD_CARD_SESSION.md) covers concurrent launches, profile isolation and handle lifetime.
