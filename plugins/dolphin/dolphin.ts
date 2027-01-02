@@ -64,6 +64,12 @@ type Options = {
                 emulation_speed: number,
                 gfx_backend: string,
                 gci_folder_a_path: string,
+                enable_cheats: boolean,
+                default_iso: string,
+                wii_sd_card: boolean,
+                wii_sd_card_allow_writes: boolean,
+                wii_sd_card_enable_folder_sync: boolean,
+                wii_sd_card_filesize: number,
                 enable_save_states: boolean,
                 slot_a: string,
                 slot_b: string,
@@ -73,6 +79,7 @@ type Options = {
             },
             general: {
                 nand_root_path: string,
+                wii_sd_card_path: string,
                 hotkeys_require_focus: boolean,
             },
             display: {
@@ -90,6 +97,8 @@ type Options = {
         },
         gfx: {
             settings: {
+                hires_textures: boolean,
+                enable_mods: boolean,
                 aspect_ratio: string,
                 internal_resolution: number,
                 shader_compilation_mode: string,
@@ -266,6 +275,7 @@ const CONTROLLER_SCRIPT_TIMEOUT_MS = 10_000;
 let script: Channel | null = null;
 const RESUME_TIMEOUT_MS = 120_000;
 /** The save-state directory as Dolphin's Android build sees it, which its hook script saves to by path. */
+let cardBoot = false;
 let stateSaves: string | null = null;
 
 /** Runs one of the plugin's actions: through the hook script where there is one, otherwise through its hotkey. */
@@ -440,7 +450,7 @@ export const onCheckUpdates: typeof updates.onCheckUpdates = async function* (qu
 
 export const onFetchUpdate = updates.onFetchUpdate;
 
-export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand?: Storage, slotA?: Storage, slotB?: Storage }>>) => {
+export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand?: Storage, slotA?: Storage, slotB?: Storage, sd?: Storage }>>) => {
     const gameName = args.launchSet[0].package.filename;
     const isWii = args.console === "NINTENDO_WII";
     const controllerTopology = pointerTopology(args.controllerTopology);
@@ -483,7 +493,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     const discPaths = launchesNandTitle ? [] : args.launchSet.length > 1
         ? args.launchSet.map((disc, index) => args.filesystem.mount(`/Game/Disc${index}`, disc.package, { mode: "rx" }))
         : [args.filesystem.mount("/Game", args.launchSet[0].package, { mode: "rx" })];
-    const gamePath = discPaths.length > 1
+    let gamePath = discPaths.length > 1
         ? args.filesystem.mount("/Game/discs.m3u", new TextEncoder().encode(discPaths
             .map((_, offset) => discPaths[(args.initialDiscIndex + offset) % discPaths.length])
             .join("\n")), { mode: "r" })
@@ -497,6 +507,46 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     options.core.gfx_backend = graphicsApi(args.userConfiguration).value;
     options.core.overclock_enable = cpuClock(args.userConfiguration) !== 100;
     options.core.overclock = cpuClock(args.userConfiguration) / 100;
+    for (const mod of args.mods) if (mod.format === "dolphin.textures") {
+        args.filesystem.mount(user + "/Load/Textures/" + mod.title, mod.root, { mode: "rx" });
+        args.configuration.options().gfx.settings.hires_textures = true;
+    }
+    const graphics = [];
+    const patches = [];
+    for (const [index, mod] of args.mods.entries()) {
+        if (mod.format === "dolphin.dit") {
+            args.filesystem.mount(user + "/Load/DynamicInputTextures/" + mod.title, mod.root, { mode: "rx" });
+        }
+        if (mod.format === "dolphin.graphicmods") {
+            const path = mod.title + "/" + index;
+            args.filesystem.mount(user + "/Load/GraphicMods/" + path, mod.root, { mode: "rx" });
+            graphics.push({ source: "user", path: path + "/metadata.json", weight: index, enabled: true });
+            args.configuration.options().gfx.settings.enable_mods = true;
+        }
+        if (mod.format === "wii.riivolution") {
+            if (!gamePath || discPaths.length !== 1) throw new Error("Riivolution requires one disc");
+            const path = "/Riivolution/" + index;
+            const root = args.filesystem.mount(path, mod.root, { mode: "rx" });
+            const start = patches.length;
+            if (mod.root.kind !== "directory") throw new Error("Riivolution requires a directory");
+            for await (const dir of mod.root) {
+                if (dir.name !== "riivolution" || dir.kind !== "directory") continue;
+                for await (const file of dir) {
+                    if (file.kind !== "file" || !file.name.endsWith(".xml")) continue;
+                    patches.push({ root, xml: args.filesystem.path(path + "/riivolution/" + file.name), options: Array.isArray(mod.options?.choices) ? mod.options.choices.filter(choice => !choice.xml || choice.xml === file.name) : [] });
+                }
+            }
+            if (patches.length === start) throw new Error("No compatible Riivolution definition");
+        }
+    }
+    if (graphics.length) {
+        const id = args.mods.find(m => m.format === "dolphin.graphicmods")!.title;
+        args.filesystem.mount(user + "/Config/GraphicMods/" + id + ".json", new TextEncoder().encode(JSON.stringify({ mods: graphics })), { mode: "r" });
+    }
+    if (patches.length) {
+        const descriptor = { type: "dolphin-game-mod-descriptor", version: 1, "base-file": gamePath, riivolution: { patches } };
+        gamePath = args.filesystem.mount("/Game/Polymer.json", new TextEncoder().encode(JSON.stringify(descriptor)), { mode: "r" });
+    }
     args.configuration.options().gfx.settings.aspect_ratio = "Stretch";
     args.configuration.options().gfx.settings.internal_resolution = internalResolution(args.userConfiguration);
     args.configuration.options().gfx.settings.shader_compilation_mode = shaderCompilation(args.userConfiguration);
@@ -505,7 +555,22 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     options.core.gci_folder_a_path = args.filesystem.path("/MemoryCard/USA");
     // Dolphin disables save states by default in current development builds.
     // Polymer uses them for both explicit state slots and quick resume.
-    options.core.enable_save_states = true;
+    const card = args.mods.find(mod => mod.format === "wii.sd");
+    cardBoot = !!card?.entrypoint;
+    if (args.storage.sd) {
+        options.general.wii_sd_card_path = args.filesystem.mount(user + "/SD/sd.raw", args.storage.sd, { mode: "rw" });
+        options.core.wii_sd_card = true;
+        options.core.wii_sd_card_allow_writes = true;
+        options.core.wii_sd_card_enable_folder_sync = false;
+        if (card?.capacity) options.core.wii_sd_card_filesize = card.capacity;
+    }
+    if (card?.entrypoint) {
+        if (!args.storage.sd || !gamePath || patches.length || discPaths.length !== 1) throw new Error("SD launcher requires a single unmodified disc");
+        options.core.default_iso = gamePath;
+        args.filesystem.mount("/Card", card.root, { mode: "rx" });
+        gamePath = args.filesystem.path("/Card/" + card.entrypoint);
+    }
+    options.core.enable_save_states = !cardBoot;
     options.core.slot_a = "MemoryCardFolder";
     options.core.slot_b = "None";
     options.core.auto_disc_change = discPaths.length > 1;
@@ -536,7 +601,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
     if (args.retroAchievements && account) {
         achievements.username = account.username;
         achievements.api_token = account.secrets.token;
-        achievements.hardcore_enabled = account.options.hardcore === true;
+        achievements.hardcore_enabled = args.retroAchievements.hardcore;
         achievements.host_url = args.retroAchievements.host;
     }
 
@@ -559,7 +624,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ nand
 
     // Batch mode never shows Dolphin's control window. Polymer already
     // isolates that UI on a private desktop and owns process termination.
-    const quickResume = !isNKit(args.launchSet[0].package.filename)
+    const quickResume = !cardBoot && !isNKit(args.launchSet[0].package.filename)
         ? args.saveStates.quickResume
         : null;
     const argv = ["-u", args.filesystem.path(user)];
@@ -722,6 +787,7 @@ async function awaitNativeState(directory: DirectoryResource, slot: number): Pro
  * suffix so states Dolphin saved to its slots still load; elsewhere through Dolphin's slot action.
  */
 async function stateAction(actions: Actions, directory: DirectoryResource, operation: "load" | "save", slot: number): Promise<void> {
+    if (cardBoot) throw new Error("SD launchers do not support save states");
     if (!stateSaves || !script) return activate(actions, `${operation}_state_${slot}`);
     let name = `polymer${stateSuffix(slot)}`;
     if (operation === "load") {
@@ -736,6 +802,7 @@ async function stateAction(actions: Actions, directory: DirectoryResource, opera
 }
 
 export const onStateSave = async (context: StateContext) => {
+    if (cardBoot) throw new Error("SD launchers do not support save states");
     const slot = nativeSlot(context.slot);
     await removeNativeState(context.directory, slot);
     await stateAction(context.actions, context.directory, "save", slot);
@@ -745,7 +812,7 @@ export const onStateSave = async (context: StateContext) => {
 export const onStateResume = (context: StateContext) => stateAction(context.actions, context.directory, "load", nativeSlot(context.slot));
 
 export const onQuit = async (context: QuitContext): Promise<FileEntry | null> => {
-    if (isNKit(context.package.filename)) return null;
+    if (cardBoot || isNKit(context.package.filename)) return null;
     await removeNativeState(context.directory, QUICK_RESUME_SLOT);
     await stateAction(context.actions, context.directory, "save", QUICK_RESUME_SLOT);
     return await awaitNativeState(context.directory, QUICK_RESUME_SLOT);
@@ -762,4 +829,55 @@ export default {
     onQuit,
     onControllerChanged,
     onParseHotkey,
+}
+
+export async function databaseCodes({ game }: Pick<import("polymer:api").CodeListArgs, "game">) {
+    const active = await runtime.active();
+    if (!active || !game.serial || !/^[a-z0-9]{6}$/i.test(game.serial)) return {};
+    const text = await caches.runtime.open(active.name + "/Sys/GameSettings/" + game.serial + ".ini", { read: true }).text();
+    const enabled = new Set<string>();
+    let section = "";
+    for (const line of text.split(/\r?\n/)) {
+        if (line.startsWith("[")) section = line.trim().slice(1, -1);
+        if (section.endsWith("_Enabled") && line.startsWith("$")) enabled.add(section.slice(0, -8) + "/" + line.slice(1).trim());
+    }
+    return { sys: dolphinCodes(text).filter(code => !enabled.has(code.id)).map(code => ({
+        ...code, source: "bundled", category: "enhancement", hardcore: "blocked",
+    })) };
+}
+
+export async function listCodes({ file }: import("polymer:api").CodeListArgs) {
+    return dolphinCodes(await file.text());
+}
+
+function dolphinCodes(text: string) {
+    const entries = [];
+    let section = "";
+    let current: { id: string; name: string; body: string; section: string } | undefined;
+    for (const line of text.split(/\r?\n/)) {
+        if (line.startsWith("[")) {
+            section = line.trim().slice(1, -1);
+            current = undefined;
+        } else if (line.startsWith("$") && ["OnFrame", "Gecko", "ActionReplay"].includes(section)) {
+            const name = line.slice(1).trim();
+            current = { name, id: section + "/" + name, section, body: "" };
+            entries.push(current);
+        } else if (current && !line.trimStart().startsWith("[")) current.body += line + "\n";
+    }
+    return entries;
+}
+
+export function applyCodes(args: Parameters<typeof onLaunch>[0]) {
+    const id = args.launchSet[0].package.serial;
+    if (!id || !/^[a-z0-9]{6}$/i.test(id)) throw new Error("Expected a Dolphin game ID");
+    const user = isAndroid ? "/android/external/files/guests/" + (installed?.name ?? "org.dolphinemu.dolphinemu") : "/User";
+    const lines = [];
+    for (const section of ["OnFrame", "Gecko", "ActionReplay"]) {
+        const entries = args.codes.filter(code => code.section === section);
+        if (!entries.length) continue;
+        if (section !== "OnFrame") args.configuration.options().main.core.enable_cheats = true;
+        const names = entries.map((code, index) => code.source === "bundled" ? "$" + code.name : "$Polymer " + index);
+        lines.push("[" + section + "]", ...entries.flatMap((e, i) => e.source === "bundled" ? [] : [names[i] + "\n" + e.body]), "[" + section + "_Enabled]", ...names);
+    }
+    args.filesystem.mount(user + "/GameSettings/" + id + ".ini", new TextEncoder().encode(lines.join("\n")), { mode: "r" });
 }

@@ -29,7 +29,9 @@ default = "stable"
 choices = ["stable", "preview", "nightly"]
 
 [emulator]
-platforms = ["NINTENDO_3DS"]
+mod-formats = ["mods/*.toml"]
+console-mods = ["3ds.layeredfs"]
+platforms = ["NINTENDO_3DS", "NINTENDO_N3DS"]
 
 [emulator.android]
 packages = ["io.github.lime3ds.android"]

@@ -1,0 +1,6 @@
+id = "rpcs3.codes"
+version = 1
+platforms = ["SONY_PS3"]
+marker = "_patch.yml"
+layout = "(?i)/([a-z]{4}[0-9]{5})_patch\\.yml$"
+stack = "codes"

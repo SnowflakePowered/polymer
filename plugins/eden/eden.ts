@@ -49,6 +49,7 @@ export async function onLaunch(args: EmulatorLaunchArgs<{
     fs.mount("/Eden/user");
     const title = args.launchSet[0].package.titleId?.toUpperCase();
     if (!title || !/^[0-9A-F]{16}$/.test(title)) throw new Error("Missing Switch application ID");
+    for (const mod of args.mods) if (mod.format === "nsw.layeredfs") fs.mount("/Eden/user/load/" + mod.title.toUpperCase() + "/Polymer", mod.root, { mode: "rx" });
     const profile = new Uint8Array(0x650);
     profile[0x18] = profile[0x28] = 1;
     profile.set(new TextEncoder().encode("Polymer"), 0x38);

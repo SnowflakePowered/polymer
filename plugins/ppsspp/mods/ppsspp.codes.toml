@@ -1,0 +1,6 @@
+id = "ppsspp.codes"
+version = 1
+platforms = ["SONY_PSP"]
+marker = ".ini"
+layout = "(?i)/([a-z]{4}-?[0-9]{5})\\.ini$"
+stack = "codes"

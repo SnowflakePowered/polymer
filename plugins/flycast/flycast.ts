@@ -269,7 +269,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ vmu?
     const achievements = options.achievements;
     achievements.enabled = Boolean(account);
     if (args.retroAchievements && account) {
-        achievements.hardcore = account.options.hardcore === true;
+        achievements.hardcore = args.retroAchievements.hardcore;
         StateSlots.hardcore = achievements.hardcore;
         achievements.username = account.username;
         achievements.token = account.secrets.token;

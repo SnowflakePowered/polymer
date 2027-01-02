@@ -99,11 +99,46 @@ export const onPluginLoad = () => runtime.ready();
 
 const updates = runtime.callbacks("ppsspp");
 
-export const onCheckUpdates: typeof updates.onCheckUpdates = async function* (query) {
-    if (!installed) yield* updates.onCheckUpdates(query);
-};
+const cheatsApi = "https://api.github.com/repos/Darthagnon/my-psp-cheats/commits/master";
 
-export const onFetchUpdate = updates.onFetchUpdate;
+export async function* onCheckUpdates(query: { kind: string }) {
+    if (query.kind !== "contents") return;
+    if (!installed) yield* updates.onCheckUpdates(query);
+    const response = await fetch(cheatsApi);
+    if (!response.ok) return;
+    const { sha } = await response.json();
+    if (!/^[a-f0-9]{40}$/.test(sha)) return;
+    yield { kind: "contents" as const, id: "cwcheat", label: "CWCheat database", version: sha, source: { version: sha } };
+}
+
+export async function onFetchUpdate(candidate: Parameters<typeof updates.onFetchUpdate>[0]) {
+    if (candidate.id !== "cwcheat") return updates.onFetchUpdate(candidate);
+    if (!/^[a-f0-9]{40}$/.test(candidate.version)) throw new Error("Invalid cheat database version");
+    const url = "https://raw.githubusercontent.com/Darthagnon/my-psp-cheats/" + candidate.version + "/seplugins/cheat.db";
+    const file = caches.codes.open(candidate.version + ".db");
+    await download(url, file, { maxByteLength: 16777216 });
+    if (!/^_S /m.test(await file.text())) throw new Error("Unexpected cheat database format");
+    const writer = caches.codes.open("active", { write: true, create: true, truncate: true }).writable!.getWriter();
+    await writer.write(candidate.version);
+    await writer.close();
+}
+
+export async function databaseCodes({ game }: Pick<import("polymer:api").CodeListArgs, "game">) {
+    const serial = game.serial?.replace("-", "");
+    if (!serial) return {};
+    for await (const entry of caches.codes) {
+        if (entry.kind !== "file" || entry.name !== "active") continue;
+        const version = await entry.text();
+        if (!/^[a-f0-9]{40}$/.test(version)) return {};
+        const text = await caches.codes.open(version + ".db", { read: true }).text();
+        const section = text.split(/^_S\s+/m).find(s => s.split(/\s/, 1)[0].replace("-", "") === serial);
+        const codes = cwCheats(section ?? "").map((code, index) => ({
+            ...code, id: index + "/" + code.name, source: "database", category: "cheat", hardcore: "blocked",
+        }));
+        return { cwcheat: codes };
+    }
+    return {};
+}
 
 const GRAPHICS_APIS = ([
     { hook: "d3d11", label: "Direct3D 11", value: "DIRECT3D11" },
@@ -190,8 +225,8 @@ export const onConfigure = (_pkg: Package, userConfiguration?: UserConfiguration
 });
 
 export const onLaunch = async (args: EmulatorLaunchArgs<{
-    general: { FullscreenOnDoubleclick: boolean, StateSlot: number },
-    graphics: { GraphicsBackend: string, DisabledGraphicsBackends: string, VerticalSync: boolean },
+    general: { EnableCheats: boolean, FullscreenOnDoubleclick: boolean, StateSlot: number },
+    graphics: { ReplaceTextures: boolean, GraphicsBackend: string, DisabledGraphicsBackends: string, VerticalSync: boolean },
     cpu: { CPUSpeed: number },
     control: { TiltInputEnabled: boolean },
     achievements: { AchievementsEnable: boolean, AchievementsChallengeMode: boolean, AchievementsUserName: string, AchievementsHost: string },
@@ -220,6 +255,10 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     options.FullscreenOnDoubleclick = false;
     options.StateSlot = 0;
     const api = graphicsApi(args.userConfiguration);
+    for (const mod of args.mods) if (mod.format === "ppsspp.textures") {
+        fs.mount(memstick + "/PSP/TEXTURES/" + mod.title, mod.root, { mode: "rx" });
+        args.configuration.options().graphics.ReplaceTextures = true;
+    }
     args.configuration.options().graphics.GraphicsBackend = api.value;
     args.configuration.options().graphics.DisabledGraphicsBackends = api.hook === "vulkan" ? "" : "VULKAN";
     args.configuration.options().graphics.VerticalSync =args.userConfiguration?.graphics?.vsync !== false;
@@ -231,7 +270,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<{
     const achievements = args.configuration.options().achievements;
     achievements.AchievementsEnable = Boolean(account);
     if (args.retroAchievements && account) {
-        achievements.AchievementsChallengeMode = account.options.hardcore === true;
+        achievements.AchievementsChallengeMode = args.retroAchievements.hardcore;
         achievements.AchievementsUserName = account.username;
         achievements.AchievementsHost = args.retroAchievements.host;
         fs.mount(`${memstick}/PSP/SYSTEM/ppsspp_retroachievements.dat`, new TextEncoder().encode(account.secrets.token), { mode: "rw" });
@@ -301,3 +340,24 @@ export const onStateResume = (context: StateContext) => StateSlots.load(context.
 export const onQuit = (context: QuitContext) => StateSlots.save(context.actions, context.directory, QUICK_RESUME_SLOT);
 
 export default { onPluginLoad, onCheckUpdates, onFetchUpdate, onConfigure, onLaunch, onParseHotkey, onPauseResume, onStateSave, onStateResume, onQuit };
+
+function cwCheats(text: string) {
+    return text.split(/^_C[01]\s+/m).slice(1).flatMap(group => {
+        const [name, ...lines] = group.split(/\r?\n/);
+        const body = lines.filter(line => /^_L\s+0x[\da-f]+\s+0x[\da-f]+/i.test(line)).join("\n");
+        return body ? [{ id: name, name, body }] : [];
+    });
+}
+
+export async function listCodes({ file }: import("polymer:api").CodeListArgs) {
+    return cwCheats(await file.text());
+}
+
+export function applyCodes(args: Parameters<typeof onLaunch>[0]) {
+    const id = args.launchSet[0].package.serial?.replace("-", "");
+    if (!id || !/^[a-z]{4}\d{5}$/i.test(id)) throw new Error("Missing PSP game ID");
+    args.configuration.options().general.EnableCheats = true;
+    const path = isAndroid ? "/Memstick" : "/PPSSPP/memstick";
+    const body = args.codes.map((c, i) => "_C1 Polymer " + i + "\n" + c.body).join("\n");
+    args.filesystem.mount(path + "/PSP/Cheats/" + id + ".ini", new TextEncoder().encode(body), { mode: "r" });
+}

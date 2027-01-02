@@ -23,6 +23,8 @@ device = "guid:{guid},port:{index}"
 "directional.s" = "engine:sdl,controller:true,maptype:guid+port,{device},button:12"
 "directional.w" = "engine:sdl,controller:true,maptype:guid+port,{device},button:13"
 "directional.e" = "engine:sdl,controller:true,maptype:guid+port,{device},button:14"
+"trigger.left" = "engine:sdl,api:controller,maptype:guid+port,{device},axis:4,direction:+,threshold:0.5"
+"trigger.right" = "engine:sdl,api:controller,maptype:guid+port,{device},axis:5,direction:+,threshold:0.5"
 "analog.stick.left.x+" = "engine:sdl,controller:true,maptype:guid+port,{device},axis_x:0,axis_y:1"
 "analog.stick.right.x+" = "engine:sdl,controller:true,maptype:guid+port,{device},axis_x:2,axis_y:3"
 
@@ -35,6 +37,8 @@ device = "guid:{guid},port:{index}"
 "button.start" = "button_start"
 "button.l" = "button_l"
 "button.r" = "button_r"
+"trigger.left" = "button_zl"
+"trigger.right" = "button_zr"
 "directional.n" = "button_up"
 "directional.s" = "button_down"
 "directional.w" = "button_left"
@@ -43,6 +47,11 @@ device = "guid:{guid},port:{index}"
 "analog.stick.right.x+" = "c_stick"
 
 [platforms.NINTENDO_3DS.ports.layout.0]
+target = "settings.Controls"
+layouts = ["3DS_LAYOUT"]
+emit = {}
+
+[platforms.NINTENDO_N3DS.ports.layout.0]
 target = "settings.Controls"
 layouts = ["3DS_LAYOUT"]
 emit = {}

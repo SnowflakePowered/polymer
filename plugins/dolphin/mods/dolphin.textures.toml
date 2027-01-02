@@ -1,0 +1,8 @@
+id = "dolphin.textures"
+version = 1
+targetPrefix = true
+platforms = ["NINTENDO_GCN", "NINTENDO_WII"]
+marker = "textures"
+layout = "(?i)/load/textures/([a-z0-9]{3}(?:[a-z0-9]{3})?)$"
+stack = "merge"
+key = "(?i)(?:^|/)(tex1_[^/]+?)(?:_mip\\d+)?\\.(?:dds|png)$"

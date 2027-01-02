@@ -1,0 +1,6 @@
+id = "azahar.textures"
+version = 1
+platforms = ["NINTENDO_3DS", "NINTENDO_N3DS"]
+marker = "textures"
+layout = "(?i)/load/textures/([0-9a-f]{16})$"
+stack = "none"

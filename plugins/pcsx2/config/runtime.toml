@@ -208,3 +208,10 @@ title = "SDL"
 type = "bool"
 default = true
 emit = { key = "SDL", bool_style = "lower" }
+
+[[sections.folders.options]]
+key = "game_settings"
+title = "Game settings"
+type = "string"
+default = "gamesettings"
+emit = { key = "GameSettings" }

@@ -1,0 +1,8 @@
+id = "gliden64.hts"
+version = 1
+platforms = ["NINTENDO_N64"]
+marker = ".hts"
+layout = "(?i)/([^/]+)_HIRESTEXTURES\\.hts$"
+stack = "none"
+storage = "file"
+group = "gliden64.textures"

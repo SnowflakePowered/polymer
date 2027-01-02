@@ -10,7 +10,7 @@ import type { HookApi, HookChannel } from "polymer:hook";
 import { connect } from "polymer:database";
 import { download } from "polymer:download";
 import { Job } from "polymer:jobs";
-import { osIdentifier } from "polymer:sys";
+import { graphicsApis, osIdentifier } from "polymer:sys";
 import { unarchive } from "polymer:unarchive";
 import { EmulatorUpdates, type RuntimeUpdate } from "jsr:@polymer-fe/emulator-updates@0.1.2";
 import { android } from "pkg:hooks/android/android.ts";
@@ -18,6 +18,7 @@ import androidInput from "pkg:hooks/android/input.toml";
 
 type LaunchArgs = EmulatorLaunchArgs<{
     retroarch: {
+        video_driver: string,
         core_options_path: string,
         system_directory: string,
         savefile_directory: string,
@@ -35,7 +36,7 @@ type LaunchArgs = EmulatorLaunchArgs<{
         notification_show_autoconfig: boolean,
         [axis: `input_player${number}_${"l2" | "r2"}_axis`]: string,
     },
-    core: { pcsx2_bios: string },
+    core: { pcsx2_bios: string; "mupen64plus-rdp-plugin": string; "mupen64plus-rsp-plugin": string; "mupen64plus-txHiresEnable": string; "mupen64plus-EnableEnhancedHighResStorage": string },
 }, BatteryStorage>;
 type LaunchOptions = ReturnType<LaunchArgs["configuration"]["options"]>;
 
@@ -238,7 +239,9 @@ export const onConfigure = async (pkg: Package, userConfiguration?: UserConfigur
 export const onLaunch = async (args: LaunchArgs) => {
     const cores = await Cores.forPlatform(args.console);
     const requested = args.userConfiguration?.core?.core;
-    const core = requested && requested !== "default" ? cores.find(item => item.id === requested) : cores[0];
+    const textures = args.mods.find(mod => ["gliden64.textures", "gliden64.hts", "gliden64.htc"].includes(mod.format));
+    const core = requested && requested !== "default" ? cores.find(item => item.id === requested)
+        : textures ? cores.find(item => item.id === "mupen64plus_next") : cores[0];
     if (!core) throw new Error("Install a compatible core in RetroArch resources.");
     const options = args.configuration.options();
     if (!isAndroid) args.filesystem.mount("/RetroArch", await runtime.launch(), { mode: "rx" });
@@ -253,6 +256,24 @@ export const onLaunch = async (args: LaunchArgs) => {
     }
 
     if (!isAndroid) args.filesystem.mount("/Core", core.directory, { mode: "rx" });
+    if (textures) {
+        if (core.id !== "mupen64plus_next" || isAndroid || !graphicsApis.includes("opengl")) {
+            throw new Error("GLideN64 textures require Mupen64Plus-Next and desktop OpenGL");
+        }
+        options.retroarch.video_driver = "glcore";
+        options.core["mupen64plus-rdp-plugin"] = "gliden64";
+        options.core["mupen64plus-rsp-plugin"] = "hle";
+        options.core["mupen64plus-txHiresEnable"] = "True";
+        const system = "/User/system/Mupen64plus";
+        options.core["mupen64plus-EnableEnhancedHighResStorage"] = textures.format === "gliden64.hts" ? "True" : "False";
+        if (textures.root.kind === "file") {
+            const extension = textures.format === "gliden64.hts" ? "hts" : "htc";
+            args.filesystem.mount(system + "/cache/" + textures.title + "_HIRESTEXTURES." + extension, textures.root, { mode: "r" });
+        } else {
+            args.filesystem.mount(system + "/hires_texture/" + textures.title, textures.root, { mode: "rx" });
+            args.filesystem.mount(system + "/cache", caches.textureCache, { mode: "rw" });
+        }
+    }
     if (core.id === "pcsx2") await mountPs2Bios(args, options);
     if (args.console === "NINTENDO_N64") swapZTrigger(args, options);
 
@@ -268,7 +289,7 @@ export const onLaunch = async (args: LaunchArgs) => {
     const account = args.retroAchievements && await credentials.get("retroachievements");
     options.retroarch.cheevos_enable = Boolean(account);
     if (args.retroAchievements && account) {
-        options.retroarch.cheevos_hardcore_mode_enable = account.options.hardcore === true;
+        options.retroarch.cheevos_hardcore_mode_enable = args.retroAchievements.hardcore;
         options.retroarch.cheevos_username = account.username;
         options.retroarch.cheevos_token = account.secrets.token;
         options.retroarch.cheevos_custom_host = args.retroAchievements.host;
@@ -301,7 +322,7 @@ export const onLaunch = async (args: LaunchArgs) => {
             gamePath,
         ],
         isolate: true,
-        hooks: { graphics: ["vulkan"], input: [isLinux ? "sdl3" : "xinput"], scripts: [display.hook] },
+        hooks: { graphics: [textures ? "opengl" : "vulkan"], input: [isLinux ? "sdl3" : "xinput"], scripts: [display.hook] },
         surfaces: [
             { index: 0, pattern: "RetroArch", resolution: display.resolution },
         ],

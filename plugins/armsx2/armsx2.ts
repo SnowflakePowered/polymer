@@ -218,7 +218,7 @@ export const onLaunch = async (args: EmulatorLaunchArgs<Options, Readonly<{ mem1
     const account = args.retroAchievements && await credentials.get("retroachievements");
     options.achievements.enabled = Boolean(account);
     if (args.retroAchievements && account) {
-        options.achievements.challenge_mode = account.options.hardcore === true;
+        options.achievements.challenge_mode = args.retroAchievements.hardcore;
         options.achievements.host = args.retroAchievements.host;
         options.achievements_secrets.username = account.username;
         options.achievements_secrets.token = account.secrets.token;

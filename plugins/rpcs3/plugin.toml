@@ -13,7 +13,7 @@ description = "PlayStation 3 emulation."
 icon = "icon.png"
 
 [plugin.permissions.net]
-allowed-hosts = ["emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
+allowed-hosts = ["rpcs3.net", "emulator-index.polymer.gg", "github.com", "release-assets.githubusercontent.com", "jsr.io"]
 
 [[plugin.caches]]
 key = "runtime"
@@ -33,6 +33,8 @@ key = "driver"
 label = "GPU driver shader cache"
 
 [emulator]
+mod-formats = ["mods/*.toml"]
+console-mods = ["ps3.usrdir"]
 platforms = ["SONY_PS3"]
 
 [emulator.configuration]
@@ -40,3 +42,7 @@ definitions = ["config/runtime.toml", "config/input.toml"]
 
 [emulator.savestates]
 revision = "0.0.44"
+
+[[plugin.caches]]
+key = "codes"
+label = "RPCS3 patches"

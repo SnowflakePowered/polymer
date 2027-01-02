@@ -41,6 +41,7 @@ display = "Preferred cores (PLATFORM=core, ...)"
 default = ""
 
 [emulator]
+mod-formats = ["mods/*.toml"]
 platforms = []
 
 [emulator.android]
@@ -52,3 +53,7 @@ definitions = [
     "config/runtime.toml",
     "config/input.toml",
 ]
+
+[[plugin.caches]]
+key = "textureCache"
+label = "GLideN64 texture cache"

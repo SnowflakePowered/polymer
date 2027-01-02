@@ -1,0 +1,8 @@
+id = "gliden64.textures"
+version = 1
+platforms = ["NINTENDO_N64"]
+marker = "hires_texture"
+layout = "(?i)/hires_texture/([^/]+)$"
+stack = "none"
+evidence = "(?i)#[a-f0-9]{8}#.*\\.png$"
+group = "gliden64.textures"

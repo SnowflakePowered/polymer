@@ -1,0 +1,7 @@
+id = "dolphin.dit"
+version = 1
+platforms = ["NINTENDO_GCN", "NINTENDO_WII"]
+marker = "DynamicInputTextures"
+layout = "(?i)/load/dynamicinputtextures/([a-z0-9]{6})$"
+stack = "merge"
+evidence = "(?i)\\.json$"
