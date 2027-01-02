@@ -15,7 +15,7 @@ export class GameSaveProfiles {
   }
 
   async load() {
-    const [volumes, selected] = await Promise.all([SaveLibrary.volumes(), localStorage.getItem(this.key)]);
+    const [volumes, selected] = await Promise.all([SaveLibrary.profiles(), localStorage.getItem(this.key)]);
     const profiles = volumes.filter(v => v.platform === this.platform && v.kind === this.kind);
     return { profiles, selected: selected ?? profiles.at(0)?.id };
   }

@@ -10,9 +10,9 @@ export class SaveProfiles {
     const { kind } = await SaveLibrary.capabilities(platform);
     if (source?.kind === "battery" || !kind) {
       const profile = await BatteryProfile.create(platform, name);
-      return { volumes: await SaveLibrary.volumes(platform), id: profile.id };
+      return { volumes: await SaveLibrary.profiles(platform), id: profile.id };
     }
-    const volumes = await SaveLibrary.volumes();
+    const volumes = await SaveLibrary.profiles();
     const profiles = SaveProfiles.choices(volumes, platform);
     if ((!profiles.length && name.toLowerCase() === "default") || profiles.some(profile => profile.name.toLowerCase() === name.toLowerCase())) {
       throw new Error("A profile with this name already exists.");
@@ -22,7 +22,7 @@ export class SaveProfiles {
     }
     if (!profiles.length) await SaveLibrary.create(kind, platform, "Default");
     const profile = await SaveLibrary.create(kind, platform, name);
-    return { volumes: await SaveLibrary.volumes(), id: profile.id };
+    return { volumes: await SaveLibrary.profiles(), id: profile.id };
   }
 
   static choices(volumes: SaveVolume[], platform: string): Profile[] {
@@ -38,7 +38,7 @@ export class SaveProfiles {
     const { kind, battery: supportsBattery } = await SaveLibrary.capabilities(platform);
     if (!kind && !supportsBattery) return;
     const [volumes, id] = await Promise.all([
-      SaveLibrary.volumes(kind ? undefined : platform), kind ? this.selected(launchableId) : null,
+      SaveLibrary.profiles(kind ? undefined : platform), kind ? this.selected(launchableId) : null,
     ]);
     const options = SaveProfiles.choices(volumes, platform);
     if (!options.length) options.push({ name: "Default", volumes: [] });
