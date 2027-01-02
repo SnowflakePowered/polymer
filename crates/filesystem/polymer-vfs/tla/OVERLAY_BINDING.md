@@ -8,7 +8,7 @@ The bound is two lower namespace edits and one outstanding cache fill. A cached 
 
 ## TLC results
 
-The reference configuration explored 352 distinct states.
+The reference configuration explored 1,344 distinct states. The HostCache configuration violates `CacheCoherentAtRest` after a host mutation. Shadow violates `ResolveSeesUnion` for a nested mount.
 
 | Configuration suffix | Expected violation |
 | --- | --- |

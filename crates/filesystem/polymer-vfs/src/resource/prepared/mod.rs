@@ -195,6 +195,7 @@ impl PreparedFilesystem {
                     ResourceOrigin::Cache(_)
                         | ResourceOrigin::Package(_)
                         | ResourceOrigin::Asar(_)
+                        | ResourceOrigin::Mod(_)
                         | ResourceOrigin::HostFile
                 )
         }) && (kind != FileKind::Directory || !self.compiled().has_descendant(path))
@@ -511,6 +512,11 @@ impl PreparedFilesystem {
         backend: Arc<dyn FileNode>,
         generation: u64,
     ) -> VfsResult<Arc<NamespaceFile>> {
+        if self.compiled().resolve(path).is_some_and(|binding| {
+            matches!(binding.kind().origin(), super::ResourceOrigin::Overlay)
+        }) {
+            return Ok(Arc::new(NamespaceFile::new(backend)));
+        }
         let key = path.normalized_components();
         let mut tree = self.resources()?.tree.lock();
         if tree.generation != generation
