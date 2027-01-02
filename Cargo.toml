@@ -163,6 +163,7 @@ phf_codegen = "0.14"
 polymer-surface = { path = "crates/runtime/polymer-surface" }
 polymer-runtime = { path = "crates/runtime/polymer-runtime" }
 polymer-controllers = { path = "crates/runtime/polymer-controllers" }
+polymer-patch = { path = "crates/filesystem/polymer-patch" }
 polymer-library = { path = "crates/runtime/polymer-library" }
 polymer-scraping = { path = "crates/runtime/polymer-scraping" }
 polymer-retroachievements = { path = "crates/runtime/polymer-retroachievements" }

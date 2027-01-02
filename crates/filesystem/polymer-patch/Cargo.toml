@@ -1,0 +1,17 @@
+[package]
+name = "polymer-patch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[dependencies]
+adler2 = "2"
+crc32fast = "1.5"
+formatkit-patch = "0.2.5"
+thiserror.workspace = true
+oxidelta = { version = "0.1.4", default-features = false, features = ["adler32","lzma-secondary"] }

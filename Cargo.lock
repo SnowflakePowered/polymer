@@ -5088,6 +5088,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "formatkit-core"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e954c1a5bb27d29c7da30f4884683cfb627609a3cc583449a492d534a256b9ea"
+dependencies = [
+ "sha2 0.10.9",
+ "thiserror 2.0.27",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "formatkit-patch"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e20c27fdc513e54b22438699e743acbd2982c988b97cd99c93ea9ed63d290d88"
+dependencies = [
+ "formatkit-core",
+]
+
+[[package]]
 name = "fqdn"
 version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8981,6 +9001,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5edeac3ec657925dececc672bdd58fa2212291886ddcb3e08aa46924c78340c6"
 
 [[package]]
+name = "lzma-rs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "297e814c836ae64db86b36cf2a557ba54368d03f6afcd7d947c266692f71115e"
+dependencies = [
+ "byteorder",
+ "crc",
+]
+
+[[package]]
 name = "lzma-rust2"
 version = "0.21.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10721,6 +10751,19 @@ name = "owo-colors"
 version = "4.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d211803b9b6b570f68772237e415a029d5a50c65d382910b879fb19d3271f94d"
+
+[[package]]
+name = "oxidelta"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1754ebd72de1f61efc690ca75beb1f46b07cba4c37c02879c11d1940dd1556f2"
+dependencies = [
+ "bitflags 2.13.2",
+ "log",
+ "lzma-rs",
+ "simd-adler32",
+ "thiserror 2.0.27",
+]
 
 [[package]]
 name = "pack1"
@@ -12489,6 +12532,18 @@ dependencies = [
  "reqwest",
  "semver",
  "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "polymer-patch"
+version = "0.1.0"
+dependencies = [
+ "adler2",
+ "crc32fast",
+ "formatkit-patch",
+ "oxidelta",
+ "tempfile",
+ "thiserror 2.0.27",
 ]
 
 [[package]]
