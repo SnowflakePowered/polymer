@@ -1,12 +1,14 @@
 use async_trait::async_trait;
 use futures::StreamExt;
 
-use super::nand::WiiNand;
+use super::nand::{WiiLayout, WiiNand};
 use super::{data_path, save_id_from_path};
+use crate::nand::NandLayout;
 use crate::savegame::icons::{IconSave, SaveIcon};
 use crate::savegame::{
     DirectorySaveLayout, DirectorySaveRepo, Package, SaveBlobStream, SaveDepotId, SaveDescriptor,
 };
+use crate::structure::ensure_structure;
 use crate::{EntryKind, Error, Storage, VersionedStorage};
 
 pub struct WiiSaveLayout;
@@ -19,11 +21,7 @@ pub(crate) struct Save<'a> {
 }
 
 impl WiiSaveLayout {
-    const HIDDEN_RESOURCES: [&'static str; 3] = [
-        "shared2/menu/FaceLib",
-        "shared2/sys/SYSCONF",
-        "title/00000001/00000002/data",
-    ];
+    const HIDDEN_RESOURCES: [&'static str; 2] = ["shared2", "title/00000001/00000002/data"];
 
     fn is_hidden_resource(path: &str) -> bool {
         Self::HIDDEN_RESOURCES
@@ -40,8 +38,11 @@ impl DirectorySaveLayout for WiiSaveLayout {
 
     async fn initialize(root: &VersionedStorage) -> Result<(), Error> {
         root.create_dir_all("title")?;
-        root.create_dir_all("shared2/menu/FaceLib")?;
-        root.create_dir_all("shared2/sys")?;
+        for entry in WiiLayout::STRUCTURE {
+            if Self::is_hidden_resource(entry.as_ref().path()) {
+                ensure_structure(root as &dyn Storage, std::slice::from_ref(entry))?;
+            }
+        }
         root.create_dir_all("title/00000001/00000002/data")
     }
 
