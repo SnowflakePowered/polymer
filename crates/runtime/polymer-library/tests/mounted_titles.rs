@@ -1,7 +1,8 @@
 use std::{fs, io::Read, path::PathBuf, sync::Arc};
 
+use polymer_consolestorage::impls::vita::VitaDirectoryDepot;
 use polymer_consolestorage::impls::wiiu::nand::WiiUNand;
-use polymer_consolestorage::installable::{DepotType, InPlaceTitle};
+use polymer_consolestorage::installable::{Depot, DepotType, InPlaceTitle};
 use polymer_consolestorage::nand::VirtualNand;
 use polymer_consolestorage::{
     EntryKind, MountableStorage, PlatformRepository, StorageKind, TitleMount,
@@ -211,6 +212,11 @@ fn sony_title_directories_mount_at_their_console_paths() {
     let title = InPlaceTitle::locate(&app).unwrap();
     assert_eq!(title.install_path, "ux0/app/PCSE00001");
     assert_eq!(title.entrypoint.unwrap().path, "eboot.bin");
+
+    fs::create_dir(app.join("sce_pfs")).unwrap();
+    assert!(InPlaceTitle::locate(&app).is_err());
+    let depot = VitaDirectoryDepot::open(&app, ()).unwrap();
+    assert_eq!(depot.install_path(), "ux0/app/PCSE00001");
 
     let incomplete = tree(
         &directory.path().join("incomplete"),

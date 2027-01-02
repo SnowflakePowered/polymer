@@ -15,9 +15,13 @@ sha2 = "0.11"
 sha1 = "0.11"
 md-5 = "0.11"
 crc32fast = "1.5"
+cuna = "0.7"
 tempfile.workspace = true
 consolespec.workspace = true
 polymer-config.workspace = true
+polymer-patch.workspace = true
+polymer-unarchive.workspace = true
+walkdir = "2"
 directories = "6.0.0"
 blake3 = { workspace = true, features = ["traits-preview"] }
 blurhash = "0.2.3"
@@ -47,6 +51,7 @@ workspace = true
 
 
 [dev-dependencies]
+zip = { version = "9.0.3", default-features = false }
 aes = "0.8.4"
 ctr = "0.9.2"
 tokio = { version = "1.53.1", features = ["macros", "rt"] }

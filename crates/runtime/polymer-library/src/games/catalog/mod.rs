@@ -16,14 +16,22 @@ use super::{
 use crate::{Directories, VersionedDatabase, VersionedDatabaseError};
 
 mod addons;
-pub use addons::{AddonSource,PackageAddon};
+pub use addons::{AddonSource, PackageAddon};
 mod artifacts;
+mod bindings;
 mod configuration;
 mod identity;
 mod manifest;
 mod metadata;
 mod migration;
+mod mods;
 mod objects;
+mod packs;
+pub use bindings::{ModBinding, ModCommand};
+pub use packs::{ModFormat, PackRoot, PackView};
+mod variants;
+pub use mods::StoredPatch;
+pub use variants::{VariantDisc, VariantInfo};
 mod scalars;
 mod sources;
 mod titles;
@@ -78,6 +86,7 @@ pub struct GameCatalog {
     database: turso::Database,
     objects: Arc<dyn ObjectStore>,
     titles: Arc<TitleIndex>,
+    mod_lock: PathBuf,
 }
 
 struct PreparedMetadata {
@@ -120,9 +129,11 @@ impl GameCatalog {
         let store = Self {
             database,
             objects,
+            mod_lock: database_path.as_ref().with_extension("mods.lock"),
             titles: Arc::default(),
         };
         store.reconcile_objects().await?;
+        store.collect_mods().await?;
         store.sync_titles(true).await?;
         Ok(store)
     }
@@ -424,10 +435,11 @@ impl GameCatalog {
             )
             .await?;
         if let Some(previous) = previous_binary.filter(|previous| *previous != binary_id) {
+            Self::reassign_content(&transaction, previous, binary_id, id).await?;
             transaction
                 .execute(
                     r#"DELETE FROM binaries
-                       WHERE id = ?1
+                       WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM variants WHERE base_binary_id=?1)
                          AND NOT EXISTS (SELECT 1 FROM launchables WHERE binary_id = ?1)
                          AND NOT EXISTS (SELECT 1 FROM binaries WHERE parent_binary_id = ?1)"#,
                     [Self::id(previous)],
@@ -498,7 +510,8 @@ impl GameCatalog {
                         .to_owned(),
                 ));
             }
-            let objects = Self::referenced_objects(&transaction, binary_id, None).await?;
+            let mut objects = Self::referenced_objects(&transaction, binary_id, None).await?;
+            objects.extend(Self::delete_variants(&transaction, binary_id).await?);
             transaction
                 .execute("DELETE FROM binaries WHERE id = ?1", [Self::id(binary_id)])
                 .await?;
@@ -506,6 +519,11 @@ impl GameCatalog {
             self.collect_objects(objects).await;
             return Ok(());
         }
+        let retired = if launchable_count == 1 {
+            Self::delete_variants(&transaction, binary_id).await?
+        } else {
+            Vec::new()
+        };
         transaction
             .execute("DELETE FROM launchables WHERE id = ?1", [Self::id(id)])
             .await?;
@@ -519,6 +537,7 @@ impl GameCatalog {
             )
             .await?;
         transaction.commit().await?;
+        self.collect_objects(retired).await;
         Ok(())
     }
 
@@ -528,7 +547,8 @@ impl GameCatalog {
             .transaction_with_behavior(turso::transaction::TransactionBehavior::Immediate)
             .await?;
         self.require_root(&transaction, id).await?;
-        let objects = Self::referenced_objects(&transaction, id, None).await?;
+        let mut objects = Self::referenced_objects(&transaction, id, None).await?;
+        objects.extend(Self::delete_variants(&transaction, id).await?);
         transaction
             .execute(
                 "DELETE FROM binaries WHERE parent_binary_id = ?1",

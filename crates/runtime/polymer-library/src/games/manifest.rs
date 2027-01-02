@@ -14,6 +14,43 @@ pub struct PackageManifest {
     pub error: Option<String>,
 }
 
+impl PackageManifest {
+    pub fn file_index(&self, name: &str) -> Result<usize, String> {
+        let normalized = name.replace('\\', "/");
+        self.files
+            .iter()
+            .position(|file| file.name.replace('\\', "/") == normalized)
+            .ok_or_else(|| format!("unbound disc operand: {name}"))
+    }
+
+    pub fn cue_sheet(&self) -> Result<cuna::CueSheet, String> {
+        let sheet = cuna::CueSheet::new(&self.cue).map_err(|e| e.to_string())?;
+        for name in sheet
+            .files
+            .iter()
+            .map(|f| f.name.as_str())
+            .chain(sheet.header.cdtextfile.as_deref())
+        {
+            self.file_index(name)?;
+        }
+        Ok(sheet)
+    }
+
+    pub(super) fn data_track(&self) -> Result<&PackageFile, String> {
+        let sheet = self.cue_sheet()?;
+        let data = sheet
+            .files
+            .iter()
+            .find(|file| {
+                file.tracks
+                    .iter()
+                    .any(|track| track.format.to_ascii_uppercase().starts_with("MODE"))
+            })
+            .ok_or("CUE has no data track")?;
+        Ok(&self.files[self.file_index(&data.name)?])
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageFile {

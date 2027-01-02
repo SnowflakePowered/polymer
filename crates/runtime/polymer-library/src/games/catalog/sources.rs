@@ -431,6 +431,11 @@ impl GameCatalog {
                 .get(0)?;
             drop(rows);
             if count == 0 {
+                let mut pinned=transaction.query("SELECT 1 FROM variants v JOIN binaries b ON b.id=v.base_binary_id WHERE b.id=?1 OR b.parent_binary_id=?1 LIMIT 1",[Self::id(*root)]).await?;
+                if pinned.next().await?.is_some() {
+                    continue;
+                }
+                drop(pinned);
                 objects.extend(Self::referenced_objects(transaction, *root, None).await?);
                 transaction
                     .execute(

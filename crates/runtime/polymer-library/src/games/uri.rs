@@ -17,6 +17,7 @@ use crate::StorageManager;
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum LaunchableUri {
     File(PathBuf),
+    Variant(Uuid),
     Artifact(InstalledArtifact),
     Mounted(MountedTitle),
 }
@@ -91,6 +92,7 @@ impl LaunchableUri {
 
     fn location(&self) -> io::Result<(&Path, Option<&str>)> {
         match self {
+            Self::Variant(_) => Err(io::Error::other("variant requires catalog resolution")),
             Self::File(path) => Ok((path, None)),
             Self::Mounted(mounted) => Ok((&mounted.host, Some(mounted.entrypoint.as_str()))),
             Self::Artifact(installed) => installed
@@ -114,13 +116,13 @@ impl LaunchableUri {
         match self {
             Self::File(path) => Some(path),
             Self::Mounted(mounted) => Some(&mounted.host),
-            Self::Artifact(_) => None,
+            Self::Artifact(_) | Self::Variant(_) => None,
         }
     }
 
     pub fn installed(&self) -> Option<InstalledLocation> {
         let platform = match self {
-            Self::File(_) => return None,
+            Self::File(_) | Self::Variant(_) => return None,
             Self::Mounted(mounted) => &mounted.platform,
             Self::Artifact(installed) => &installed.platform,
         };
@@ -136,7 +138,7 @@ impl LaunchableUri {
     /// Where the title lives inside its platform's NAND, if it lives in one.
     pub fn install_path(&self) -> Option<&str> {
         match self {
-            Self::File(_) => None,
+            Self::File(_) | Self::Variant(_) => None,
             Self::Mounted(mounted) => Some(&mounted.install_path),
             Self::Artifact(installed) => installed
                 .location()
@@ -147,6 +149,7 @@ impl LaunchableUri {
     /// The identifiable package: the file itself, or an artifact's installed package root.
     pub fn package_path(&self) -> io::Result<PathBuf> {
         match self {
+            Self::Variant(_) => self.host_path(),
             Self::File(path) => Ok(path.clone()),
             Self::Mounted(mounted) => Ok(mounted.host.clone()),
             Self::Artifact(installed) => installed
@@ -199,6 +202,9 @@ impl LaunchableUri {
     pub fn url(&self) -> Result<Url, GameCatalogError> {
         let invalid = || GameCatalogError::InvalidData(format!("{self:?} is not a valid URI"));
         match self {
+            Self::Variant(id) => {
+                Url::parse(&format!("variant://{}", id.simple())).map_err(|_| invalid())
+            }
             Self::File(path) => Url::from_file_path(path).map_err(|()| invalid()),
             Self::Mounted(mounted) => {
                 let host = Url::from_file_path(&mounted.host).map_err(|()| invalid())?;
@@ -299,6 +305,15 @@ impl FromStr for LaunchableUri {
             || GameCatalogError::InvalidData(format!("`{value}` is not a launchable URI"));
         let url = Url::parse(value).map_err(|_| invalid())?;
         match url.scheme() {
+            "variant" => {
+                let id =
+                    Uuid::parse_str(url.host_str().ok_or_else(invalid)?).map_err(|_| invalid())?;
+                let variant = Self::Variant(id);
+                if variant.url()? != url {
+                    return Err(invalid());
+                }
+                Ok(variant)
+            }
             Self::FILE => Self::file(url.to_file_path().map_err(|()| invalid())?),
             Self::ARTIFACT => Self::from_artifact_url(&url).ok_or_else(invalid),
             Self::MOUNT => Self::from_mount_url(&url).ok_or_else(invalid),
@@ -311,7 +326,7 @@ impl fmt::Display for LaunchableUri {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::File(path) => fmt::Display::fmt(&path.display(), formatter),
-            Self::Artifact(_) | Self::Mounted(_) => {
+            Self::Artifact(_) | Self::Mounted(_) | Self::Variant(_) => {
                 let url = self.url().map_err(|_| fmt::Error)?;
                 formatter.write_str(url.as_str())
             }

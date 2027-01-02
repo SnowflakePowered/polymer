@@ -12437,6 +12437,7 @@ dependencies = [
  "consolespec",
  "crc32fast",
  "ctr 0.9.2",
+ "cuna",
  "dashmap",
  "directories",
  "dunce",
@@ -12450,6 +12451,8 @@ dependencies = [
  "object_store",
  "polymer-config",
  "polymer-consolestorage",
+ "polymer-patch",
+ "polymer-unarchive",
  "rayon",
  "regex",
  "serde",
@@ -12463,6 +12466,8 @@ dependencies = [
  "turso",
  "url",
  "uuid",
+ "walkdir",
+ "zip 9.9.0",
 ]
 
 [[package]]
@@ -12947,7 +12952,6 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "consolespec",
- "cuna",
  "futures-util",
  "gumshoe",
  "image 0.25.10",

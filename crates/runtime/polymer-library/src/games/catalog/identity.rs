@@ -46,7 +46,7 @@ impl GameCatalog {
         };
         let mut rows = transaction
             .query(
-                "SELECT id, serial, disc_number FROM binaries WHERE platform = ?1 AND parent_binary_id IS NULL AND serial IS NOT NULL AND id != ?2",
+                "SELECT id, serial, disc_number FROM binaries WHERE platform = ?1 AND parent_binary_id IS NULL AND serial IS NOT NULL AND id != ?2 AND NOT EXISTS (SELECT 1 FROM variants v WHERE v.binary_id = binaries.id) ORDER BY id",
                 vec![Value::from(input.platform.clone()), Self::id(binary_id)],
             )
             .await?;

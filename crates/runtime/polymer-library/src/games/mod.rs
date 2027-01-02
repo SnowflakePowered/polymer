@@ -12,8 +12,11 @@ pub use uri::{
 };
 
 pub use catalog::{
-    GameCatalog, GameCatalogError, ImportOrigin, LibrarySource, MigrationEntry, MountedTitleRow, AddonSource, PackageAddon,
-    PLAY_COUNT, PLAY_LAST, PLAY_TIME, PlayEvent,
+    AddonSource, GameCatalog, GameCatalogError, ImportOrigin, LibrarySource, MigrationEntry,
+    MountedTitleRow, PLAY_COUNT, PLAY_LAST, PLAY_TIME, PackageAddon, PlayEvent,
+};
+pub use catalog::{
+    ModBinding, ModCommand, ModFormat, PackRoot, PackView, StoredPatch, VariantDisc, VariantInfo,
 };
 pub use discs::{DiscSets, Serial};
 pub use model::{

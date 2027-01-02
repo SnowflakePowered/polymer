@@ -146,7 +146,7 @@ async fn wiiu_updates_replace_and_restore_independently() {
     let base = fixture.wiiu(0x0005000012345600, 1, &[]);
     let base = fixture.install(&base).await.unwrap();
     let first = fixture.wiiu(0x0005000e12345600, 2, &[("content/old.bin", b"old")]);
-    let root = WiiUMetaXmlDepot::open(&first).unwrap().install_path();
+    let root = WiiUMetaXmlDepot::open(&first, ()).unwrap().install_path();
     let patch = fixture.install(&first).await.unwrap();
     let dlc = fixture.wiiu(0x0005000c12345600, 1, &[("content/dlc.bin", b"addon")]);
     let dlc = fixture.install(&dlc).await.unwrap();
@@ -186,7 +186,7 @@ async fn ctr_revisions_preserve_other_components_on_both_models() {
     for platform in [CtrNand::PLATFORM, CtrNand::NEW_PLATFORM] {
         let fixture = NintendoFixture::new(platform).await;
         let base = fixture.cia(0x0004000012345600, 1, &[(1, b"base")], &[0]);
-        let base_root = CiaDepot::open(&base).unwrap().install_path().to_owned();
+        let base_root = CiaDepot::open(&base, ()).unwrap().install_path().to_owned();
         let save_path = format!(
             "{}/data/save.bin",
             base_root.strip_suffix("/content").unwrap()
@@ -207,7 +207,10 @@ async fn ctr_revisions_preserve_other_components_on_both_models() {
             &[(2, b"first"), (3, b"obsolete")],
             &[0, 1],
         );
-        let root = CiaDepot::open(&patch).unwrap().install_path().to_owned();
+        let root = CiaDepot::open(&patch, ())
+            .unwrap()
+            .install_path()
+            .to_owned();
         let patch = fixture.install(&patch).await.unwrap();
         let dlc = fixture.cia(0x0004008c12345600, 1, &[(4, b"dlc")], &[0]);
         let dlc = fixture.install(&dlc).await.unwrap();
@@ -318,7 +321,10 @@ async fn partial_ctr_dlc_extends_same_version_and_rolls_back() {
     let fixture = NintendoFixture::new(CtrNand::PLATFORM).await;
     let contents: &[(u32, &[u8])] = &[(10, b"one"), (11, b"two"), (12, b"three")];
     let first = fixture.cia(0x0004008c12345600, 1, contents, &[0]);
-    let root = CiaDepot::open(&first).unwrap().install_path().to_owned();
+    let root = CiaDepot::open(&first, ())
+        .unwrap()
+        .install_path()
+        .to_owned();
     let artifact = fixture.install(&first).await.unwrap();
     let second = fixture.cia(0x0004008c12345600, 1, contents, &[1]);
     fixture.install(&second).await.unwrap();
@@ -409,7 +415,7 @@ async fn wiiu_addons_include_titles_mounted_beside_the_game() {
     let wiiu = NintendoFixture::new(WiiUNand::PLATFORM).await;
     let host = wiiu.wiiu(0x0005000e12345600, 1, &[]);
     let mounts = [polymer_consolestorage::TitleMount {
-        install_path: WiiUMetaXmlDepot::open(&host).unwrap().install_path(),
+        install_path: WiiUMetaXmlDepot::open(&host, ()).unwrap().install_path(),
         host,
     }];
     let launched = Package::new(None, Some("0005000012345600".to_owned()));
