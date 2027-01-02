@@ -205,12 +205,35 @@ impl Reconciler {
             .map_err(|error| error.to_string())?;
         let outcome = match kind {
             DirectoryKind::Title(title) => self.mount(source, path, title).await,
+            DirectoryKind::Pack => self
+                .inner
+                .catalog
+                .import_content(
+                    path,
+                    None,
+                    &self.inner.scraping.plugins().registry().mod_formats(),
+                )
+                .await
+                .map(drop)
+                .map_err(|e| e.to_string()),
             DirectoryKind::Disc => {
                 let stamp = LibrarySource::stamp(Discovery::identity(path, None));
                 self.import(source, path, &stamp).await
             }
             DirectoryKind::Application => self.forget(path, Some(&source.root)).await,
-            DirectoryKind::Folder => self.expand(source, path).await,
+            DirectoryKind::Folder => {
+                let formats = self.inner.scraping.plugins().registry().mod_formats();
+                if formats.iter().any(|format| format.directory(path)) {
+                    self.inner
+                        .catalog
+                        .import_content(path, None, &formats)
+                        .await
+                        .map(drop)
+                        .map_err(|e| e.to_string())
+                } else {
+                    self.expand(source, path).await
+                }
+            }
         };
         self.request_rows(path).await?;
         outcome
@@ -253,6 +276,16 @@ impl Reconciler {
             let record = Rap::read(path).map_err(|error| error.to_string())?;
             return self.keys(Ps3Nand::PLATFORM, vec![record]).await;
         }
+        let formats = self.inner.scraping.plugins().registry().mod_formats();
+        if let Some(pack) = path
+            .ancestors()
+            .skip(1)
+            .take_while(|p| p.starts_with(&source.root))
+            .find(|dir| formats.iter().any(|format| format.directory(dir)))
+        {
+            self.request(pack.to_owned());
+            return Ok(());
+        }
         let settling = modified
             .and_then(|modified| modified.elapsed().ok())
             .is_some_and(|elapsed| elapsed < Self::SETTLE);
@@ -283,6 +316,16 @@ impl Reconciler {
         {
             return Ok(());
         }
+        let formats = self.inner.scraping.plugins().registry().mod_formats();
+        if formats.iter().any(|format| format.file(path)) {
+            self.inner
+                .catalog
+                .import_content(path, None, &formats)
+                .await
+                .map_err(|e| e.to_string())?;
+            self.inner.ignored.insert(key, stamp.to_owned());
+            return Ok(());
+        }
         let packages =
             crate::library::LibraryPackages::identify(path, None, None, &self.inner.key_root)
                 .await?;
@@ -291,7 +334,22 @@ impl Reconciler {
                 self.inner.ignored.remove(&key);
                 self.commit(packages, path, stamp).await
             }
-            _ => {
+            outcome => {
+                if let Err(error) = outcome
+                    && error.firmware_candidate()
+                    && path.is_file()
+                {
+                    self.inner
+                        .catalog
+                        .import_content(path, None, &formats)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    self.inner
+                        .catalog
+                        .import_patch(path)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                }
                 self.forget(path, Some(&source.root)).await?;
                 if tokio::fs::metadata(&source.root).await.is_ok() {
                     self.inner.ignored.insert(key, stamp.to_owned());

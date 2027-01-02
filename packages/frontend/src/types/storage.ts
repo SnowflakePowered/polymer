@@ -46,6 +46,7 @@ export interface ConsoleStorageVolume extends EventTarget {
   readonly id: string;
   readonly platform: string;
   readonly label: string | null;
+  readonly keyed: boolean;
   readonly defaultDevice: string | null;
   readonly batteryProfile: string | null;
   readonly created: Date;

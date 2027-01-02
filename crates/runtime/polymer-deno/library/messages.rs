@@ -7,6 +7,8 @@ pub enum LibraryError {
     Type(String),
     #[error("{0}")]
     Generic(String),
+    #[error("{0}")]
+    Unrecognized(String),
 }
 
 impl From<String> for LibraryError {
@@ -37,6 +39,7 @@ service_messages! {
         keys_remove: KeysRemove { platform: String, namespace: String, id: String } -> bool,
         firmware_list: FirmwareList { platform: String } -> Value,
         firmware_platforms: FirmwarePlatforms -> Vec<String>,
+        mods: Mods { command: polymer_library::games::ModCommand } -> Value,
         games_list: GamesList { query: polymer_library::GameQuery } -> Value,
         games_platforms: GamesPlatforms -> Vec<String>,
         games_get: GamesGet { id: String } -> Value,

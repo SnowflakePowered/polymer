@@ -42,8 +42,8 @@ export class LibraryState {
   private sessionJobs = new Set<string>();
   private jobsLoaded = false;
   private imports = new Map<string, Job>();
-  private firmwareActivities = new Map<string, LibraryActivity>();
-  private firmwareRevision = 0;
+  private importActivities = new Map<string, LibraryActivity>();
+  private importRevision = 0;
   private revision = 0;
   private checkRefresh: ReturnType<typeof setTimeout> | undefined;
   private disposed = false;
@@ -133,21 +133,30 @@ export class LibraryState {
   };
 
   private announce(result: LibraryImportResult | undefined) {
-    const revision = ++this.firmwareRevision;
+    const revision = ++this.importRevision;
     if (result?.kind === "firmware") {
       const item = result.firmware;
       const key = JSON.stringify([item.platform, item.label]);
-      this.firmwareActivities.set(key, {
+      this.importActivities.set(key, {
         id: `firmware:${key}:${revision}`, title: "Firmware installed",
         message: `${item.label} (${item.platform})`, state: "complete",
       });
+    } else if (result?.kind === "mods") {
+      for (const mod of result.mods) this.importActivities.set("mod:" + mod.id, {
+        id: "mod:" + mod.id + ":" + revision, title: "Mod imported", message: mod.name, state: "complete",
+      });
+    } else if (result?.kind === "patch") {
+      this.importActivities.set(`patch:${result.id}`, {
+        id: `patch:${result.id}:${revision}`, title: "Patch imported",
+        message: result.name, state: "complete",
+      });
     } else if (result?.kind === "keys") {
-      this.firmwareActivities.set(`keys:${result.platform}`, {
+      this.importActivities.set(`keys:${result.platform}`, {
         id: `keys:${result.platform}:${revision}`, title: "Keys imported",
         message: `${result.count} keys (${result.platform})`, state: "complete",
       });
     } else if (result?.kind === "system") {
-      this.firmwareActivities.set(`system:${result.platform}`, {
+      this.importActivities.set(`system:${result.platform}`, {
         id: `system:${result.platform}:${revision}`, title: "System software installed",
         message: `${result.version} (${result.platform})`, state: "complete",
       });
@@ -302,15 +311,15 @@ export class LibraryState {
     const active = jobs.filter(job => job.state === "queued" || job.state === "running");
     const visible = active.length ? active : jobs.slice(0, 1);
     const activities: LibraryActivity[] = [
-      ...this.firmwareActivities.values(),
-      ...(importing.length ? [{ id: "imports", title: "Importing games and firmware", message: importing.map(job => job.title).join(", "), state: "running" as const }] : []),
+      ...this.importActivities.values(),
+      ...(importing.length ? [{ id: "imports", title: "Importing library content", message: importing.map(job => job.title).join(", "), state: "running" as const }] : []),
       ...jobs.filter(job => this.sessionJobs.has(job.id) && job.state !== "queued" && job.state !== "running").map(job => ({ id: job.id, title: "Scraping game library", message: this.progress(job),
         state: (job.state === "completed" ? "complete" : "error") as LibraryActivity["state"],
         completed: job.steps.filter(step => step.state === "completed" || step.state === "failed").length,
         total: job.steps.length,
       })),
     ];
-    this.firmwareActivities.clear();
+    this.importActivities.clear();
     for (const activity of activities) {
       if (activity.state !== "running") this.sessionJobs.delete(activity.id);
     }

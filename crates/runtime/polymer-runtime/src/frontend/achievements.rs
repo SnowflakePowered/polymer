@@ -45,7 +45,8 @@ impl PreparedAchievements {
                     Some(Self {
                         launch,
                         events,
-                        hardcore: options["hardcore"] == Value::Bool(true),
+                        hardcore: !argument.contains_key("__variant")
+                            && options["hardcore"] == Value::Bool(true),
                     })
                 }
                 Err(error) => {
@@ -59,7 +60,7 @@ impl PreparedAchievements {
             "retroAchievements".to_owned(),
             prepared.as_ref().map_or(
                 Value::Null,
-                |prepared| serde_json::json!({ "host": prepared.launch.host() }),
+                |prepared| serde_json::json!({ "host": prepared.launch.host(), "hardcore": prepared.hardcore }),
             ),
         );
         prepared

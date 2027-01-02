@@ -365,6 +365,7 @@ impl FrontendServices {
             storage_service.as_ref().ok().cloned(),
             library.as_ref().map(LibraryService::client),
             library.as_ref().map(LibraryService::catalog),
+            plugins.handle(),
         )
         .map_err(|error| format!("could not start jobs actor: {error}"));
         Self {

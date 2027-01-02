@@ -98,6 +98,30 @@ impl Handler<LaunchablesGet> for LibraryReader {
     }
 }
 
+impl Handler<Mods> for LibraryBackend {
+    type Result = AtomicResponse<Self, Result<Value, LibraryError>>;
+    fn handle(&mut self, Mods { command }: Mods, _: &mut Context<Self>) -> Self::Result {
+        let catalog = self.catalog.clone();
+        let plugins = self.scraping.plugins().clone();
+        self.mutate(async move {
+            if matches!(command, polymer_library::games::ModCommand::Formats) {
+                let mut formats = catalog.mods(command).await.map_err(|e| e.to_string())?;
+                for format in plugins.registry().mod_formats() {
+                    let mut entry = json!(format);
+                    entry["class"] = "emulator".into();
+                    entry["label"] = format.id.into();
+                    formats.as_array_mut().unwrap().push(entry);
+                }
+                return Ok(formats);
+            }
+            if let polymer_library::games::ModCommand::Codes { game } = &command {
+                Self::refresh_codes(&catalog, &plugins, *game).await?;
+            }
+            catalog.mods(command).await.map_err(|e| e.to_string())
+        })
+    }
+}
+
 impl Handler<GamesDelete> for LibraryBackend {
     type Result = AtomicResponse<Self, Result<(), LibraryError>>;
 
@@ -217,6 +241,60 @@ impl Handler<LaunchablesDelete> for LibraryBackend {
 }
 
 impl LibraryBackend {
+    async fn refresh_codes(
+        catalog: &polymer_library::GameCatalog,
+        plugins: &polymer_pluginhost::runtime::PluginRuntimeHandle,
+        id: uuid::Uuid,
+    ) -> Result<(), String> {
+        let game = catalog
+            .game(id)
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or("missing game")?;
+        let Some(base) = game.launchables.iter().find(|l| l.binary_id == id) else {
+            return Ok(());
+        };
+        let views = catalog
+            .content_views(id, true)
+            .await
+            .map_err(|e| e.to_string())?;
+        for format in plugins.registry().mod_formats().into_iter().filter(|f| {
+            f.stack == polymer_consolestorage::installable::ModStack::Codes
+                && f.platforms.contains(&game.platform)
+        }) {
+            let mut options = polymer_pluginhost::runtime::InvokeOptions::default();
+            let mut sources = vec![];
+            for (index, view) in views.iter().filter(|v| v.format == format.id).enumerate() {
+                let resource = format!("content:{index}");
+                let polymer_library::games::PackRoot::Directory(root) = &view.root else {
+                    return Err("code sources must be sealed packs".into());
+                };
+                sources.push(json!({"modId":view.source,"resource":resource}));
+                options.storage.directories.insert(
+                    resource,
+                    std::sync::Arc::new(polymer_vfs::ManifestVolume::new(root.clone())),
+                );
+            }
+            let args = json!({"game":Self::launchable_value(base),"plugin":format.provider,"sources":sources,"format":format.id});
+            let response = plugins
+                .invoke_with_options(&format.provider, &["listCodes".into()], vec![args], options)
+                .await;
+            let Ok(response) = response else { continue };
+            let Some(listings) = response.value.as_object() else {
+                continue;
+            };
+            for (source, entries) in listings {
+                if let Some(entries) = entries.as_array() {
+                    catalog
+                        .record_codes(id, &format.id, source, entries)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) async fn import_games(
         scraping: &polymer_scraping::ScrapingEngine,
         packages: Vec<polymer_scraping::Package>,

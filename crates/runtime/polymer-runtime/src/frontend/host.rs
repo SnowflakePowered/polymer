@@ -216,7 +216,11 @@ impl PolymerHost for FrontendServices {
             prepared["arguments"]["launchSet"] = Value::Array(
                 discs
                     .iter()
-                    .map(|(_, package)| package.launch_entry())
+                    .map(|(record, package)| {
+                        let mut entry = package.launch_entry();
+                        entry["launchableId"] = record["id"].clone();
+                        entry
+                    })
                     .collect(),
             );
             prepared["arguments"]["initialDiscIndex"] = initial_index.into();
@@ -554,7 +558,8 @@ impl PolymerHost for FrontendServices {
                 {
                     return serde_json::json!({ "ok": false, "error": error });
                 }
-                arguments = match Self::prepare_launch_packages(arguments).await {
+                arguments = match Self::prepare_launch_packages(arguments, catalog.as_deref()).await
+                {
                     Ok(arguments) => arguments,
                     Err(error) => {
                         let error = polymer_pluginhost::runtime::PluginInvocationError::new(
@@ -580,9 +585,9 @@ impl PolymerHost for FrontendServices {
                 .as_ref()
                 .is_some_and(achievements::PreparedAchievements::hardcore);
             let checkpoints = crate::CheckpointSession::default();
-            let (storage, addons) = match crate::launch_storage(
+            let (storage, mut content) = match crate::launch_storage(
                 storage,
-                catalog,
+                catalog.clone(),
                 &path,
                 &arguments,
                 notifications,
@@ -600,10 +605,28 @@ impl PolymerHost for FrontendServices {
                     return serde_json::json!({ "ok": false, "error": error });
                 }
             };
+            let resume_disabled = content.resume_disabled;
             if launch && let Some(argument) = arguments.first_mut() {
-                crate::content::AddonSelection::bind(addons, argument);
+                let mut supported = std::collections::BTreeSet::new();
+                for entry in content.mods.iter().chain(&content.codes) {
+                    if let Some(format) = entry["format"].as_str()
+                        && !supported.contains(format)
+                        && handle.registry().supports_mod(&plugin, format)
+                    {
+                        supported.insert(format.to_owned());
+                    }
+                }
+                content.mods.retain(|m| {
+                    m["required"] == true
+                        || m["format"].as_str().is_some_and(|f| supported.contains(f))
+                });
+                content.codes.retain(|c| {
+                    (!hardcore || c["hardcore"] == "allowed")
+                        && c["format"].as_str().is_some_and(|f| supported.contains(f))
+                });
+                content.bind(argument);
             }
-            let (quick_resume, quick_resume_cache) = if hardcore {
+            let (quick_resume, quick_resume_cache) = if hardcore || resume_disabled {
                 (None, None)
             } else {
                 quickresume::QuickResume::prepare(&handle, &plugin, &path, &mut arguments).await

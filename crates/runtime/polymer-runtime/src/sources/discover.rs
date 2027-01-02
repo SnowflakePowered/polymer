@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 pub(super) enum DirectoryKind {
     Title(InPlaceTitle),
     Disc,
+    Pack,
     Application,
     Folder,
 }
@@ -84,6 +85,8 @@ impl Discovery {
     pub fn classify(path: &Path, root: &Path) -> DirectoryKind {
         if let Ok(title) = InPlaceTitle::locate(path) {
             DirectoryKind::Title(title)
+        } else if polymer_consolestorage::installable::ModDepots::is_root(path) {
+            DirectoryKind::Pack
         } else if Self::disc(path) {
             DirectoryKind::Disc
         } else if path != root && Self::application(path) {
@@ -105,7 +108,9 @@ impl Discovery {
     }
 
     fn directory_unit(path: &Path) -> bool {
-        Self::disc(path) || InPlaceTitle::locate(path).is_ok()
+        polymer_consolestorage::installable::ModDepots::is_root(path)
+            || Self::disc(path)
+            || InPlaceTitle::locate(path).is_ok()
     }
 
     fn disc(path: &Path) -> bool {

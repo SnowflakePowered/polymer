@@ -7,7 +7,7 @@ use polymer_consolestorage::impls::ctr::{CtrNand, seeddb::CtrSeedDb};
 use polymer_consolestorage::impls::ps3::{Ps3Nand, depots::Ps3PupDepot};
 use polymer_consolestorage::impls::vita::{VitaNand, VitaPkgDepot, VitaPupDepot, VitaRif};
 use polymer_consolestorage::impls::wiiu::{depots::WiiUMetaXmlDepot, nand::WiiUNand};
-use polymer_consolestorage::installable::{Depot, DepotType};
+use polymer_consolestorage::installable::{Depot, DepotType, InstallDepot};
 use polymer_consolestorage::keys::{KeyIdentity, KeyQuery, KeyReader, KeyRecord, KeyWriter};
 use polymer_deno::polymer::library::{
     FirmwareList, FirmwarePlatforms, ImportedKey, KeysLicensed, KeysList, KeysPlatforms,
@@ -39,7 +39,7 @@ impl Handler<LibraryImport> for LibraryBackend {
             }
             if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pkg")) {
                 let probe = path.clone();
-                let pkg = tokio::task::spawn_blocking(move || VitaPkgDepot::open(&probe))
+                let pkg = tokio::task::spawn_blocking(move || VitaPkgDepot::open(&probe, ()))
                     .await.map_err(|error| format!("package detection task failed: {error}"))?;
                 if let Ok(pkg) = pkg {
                     return Ok(json!({
@@ -54,7 +54,7 @@ impl Handler<LibraryImport> for LibraryBackend {
                 }
             }
             let probe = path.clone();
-            let component = tokio::task::spawn_blocking(move || WiiUMetaXmlDepot::open(&probe))
+            let component = tokio::task::spawn_blocking(move || WiiUMetaXmlDepot::open(&probe, ()))
                 .await.map_err(|error| format!("package detection task failed: {error}"))?
                 .ok().filter(|depot| matches!(depot.depot_type(), DepotType::AppUpdate | DepotType::AppContent));
             if let Some(depot) = component {
@@ -90,7 +90,7 @@ impl Handler<LibraryImport> for LibraryBackend {
                 }
                 Err(error) if error.firmware_candidate() && path.is_file() => {
                     let probe = path.clone();
-                    let pup = tokio::task::spawn_blocking(move || Ps3PupDepot::open(&probe))
+                    let pup = tokio::task::spawn_blocking(move || Ps3PupDepot::open(&probe, ()))
                         .await.map_err(|error| format!("system software detection task failed: {error}"))?;
                     if let Ok(pup) = pup {
                         return Ok(json!({
@@ -102,7 +102,7 @@ impl Handler<LibraryImport> for LibraryBackend {
                         }));
                     }
                     let probe = path.clone();
-                    let pup = tokio::task::spawn_blocking(move || VitaPupDepot::open(&probe))
+                    let pup = tokio::task::spawn_blocking(move || VitaPupDepot::open(&probe, ()))
                         .await.map_err(|error| format!("system software detection task failed: {error}"))?;
                     if let Ok(pup) = pup {
                         return Ok(json!({
@@ -129,11 +129,11 @@ impl Handler<LibraryImport> for LibraryBackend {
                     let firmware = polymer_library::firmware::FirmwareStore::open(firmware_root).await.map_err(|error| error.to_string())?;
                     match firmware.install_bios(&path).await {
                         Ok(Some(installed)) => Ok(json!({ "kind": "firmware", "firmware": installed })),
-                        Ok(None) => Err(format!("{error}; no consolespec BIOS hash matched this file")),
-                        Err(firmware_error) => Err(format!("{error}; {firmware_error}")),
+                        Ok(None) => Err(LibraryError::Unrecognized(format!("{error}; no consolespec BIOS hash matched this file"))),
+                        Err(firmware_error) => Err(LibraryError::Generic(format!("{error}; {firmware_error}"))),
                     }
                 }
-                Err(error) => Err(error.to_string()),
+                Err(error) => Err(LibraryError::Generic(error.to_string())),
             }
         })
     }

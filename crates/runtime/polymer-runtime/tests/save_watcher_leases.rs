@@ -45,7 +45,7 @@ async fn failed_final_checkpoint_retains_nand_and_profile_until_retry_finishes()
     plan.mount_tree(
         VfsPathBuf::root(),
         Arc::new(Resource::new(
-            factories["nand"].clone(),
+            factories.devices["nand"].clone(),
             Permissions::ALL,
             ResourceOrigin::Scratch,
         )),

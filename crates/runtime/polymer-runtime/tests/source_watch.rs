@@ -19,6 +19,18 @@ async fn source_scan_completes_and_watches_subsequent_imports() {
     let games = root.join("games");
     fs::create_dir(&games).unwrap();
     fs::write(games.join("notes.txt"), b"notes").unwrap();
+    const PATCH: &[u8] = &[
+        66, 80, 83, 49, 136, 138, 128, 132, 133, 120, 121, 143, 132, 134, 140, 28, 182, 220, 104,
+        106, 246, 244, 69, 246, 136, 224, 175,
+    ];
+    let file = games.join("translation.bps");
+    fs::write(&file, PATCH).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(60))
+        .unwrap();
     let dirs = Directories::rooted(root.join("cache"), root.join("storage"));
     let catalog = GameCatalog::open_local(&dirs).await.unwrap();
     catalog.add_source(&games).await.unwrap();
@@ -43,8 +55,30 @@ async fn source_scan_completes_and_watches_subsequent_imports() {
     })
     .await
     .unwrap();
-    assert_eq!(scan.total, Some(1));
+    assert_eq!(scan.total, Some(2));
     assert_eq!(scan.completed, scan.total);
+
+    {
+        let catalog = GameCatalog::open_local(&dirs).await.unwrap();
+        assert!(catalog.games().await.unwrap().is_empty());
+        assert_eq!(
+            catalog.patch_bytes(blake3::hash(PATCH)).await.unwrap(),
+            PATCH
+        );
+    }
+    use polymer_deno::polymer::library::{LibraryError, LibraryImport};
+    let result = library
+        .client()
+        .import
+        .send(LibraryImport {
+            path: file.display().to_string(),
+        })
+        .await
+        .unwrap();
+    assert!(
+        matches!(result, Err(LibraryError::Unrecognized(_))),
+        "{result:?}"
+    );
 
     let mut events = library.subscribe();
     let file = root.join("sample.nes");

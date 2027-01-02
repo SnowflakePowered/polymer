@@ -1,24 +1,12 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::Arc,
-};
+use std::{collections::BTreeSet, sync::Arc};
 
+use crate::content::LaunchAddons;
 use consolespec::MachineSpec;
 use parking_lot::Mutex;
-use polymer_consolestorage::impls::dreamcast::DreamcastMemoryCard;
-use polymer_consolestorage::impls::gamecube::GameCubeMemoryCard;
-use polymer_consolestorage::impls::megacd::{MegaCd32xBackupRam, MegaCdBackupRam};
-use polymer_consolestorage::impls::n64::ControllerPakCard;
-use polymer_consolestorage::impls::ps1::PlaystationMemoryCard;
-use polymer_consolestorage::impls::ps2::Playstation2MemoryCard;
-use polymer_consolestorage::impls::saturn::SaturnBackupRam;
-use polymer_consolestorage::installable::InPlaceTitle;
-use polymer_consolestorage::keys::{KeyQuery, KeyReader};
 use polymer_consolestorage::nand::VirtualNand;
-use polymer_consolestorage::savegame::{Package, SaveGameSink};
+use polymer_consolestorage::savegame::Package;
 use polymer_consolestorage::{
-    BatteryIdentity, BatterySaveRepo, CheckpointGate, CheckpointRequest, MemoryCard,
-    MountableStorage, SaveRepo, TitleMount,
+    BatteryIdentity, BatterySaveRepo, CheckpointGate, CheckpointRequest, MountableStorage, SaveRepo,
 };
 use polymer_deno::polymer::{PolymerNotification, PolymerNotificationSender};
 use polymer_library::keys::{KeyStore, PlatformKeys};
@@ -267,112 +255,8 @@ async fn select_artifact(
     Ok(())
 }
 
-struct LaunchAddons<'a> {
-    selection: crate::content::AddonSelection,
-    catalog: Option<&'a polymer_library::GameCatalog>,
-    console: &'a str,
-    device: Option<&'a str>,
-    title: Option<String>,
-    launched: Option<(String, std::path::PathBuf)>,
-    package: Option<Package>,
-}
-
-impl LaunchAddons<'_> {
-    async fn title_id(keys: &dyn KeyReader, uri: &LaunchableUri) -> Option<String> {
-        let path = uri.binary_path().ok()?;
-        let query = KeyQuery {
-            namespace: Some("content".to_owned()),
-            title_id: None,
-        };
-        let mut discs = Vec::new();
-        for description in keys.list(&query).await.ok()? {
-            if description.title_id.is_none()
-                && let Ok(record) = keys.read(&description.identity).await
-            {
-                discs.push(record.bytes);
-            }
-        }
-        tokio::task::spawn_blocking(move || {
-            polymer_scraping::Package::title_id_with_keys(&path, &discs)
-        })
-        .await
-        .ok()
-        .flatten()
-    }
-
-    async fn resolve(
-        &self,
-        name: &str,
-        nand: &dyn VirtualNand,
-    ) -> Result<(Vec<TitleMount>, Vec<Value>), String> {
-        if self.device != Some(name) {
-            return Ok((Vec::new(), self.installed(nand, name, &[]).await));
-        }
-        let title = self.title.clone().or_else(|| {
-            self.package
-                .as_ref()
-                .and_then(|package| nand.addon_title(package))
-        });
-        let (rows, sources) = match (self.catalog, title) {
-            (Some(catalog), Some(title)) => (
-                catalog
-                    .mounted_titles(self.console, &title)
-                    .await
-                    .map_err(|e| e.to_string())?,
-                catalog
-                    .package_addons(self.console, &title)
-                    .await
-                    .map_err(|e| e.to_string())?,
-            ),
-            _ => (Vec::new(), Vec::new()),
-        };
-        let mounts = rows
-            .into_iter()
-            .map(|row| (row.install_path, row.host))
-            .chain(self.launched.clone())
-            .collect::<BTreeMap<_, _>>()
-            .into_iter()
-            .map(|(install_path, host)| TitleMount { install_path, host })
-            .collect::<Vec<_>>();
-        let mut addons = self.installed(nand, name, &mounts).await;
-        let digest = self
-            .package
-            .as_ref()
-            .and_then(Package::binary_digest)
-            .unwrap_or_default();
-        addons.extend(self.selection.resolve(self.console, sources, digest)?);
-        Ok((mounts, addons))
-    }
-
-    async fn installed(
-        &self,
-        nand: &dyn VirtualNand,
-        name: &str,
-        mounts: &[TitleMount],
-    ) -> Vec<Value> {
-        let Some(package) = &self.package else {
-            return Vec::new();
-        };
-        nand.addons(package, mounts)
-            .await
-            .inspect_err(|error| tracing::warn!(%error, "could not list installed add-ons"))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|addon| {
-                serde_json::json!({
-                    "id": addon.id,
-                    "depotType": addon.depot_type,
-                    "version": addon.version,
-                    "installed": { "device": name, "path": addon.path },
-                })
-            })
-            .collect()
-    }
-}
-
-type WatchedCard = (Arc<dyn ResourceFactory<dyn Volume>>, Arc<dyn SaveRepo>);
-
 struct LaunchStorageBuilder<'a> {
+    owner: Option<String>,
     manager: Arc<StorageManager>,
     console: &'a str,
     declared: BTreeSet<&'static str>,
@@ -383,7 +267,7 @@ struct LaunchStorageBuilder<'a> {
     notifications: PolymerNotificationSender,
     checkpoints: &'a CheckpointSession,
     storage: StorageFactories,
-    addons: Vec<Value>,
+    content: crate::content::LaunchContent,
 }
 
 impl<'a> LaunchStorageBuilder<'a> {
@@ -413,6 +297,10 @@ impl<'a> LaunchStorageBuilder<'a> {
             .map(|value| serde_json::from_value::<polymer_scraping::Package>(value.clone()))
             .transpose()
             .map_err(|error| error.to_string())?;
+        let default_device = ConsoleStorage::default_device(console);
+        if let Some(key) = arguments.get("__variant").and_then(Value::as_str) {
+            Self::keyed_selection(&manager, console, key, requested, default_device).await?;
+        }
         select_artifact(
             &manager,
             console,
@@ -420,7 +308,6 @@ impl<'a> LaunchStorageBuilder<'a> {
             metadata.as_ref().map(|package| &package.uri),
         )
         .await?;
-        let default_device = ConsoleStorage::default_device(console);
         if let Some((device, kind)) = default_device
             && !requested.contains_key(device)
         {
@@ -430,7 +317,6 @@ impl<'a> LaunchStorageBuilder<'a> {
                 .map_err(|error| error.to_string())?;
             requested.insert(device.to_owned(), selection);
         }
-        let uri = metadata.as_ref().map(|package| &package.uri);
         let key_store = KeyStore::open(manager.root().join("keys"))
             .await
             .map_err(|e| e.to_string())?;
@@ -439,40 +325,17 @@ impl<'a> LaunchStorageBuilder<'a> {
             Package::new(package.serial.clone(), package.title_id.clone())
                 .with_binary_digest(package.binary_digest.clone())
         });
-        let title_id = match (&metadata, default_device) {
-            (Some(metadata), Some((_, StorageKind::Nand))) if metadata.title_id.is_none() => {
-                LaunchAddons::title_id(&*keys, &metadata.uri).await
-            }
-            _ => metadata
-                .as_ref()
-                .and_then(|metadata| metadata.title_id.clone()),
-        };
-        let launch_addons = LaunchAddons {
-            selection: arguments
-                .get("addonSelection")
-                .cloned()
-                .map(serde_json::from_value)
-                .transpose()
-                .map_err(|e| e.to_string())?
-                .unwrap_or_default(),
+        let launch_addons = LaunchAddons::new(
             catalog,
             console,
-            device: default_device.map(|(device, _)| device),
-            title: uri
-                .and_then(LaunchableUri::install_path)
-                .and_then(|install_path| InPlaceTitle::title_at(console, install_path)),
-            launched: match uri {
-                Some(LaunchableUri::Mounted(mounted)) => {
-                    Some((mounted.install_path.clone(), mounted.host.clone()))
-                }
-                _ => None,
-            },
-            package: metadata.as_ref().map(|metadata| {
-                Package::new(metadata.serial.clone(), title_id)
-                    .with_binary_digest(metadata.binary_digest.clone())
-            }),
-        };
+            arguments,
+            metadata.as_ref(),
+            &*keys,
+            default_device,
+        )
+        .await?;
         Ok(Self {
+            owner: arguments["__variant"].as_str().map(str::to_owned),
             manager,
             console,
             declared,
@@ -482,9 +345,78 @@ impl<'a> LaunchStorageBuilder<'a> {
             launch_addons,
             notifications,
             checkpoints,
-            storage: StorageFactories::new(),
-            addons: Vec::new(),
+            storage: StorageFactories::default(),
+            content: Default::default(),
         })
+    }
+
+    async fn keyed_selection(
+        manager: &StorageManager,
+        console: &str,
+        key: &str,
+        requested: &mut serde_json::Map<String, Value>,
+        default: Option<(&str, StorageKind)>,
+    ) -> Result<(), String> {
+        let named = requested.remove("batteryProfile");
+        if BatterySaveRepo::supports(console) {
+            let profile = named
+                .as_ref()
+                .or_else(|| requested.get("battery"))
+                .and_then(Value::as_str);
+            let id = manager
+                .open_keyed(StorageKind::Battery, console, key, "battery", profile)
+                .await
+                .map_err(|e| e.to_string())?;
+            requested.insert("battery".into(), id.to_string().into());
+        }
+        if let Some((device, _)) = default {
+            requested.entry(device.to_owned()).or_insert(Value::Null);
+        }
+        for (device, selection) in requested.iter_mut().filter(|(name, _)| *name != "battery") {
+            let kind = default
+                .filter(|(name, _)| *name == device)
+                .map(|(_, kind)| kind)
+                .unwrap_or(StorageKind::MemoryCard);
+            let selected = if selection.is_null() {
+                polymer_library::StorageSelection::default()
+            } else {
+                polymer_library::StorageSelection::resolve(manager, console, selection)
+                    .await
+                    .map_err(|e| e.to_string())?
+            };
+            if selected.owner.is_some() {
+                return Err("Use a shared profile name to select isolated variant saves".into());
+            }
+            if !selected.missing.is_empty() {
+                return Err("Selected profile is unavailable".into());
+            }
+            let (save, nand) = if kind == StorageKind::Nand {
+                let nand = match selected.nand {
+                    Some(id) => id,
+                    None => manager
+                        .default_volume(kind, console)
+                        .await
+                        .map_err(|e| e.to_string())?,
+                };
+                (StorageKind::SaveRepo, Some(nand))
+            } else {
+                (kind, None)
+            };
+            let selected_profile = selected
+                .saves
+                .or(selected.memory_card)
+                .map(|id| id.to_string());
+            let profile = selected_profile.as_deref();
+            let id = manager
+                .open_keyed(save, console, key, device, profile)
+                .await
+                .map_err(|e| e.to_string())?;
+            *selection = match nand {
+                Some(nand) => serde_json::json!([id, nand]),
+                None => id.to_string().into(),
+            };
+        }
+        Ok(())
     }
 
     fn watch(
@@ -507,7 +439,7 @@ impl<'a> LaunchStorageBuilder<'a> {
             storage: name.to_owned(),
             checkpoints: self.checkpoints.clone(),
         });
-        self.storage.insert(name.to_owned(), factory);
+        self.storage.devices.insert(name.to_owned(), factory);
     }
 
     async fn battery(
@@ -556,6 +488,9 @@ impl<'a> LaunchStorageBuilder<'a> {
                 (id, volume)
             }
         };
+        if volume.metadata().await.map_err(|e| e.to_string())?.owner != self.owner {
+            return Err("Battery profile belongs to another game variant".into());
+        }
         let battery = volume
             .downcast::<BatterySaveRepo>()
             .ok_or_else(|| format!("storage `{id}` is not a {console} battery save profile"))?;
@@ -581,6 +516,13 @@ impl<'a> LaunchStorageBuilder<'a> {
             polymer_library::StorageSelection::resolve(&self.manager, self.console, selection)
                 .await
                 .map_err(|error| error.to_string())?;
+        if resolved.owner != self.owner
+            && (resolved.saves.is_some()
+                || resolved.memory_card.is_some()
+                || resolved.battery.is_some())
+        {
+            return Err("Save profile belongs to another game variant".into());
+        }
         if !resolved.missing.is_empty() {
             return Err(format!(
                 "storage device '{name}' references a missing volume"
@@ -606,16 +548,16 @@ impl<'a> LaunchStorageBuilder<'a> {
         match volume {
             ConsoleStorage::Nand(nand) => {
                 let root = self.compose(name, &nand, None).await?;
-                self.storage.insert(
+                self.storage.devices.insert(
                     name.to_owned(),
                     Arc::new(NandVolumeFactory::new(nand, root, None, vec![id])),
                 );
                 Ok(())
             }
+            ConsoleStorage::MemoryCard(repo) => self.memory_card(name, repo, id).await,
             ConsoleStorage::SaveRepo(_) => Err(format!(
                 "save repository `{id}` must be composed with a nand for '{name}'"
             )),
-            memory_card @ ConsoleStorage::MemoryCard(_) => self.memory_card(name, &memory_card, id),
             ConsoleStorage::Battery(_) => Err(format!(
                 "battery save profile `{id}` must use the reserved 'battery' key"
             )),
@@ -659,7 +601,7 @@ impl<'a> LaunchStorageBuilder<'a> {
         save: Option<&Arc<dyn SaveRepo>>,
     ) -> Result<Arc<dyn MountableStorage>, String> {
         let (mounts, addons) = self.launch_addons.resolve(name, &**nand).await?;
-        self.addons.extend(addons);
+        self.content.addons.extend(addons);
         if let Some(save) = save
             && let (Some(package), Some(path)) = (
                 self.package.as_ref(),
@@ -671,72 +613,84 @@ impl<'a> LaunchStorageBuilder<'a> {
         {
             tracing::warn!(%error, "could not describe saves from the launched game");
         }
-        nand.compose_mounted(save.cloned(), self.keys.clone(), mounts)
+        let composed = nand
+            .compose_layers(
+                save.cloned(),
+                self.keys.clone(),
+                mounts,
+                self.content.layers.remove(name).unwrap_or_default(),
+            )
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        for pending in self.content.pending.remove(name).unwrap_or_default() {
+            let task = pending.task;
+            let overlay = (task.overlay)(
+                &pending.root.path().join(task.source),
+                &pending.title,
+                &*composed,
+            )?;
+            let volume = polymer_vfs::ManifestVolume::patched(
+                pending.root,
+                task.source,
+                task.target,
+                overlay,
+            )
+            .map_err(|e| e.to_string())?;
+            self.storage
+                .directories
+                .insert(pending.resource, Arc::new(volume));
+        }
+        Ok(composed)
     }
 
-    fn memory_card(&mut self, name: &str, volume: &ConsoleStorage, id: Uuid) -> Result<(), String> {
-        let console = self.console;
-        let package = self
-            .package
-            .as_ref()
-            .ok_or_else(|| format!("{console} memory cards require a launch package"))?;
-        if package.serial().is_none() {
-            return Err(format!(
-                "{console} package identity does not contain a memory-card product ID"
-            ));
+    async fn memory_card(
+        &mut self,
+        name: &str,
+        repo: Arc<dyn SaveRepo>,
+        id: Uuid,
+    ) -> Result<(), String> {
+        let layers = self.content.layers.remove(name).unwrap_or_default();
+        let card = self
+            .manager
+            .prepare_card(id, repo.clone(), self.package.clone(), layers)
+            .await
+            .map_err(|e| e.to_string())?;
+        if let Some((tree, capacity)) = card.directory() {
+            if ConsoleStorage::device_for(self.console, StorageKind::MemoryCard) != Some(name) {
+                return Err(format!("invalid memory card device '{name}'"));
+            }
+            for info in self
+                .content
+                .mods
+                .iter_mut()
+                .filter(|info| info["device"] == name)
+            {
+                if let Some(path) = info["entrypoint"].as_str() {
+                    if !tree.path().join(path).is_file() {
+                        return Err("missing pack entrypoint on selected card".into());
+                    }
+                    self.content.resume_disabled = true;
+                }
+                info["capacity"] = capacity.into();
+                let resource = info["resource"].as_str().ok_or("missing layer resource")?;
+                self.storage.directories.insert(
+                    resource.into(),
+                    Arc::new(polymer_vfs::ManifestVolume::new(tree.clone())),
+                );
+            }
         }
-        let (factory, saves) = match console {
-            DreamcastMemoryCard::PLATFORM => {
-                Self::card::<DreamcastMemoryCard>(volume, package, console, id)?
-            }
-            GameCubeMemoryCard::PLATFORM => {
-                Self::card::<GameCubeMemoryCard>(volume, package, console, id)?
-            }
-            ControllerPakCard::PLATFORM => {
-                Self::card::<ControllerPakCard>(volume, package, console, id)?
-            }
-            SaturnBackupRam::PLATFORM => {
-                Self::card::<SaturnBackupRam>(volume, package, console, id)?
-            }
-            MegaCdBackupRam::PLATFORM => {
-                Self::card::<MegaCdBackupRam>(volume, package, console, id)?
-            }
-            MegaCd32xBackupRam::PLATFORM => {
-                Self::card::<MegaCd32xBackupRam>(volume, package, console, id)?
-            }
-            PlaystationMemoryCard::PLATFORM => {
-                Self::card::<PlaystationMemoryCard>(volume, package, console, id)?
-            }
-            Playstation2MemoryCard::PLATFORM => {
-                Self::card::<Playstation2MemoryCard>(volume, package, console, id)?
-            }
-            _ => return Err(format!("unsupported memory-card platform `{console}`")),
-        };
-        self.watch(name, factory, saves, StorageKind::MemoryCard, id);
+        self.watch(
+            name,
+            Arc::new(MemoryCardStorageFactory::prepared(card, id)),
+            repo,
+            StorageKind::MemoryCard,
+            id,
+        );
         Ok(())
     }
 
-    fn card<C: MemoryCard + SaveRepo + 'static>(
-        volume: &ConsoleStorage,
-        package: &Package,
-        console: &str,
-        id: Uuid,
-    ) -> Result<WatchedCard, String> {
-        let card = volume
-            .downcast::<C>()
-            .ok_or_else(|| format!("storage `{id}` is not a {console} memory card"))?;
-        let primary = vec![<C as SaveGameSink>::infer_save_depot(&card, package)];
-        let saves: Arc<dyn SaveRepo> = card.clone();
-        Ok((
-            Arc::new(MemoryCardStorageFactory::new(card, primary, id)),
-            saves,
-        ))
-    }
-
-    fn finish(self) -> (StorageFactories, Vec<Value>) {
-        (self.storage, self.addons)
+    fn finish(self) -> (StorageFactories, crate::content::LaunchContent) {
+        (self.storage, self.content)
     }
 }
 
@@ -747,7 +701,7 @@ pub async fn launch_storage(
     arguments: &[Value],
     notifications: PolymerNotificationSender,
     checkpoints: &CheckpointSession,
-) -> Result<(StorageFactories, Vec<Value>), String> {
+) -> Result<(StorageFactories, crate::content::LaunchContent), String> {
     if !ExportInvocation::is_emulator_launch(export_path) {
         return Ok(Default::default());
     }
@@ -768,14 +722,41 @@ pub async fn launch_storage(
         }
         return Err("launch storage requires a string console".to_owned());
     };
+    let mut content = crate::content::LaunchContent::default();
+    let mut resources = StorageFactories::default();
+    content
+        .packs(
+            catalog.as_deref(),
+            arguments,
+            &mut resources,
+            arguments["retroAchievements"]["hardcore"] == true,
+        )
+        .await?;
     let battery_supported = BatterySaveRepo::supports(console);
     if requested.is_none_or(serde_json::Map::is_empty)
         && !battery_supported
         && ConsoleStorage::default_device(console).is_none()
     {
-        return Ok(Default::default());
+        return Ok((resources, content));
     }
     let mut requested = requested.cloned().unwrap_or_default();
+    if let Some(device) = ConsoleStorage::device_for(console, StorageKind::MemoryCard)
+        && content.layers.contains_key(device)
+        && ConsoleStorage::supports(StorageKind::MemoryCard, console)
+        && !requested.contains_key(device)
+    {
+        let selection = if arguments["__variant"].is_string() {
+            Value::Null
+        } else {
+            manager
+                .as_ref()
+                .ok_or("console storage is unavailable")?
+                .default_selection(StorageKind::MemoryCard, console)
+                .await
+                .map_err(|error| error.to_string())?
+        };
+        requested.insert(device.into(), selection);
+    }
     let mut builder = LaunchStorageBuilder::new(
         manager,
         catalog.as_deref(),
@@ -786,6 +767,9 @@ pub async fn launch_storage(
         checkpoints,
     )
     .await?;
+    content.selection = Some(Value::Object(requested.clone()));
+    builder.content = content;
+    builder.storage = resources;
     if battery_supported {
         let profile = requested.remove("batteryProfile");
         let name = match &profile {
@@ -807,6 +791,9 @@ pub async fn launch_storage(
         .filter(|(name, _)| !(battery_supported && *name == "battery"))
     {
         builder.device(name, selection).await?;
+    }
+    if !builder.content.pending.is_empty() || !builder.content.layers.is_empty() {
+        return Err("missing required mod device".into());
     }
     Ok(builder.finish())
 }
